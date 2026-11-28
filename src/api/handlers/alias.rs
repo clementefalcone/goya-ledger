@@ -16,10 +16,13 @@ use crate::signature::{BiometricEvidence, SignatureLevel};
 use crate::storage::traits::AliasEntry;
 use actix_web::{get, post, web, HttpRequest, HttpResponse};
 use serde::Deserialize;
+use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// 15-day cooldown in seconds before a revoked alias can be re-registered.
 const REVOKE_COOLDOWN_SECS: u64 = 15 * 24 * 60 * 60;
+
+static ALIAS_REGISTER_GUARD: Mutex<()> = Mutex::new(());
 
 fn err_dto(code: &str, msg: &str) -> ErrorDto {
     ErrorDto {
@@ -150,6 +153,10 @@ pub async fn alias_register(
             401,
         )));
     }
+
+    let _register_guard = ALIAS_REGISTER_GUARD
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
 
     // Check if DID already has an active alias
     if let Ok(existing) = store.read_alias_by_did(&body.did) {
@@ -426,6 +433,24 @@ mod tests {
         "aa".repeat(32)
     }
 
+    fn valid_register_json(
+        provider: &dyn crate::identity::signing::SigningProvider,
+        commitment: &str,
+    ) -> serde_json::Value {
+        let public_key = hex::encode(provider.public_key());
+        let did = crate::identity::did::did_from_pubkey_hex(&public_key);
+        let message = format!("alias:register:{commitment}");
+        let signature = hex::encode(provider.sign(message.as_bytes()).unwrap());
+        serde_json::json!({
+            "did": did,
+            "public_key": public_key,
+            "commitment": commitment,
+            "salt": "bb".repeat(16),
+            "encrypted_alias": "ciphertext",
+            "signature": signature,
+        })
+    }
+
     #[actix_web::test]
     async fn now_secs_returns_reasonable_value() {
         let t = now_secs();
@@ -486,6 +511,44 @@ mod tests {
         assert_eq!(resp.status(), 400);
         let body: serde_json::Value = test::read_body_json(resp).await;
         assert_eq!(body["error"]["code"], "INVALID_SALT");
+    }
+
+    #[actix_web::test]
+    async fn register_rejects_same_commitment_from_a_second_did() {
+        use crate::identity::signing::SoftwareSigningProvider;
+        let state = make_app_data();
+        let app = test::init_service(
+            App::new()
+                .app_data(state)
+                .service(web::scope("/api/v1").service(alias_register)),
+        )
+        .await;
+
+        let commitment = "cc".repeat(32);
+        let first = SoftwareSigningProvider::generate();
+        let second = SoftwareSigningProvider::generate();
+
+        let resp1 = test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/alias/register")
+                .set_json(valid_register_json(&first, &commitment))
+                .to_request(),
+        )
+        .await;
+        assert_eq!(resp1.status(), 200);
+
+        let resp2 = test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/alias/register")
+                .set_json(valid_register_json(&second, &commitment))
+                .to_request(),
+        )
+        .await;
+        assert_eq!(resp2.status(), 409);
+        let body: serde_json::Value = test::read_body_json(resp2).await;
+        assert_eq!(body["error"]["code"], "ALIAS_TAKEN");
     }
 
     // ── resolve: not found ──────────────────────────────────────────
