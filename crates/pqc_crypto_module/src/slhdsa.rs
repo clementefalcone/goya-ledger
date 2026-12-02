@@ -68,7 +68,7 @@ pub fn generate_keypair() -> Result<SlhDsaKeyPair, CryptoError> {
     Ok(generate_keypair_raw())
 }
 
-pub(crate) fn generate_keypair_raw() -> SlhDsaKeyPair {
+pub fn generate_keypair_raw() -> SlhDsaKeyPair {
     let mut seeds = [0u8; 3 * SEED_BYTES];
     rand::rngs::OsRng.fill_bytes(&mut seeds);
     let keypair = keypair_from_seeds(

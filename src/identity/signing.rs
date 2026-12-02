@@ -344,10 +344,8 @@ pub struct SlhDsaSigningProvider {
 
 impl SlhDsaSigningProvider {
     pub fn generate() -> Self {
-        let _ = pqc_crypto_module::api::initialize_approved_mode();
         Self {
-            keypair: pqc_crypto_module::slhdsa::generate_keypair()
-                .expect("SLH-DSA keypair generation"),
+            keypair: pqc_crypto_module::slhdsa::generate_keypair_raw(),
         }
     }
 
