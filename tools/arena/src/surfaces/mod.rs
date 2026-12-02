@@ -1,4 +1,5 @@
 pub mod alias;
+pub mod consensus;
 pub mod credentials;
 pub mod login;
 pub mod rotation;
@@ -8,7 +9,7 @@ use crate::dice::Dice;
 use crate::identity::Identity;
 use crate::oracle::Verdict;
 use crate::target::Target;
-use serde_json::json;
+use serde_json::{json, Value};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub struct Attack {
@@ -41,6 +42,16 @@ pub fn register_identity(
     owner: &Identity,
     recovery_commitment: Option<&str>,
 ) -> Result<(), String> {
+    target
+        .post(
+            "/store/identities",
+            &identity_registration(owner, recovery_commitment),
+        )?
+        .require(201, "identity registration")?;
+    Ok(())
+}
+
+pub fn identity_registration(owner: &Identity, recovery_commitment: Option<&str>) -> Value {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .expect("clock is after 1970")
@@ -61,8 +72,5 @@ pub fn register_identity(
     if let Some(commitment) = recovery_commitment {
         record["recovery_commitment"] = json!(commitment);
     }
-    target
-        .post("/store/identities", &record)?
-        .require(201, "identity registration")?;
-    Ok(())
+    record
 }
