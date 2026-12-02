@@ -124,6 +124,15 @@ fn notarization_tx(entry: &NotarizationEntry) -> crate::storage::traits::Transac
     }
 }
 
+fn containing_block_height(
+    store: &dyn crate::storage::traits::BlockStore,
+    entry: &NotarizationEntry,
+) -> u64 {
+    store
+        .read_transaction(&format!("notarize:{}", entry.id))
+        .map_or(entry.block_height, |tx| tx.block_height)
+}
+
 fn transfer_tx(transfer: &OwnershipTransfer) -> crate::storage::traits::Transaction {
     crate::storage::traits::Transaction {
         id: format!(
@@ -255,7 +264,7 @@ pub async fn submit_notarization(
             "content_hash": entry.content_hash,
             "signer": entry.signer,
             "notarized_at": entry.notarized_at,
-            "block_height": entry.block_height,
+            "block_height": containing_block_height(store.as_ref(), &entry),
             "signature_level": entry.signature_level,
             "signature_algorithm": entry.signature_algorithm,
         }),
@@ -438,7 +447,7 @@ pub async fn notarize_pdf(
             "biometric_hash": bio_hash,
             "signer": entry.signer,
             "notarized_at": entry.notarized_at,
-            "block_height": entry.block_height,
+            "block_height": containing_block_height(store.as_ref(), &entry),
         }),
         trace,
     )))
@@ -563,7 +572,7 @@ pub async fn verify_notarization(
                     "content_hash": entry.content_hash,
                     "signer": entry.signer,
                     "notarized_at": entry.notarized_at,
-                    "block_height": entry.block_height,
+                    "block_height": containing_block_height(store.as_ref(), &entry),
                     "metadata": entry.metadata,
                     "signature": entry.signature,
                     "signature_algorithm": entry.signature_algorithm,
@@ -599,7 +608,7 @@ pub async fn get_notarization(
                 "content_hash": entry.content_hash,
                 "signer": entry.signer,
                 "notarized_at": entry.notarized_at,
-                "block_height": entry.block_height,
+                "block_height": containing_block_height(store.as_ref(), &entry),
                 "metadata": entry.metadata,
                 "signature": entry.signature,
                 "signature_algorithm": entry.signature_algorithm,
@@ -631,6 +640,14 @@ pub async fn list_notarizations(
         .map_err(|e| crate::api::errors::ApiError::StorageError {
             reason: e.to_string(),
         })?;
+
+    let entries: Vec<NotarizationEntry> = entries
+        .into_iter()
+        .map(|entry| NotarizationEntry {
+            block_height: containing_block_height(store.as_ref(), &entry),
+            ..entry
+        })
+        .collect();
 
     Ok(HttpResponse::Ok().json(ApiResponse::success(
         serde_json::json!({
@@ -1196,7 +1213,7 @@ pub async fn verify_raw_document(
                     "signature_algorithm": entry.signature_algorithm,
                     "signature_level": entry.signature_level,
                     "notarized_at": entry.notarized_at,
-                    "block_height": entry.block_height,
+                    "block_height": containing_block_height(store.as_ref(), &entry),
                     "conclusion": conclusion,
                 }),
                 trace,
@@ -1353,7 +1370,7 @@ pub async fn verify_fes_bulk(
                     "id": entry.id,
                     "signer": entry.signer,
                     "notarized_at": entry.notarized_at,
-                    "block_height": entry.block_height,
+                    "block_height": containing_block_height(store.as_ref(), &entry),
                     "signature_algorithm": entry.signature_algorithm,
                     "signature_level": entry.signature_level,
                     "filename": item.filename,
@@ -1854,6 +1871,96 @@ mod tests {
         let body: serde_json::Value = test::read_body_json(resp).await;
         assert_eq!(body["data"]["verified"], true);
         assert_eq!(body["data"]["signature_level"], "simple");
+    }
+
+    #[actix_web::test]
+    async fn notarization_reports_the_block_that_contains_it() {
+        use pqc_crypto_module::legacy::sha256::Digest;
+        let state = make_app_data();
+        let app = test::init_service(
+            App::new().app_data(state.clone()).service(
+                web::scope("/api/v1")
+                    .service(submit_notarization)
+                    .service(verify_notarization)
+                    .service(get_notarization)
+                    .service(list_notarizations),
+            ),
+        )
+        .await;
+        let (did, pk_hex, provider) = mldsa65_identity();
+
+        for document in ["first document", "second document"] {
+            let hash = hex::encode(pqc_crypto_module::legacy::sha256::Sha256::digest(
+                document.as_bytes(),
+            ));
+            let payload = format!("notarize:{did}:{hash}");
+            let req = test::TestRequest::post()
+                .uri("/api/v1/notarize")
+                .set_json(serde_json::json!({
+                    "content_hash": hash,
+                    "signer": did,
+                    "public_key": pk_hex,
+                    "signature_algorithm": "MlDsa65",
+                    "signature": hex::encode(provider.sign(payload.as_bytes()).unwrap()),
+                }))
+                .to_request();
+            let submitted: serde_json::Value =
+                test::read_body_json(test::call_service(&app, req).await).await;
+            let id = submitted["data"]["id"].as_str().unwrap().to_string();
+            let store = get_channel_store(&state, "default").unwrap();
+            let containing_block = (0..=store.get_latest_height().unwrap())
+                .find(|height| {
+                    store
+                        .read_block(*height)
+                        .unwrap()
+                        .transactions
+                        .contains(&format!("notarize:{id}"))
+                })
+                .unwrap();
+
+            let verified: serde_json::Value = test::read_body_json(
+                test::call_service(
+                    &app,
+                    test::TestRequest::get()
+                        .uri(&format!("/api/v1/notarize/verify/{hash}"))
+                        .to_request(),
+                )
+                .await,
+            )
+            .await;
+            let fetched: serde_json::Value = test::read_body_json(
+                test::call_service(
+                    &app,
+                    test::TestRequest::get()
+                        .uri(&format!("/api/v1/notarize/{id}"))
+                        .to_request(),
+                )
+                .await,
+            )
+            .await;
+            let listed: serde_json::Value = test::read_body_json(
+                test::call_service(
+                    &app,
+                    test::TestRequest::get()
+                        .uri("/api/v1/notarize")
+                        .to_request(),
+                )
+                .await,
+            )
+            .await;
+            let listed_entry = listed["data"]["notarizations"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|entry| entry["id"] == id)
+                .unwrap()
+                .clone();
+
+            assert_eq!(submitted["data"]["block_height"], containing_block);
+            assert_eq!(verified["data"]["block_height"], containing_block);
+            assert_eq!(fetched["data"]["block_height"], containing_block);
+            assert_eq!(listed_entry["block_height"], containing_block);
+        }
     }
 
     async fn post_simple_notarization(
