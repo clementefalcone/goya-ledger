@@ -4,7 +4,9 @@ mod heat;
 mod identity;
 mod mutators;
 mod oracle;
+mod propose;
 mod repair;
+mod scenario;
 mod surfaces;
 mod target;
 
@@ -20,17 +22,21 @@ const USAGE: &str = "usage:
   goya-arena run    --target <lab-node-api-url> [--seed N] [--attacks N] [--only <surface/attack>] [--report <path>]
   goya-arena replay --target <lab-node-api-url> --seed N --round N [--only <surface/attack>]
   goya-arena repair --finding <surface/attack>
-  goya-arena consensus --nodes <url>,<url>,<url>,<url> [--seed N]";
+  goya-arena consensus --nodes <url>,<url>,<url>,<url> [--seed N]
+  goya-arena propose  --persona <name> --out <file.json> [--count N] [--max-tokens N] [--model id]
+  goya-arena scenario --target <lab-node-api-url> --file <file.json> [--seed N]";
 
 type Command = fn(&[String]) -> Result<usize, String>;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let commands: [(&str, Command); 4] = [
+    let commands: [(&str, Command); 6] = [
         ("run", run),
         ("replay", replay),
         ("repair", repair),
         ("consensus", consensus),
+        ("propose", propose),
+        ("scenario", scenario),
     ];
     let command = commands
         .iter()
@@ -193,6 +199,47 @@ fn consensus(args: &[String]) -> Result<usize, String> {
         })
         .count();
     println!("\n{}/{} held", verdicts.len() - breaches, verdicts.len());
+    Ok(breaches)
+}
+
+fn propose(args: &[String]) -> Result<usize, String> {
+    let out = flag(args, "--out").ok_or(USAGE)?;
+    let proposal = propose::Proposal {
+        model: flag(args, "--model")
+            .unwrap_or(propose::default_model())
+            .to_string(),
+        max_tokens: parse_flag(args, "--max-tokens", 4000)?,
+        count: parse_flag(args, "--count", 3)?,
+        persona: flag(args, "--persona").ok_or(USAGE)?.to_string(),
+        known_attacks: surfaces::catalog()
+            .iter()
+            .map(|attack| format!("{}/{}", attack.surface, attack.name))
+            .collect(),
+    };
+    let (scenarios, spend) = propose::propose(&proposal)?;
+    std::fs::write(out, scenarios).map_err(|error| format!("could not write {out}: {error}"))?;
+    println!("{spend}\nscenarios -> {out} (review them, then run: goya-arena scenario --target <lab> --file {out})");
+    Ok(0)
+}
+
+fn scenario(args: &[String]) -> Result<usize, String> {
+    let target = Target::lab(flag(args, "--target").ok_or(USAGE)?)?;
+    let file = flag(args, "--file").ok_or(USAGE)?;
+    let text =
+        std::fs::read_to_string(file).map_err(|error| format!("could not read {file}: {error}"))?;
+    let seed = parse_flag(args, "--seed", 0)?;
+    let mut breaches = 0;
+    for (index, scenario) in scenario::parse_scenarios(&text)?.iter().enumerate() {
+        let mut dice = Dice::new(seed, index as u64);
+        match scenario.run(&target, &mut dice) {
+            Ok(Verdict::Held) => println!("held    {} [{}]", scenario.name, scenario.persona),
+            Ok(Verdict::Breach(detail)) => {
+                breaches += 1;
+                println!("BREACH  {} [{}] {detail}", scenario.name, scenario.persona);
+            }
+            Err(error) => println!("SETUP   {} could not run: {error}", scenario.name),
+        }
+    }
     Ok(breaches)
 }
 

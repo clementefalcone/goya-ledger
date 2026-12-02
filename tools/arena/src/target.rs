@@ -12,10 +12,15 @@ pub struct Reply {
 
 impl Reply {
     pub fn require(self, status: u16, what: &str) -> Result<Self, String> {
+        self.require_ref(status, what)?;
+        Ok(self)
+    }
+
+    pub fn require_ref(&self, status: u16, what: &str) -> Result<(), String> {
         if self.status != status {
             return Err(format!("{what} got {}: {}", self.status, self.body));
         }
-        Ok(self)
+        Ok(())
     }
 }
 

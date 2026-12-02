@@ -1,0 +1,37 @@
+[
+  {
+    "name": "alias_revoke_with_victim_did",
+    "persona": "identity_thief",
+    "hypothesis": "an attacker revokes the victim's alias by naming the victim's DID with their own key",
+    "identities": ["victim", "attacker"],
+    "values": { "commitment": "{random:64}" },
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/alias/register",
+        "body": {
+          "did": "{victim.did}",
+          "public_key": "{victim.public_key}",
+          "commitment": "{commitment}",
+          "salt": "{random:32}",
+          "encrypted_alias": "{random:64}",
+          "signature_algorithm": "MlDsa65",
+          "signature": { "$sign": { "by": "victim", "message": "alias:register:{commitment}" } }
+        },
+        "require_status": 200
+      },
+      {
+        "method": "POST",
+        "path": "/alias/revoke",
+        "body": {
+          "did": "{victim.did}",
+          "public_key": "{attacker.public_key}",
+          "commitment": "{commitment}",
+          "signature_algorithm": "MlDsa65",
+          "signature": { "$sign": { "by": "attacker", "message": "alias:revoke:{commitment}" } }
+        }
+      }
+    ],
+    "oracle": { "method": "POST", "path": "/alias/resolve", "body": { "commitment": "{commitment}" }, "pointer": "/data/did", "expect": "{victim.did}" }
+  }
+]

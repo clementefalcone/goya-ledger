@@ -184,10 +184,12 @@ Estado de la fase 5 (2026-12-02): 16 ataques en 5 superficies. Nuevas: credencia
 
 Estado de la fase 6 (2026-12-02): `goya-arena consensus --nodes <4 urls>` porta los 4 ataques de la malla (lectura consistente, replay en los 3 pares, doble registro concurrente con barrera, vivacidad tras matar el último nodo; solo mata nodos de esta máquina). Malla local de `main` levantada con `GOYA_BIN=… tools/arena/mesh.sh`: 6/6, igual que la versión JS. Control negativo con un cuarto nodo aislado: 4/6, marca la lectura divergente y el replay aceptado. `scripts/arena-legacy` retirado.
 
+Estado de la fase 7 (2026-12-02): motor `scenario.rs` (JSON estricto con `deny_unknown_fields`, máximo 4 identidades y 12 pasos, rutas solo relativas al nodo de laboratorio, plantillas `{victim.did}`, `{random:N}`, capturas y `$sign`; oráculo de una lectura). `scenarios/vault-stale-replay.json` reencuentra el #1 desde JSON puro y `scenarios/alias-foreign-revoke.json` resiste. `propose --persona <nombre>` hace una sola llamada a la API de Anthropic (Haiku 4.5 por defecto; tope 4000 tokens de salida por defecto, 8000 y 5 escenarios como máximo duro) con el contrato `src/contract.md`, valida la respuesta con el mismo motor, la escribe a un archivo para revisión humana e imprime tokens y costo estimado. Nunca ejecuta lo que propone. Personas: `identity_thief`, `data_destroyer`, `issuer_impersonator`, `alias_squatter`. Pendiente: la primera llamada real (requiere `ANTHROPIC_API_KEY`).
+
 ## 13. Decisiones abiertas
 
 1. ~~Workspace~~: resuelto, workspace propio.
 2. ¿El gate de pre-push corre una pasada corta del Arena (por ejemplo 2 minutos, semilla fija) o queda manual?
-3. ¿Qué proveedor y presupuesto para el nivel 3?
+3. ~~Proveedor IA~~: resuelto, API de Anthropic con Haiku 4.5 por defecto, una llamada por propuesta y tope de tokens.
 4. ¿La malla de 4 nodos de laboratorio vive en el VPS (comparte máquina con producción) o en otra máquina?
 5. Hallazgo #1: ¿se adopta la propuesta de `design/vault-anti-rollback`?
