@@ -18,7 +18,7 @@ use rust_bc::endorsement::policy::EndorsementPolicy;
 use rust_bc::endorsement::registry::{MemoryOrgRegistry, OrgRegistry};
 use rust_bc::endorsement::types::Endorsement;
 use rust_bc::endorsement::validator::validate_endorsements;
-use rust_bc::identity::dual_signing::{dual_sign, verify_dual, DualVerifyMode};
+use rust_bc::identity::dual_signing::{dual_sign, verify_dual};
 use rust_bc::identity::pqc_policy::{enforce_pqc, validate_signature_consistency};
 use rust_bc::identity::signing::{
     MlDsaSigningProvider, SigningAlgorithm, SigningProvider, SoftwareSigningProvider,
@@ -215,38 +215,13 @@ fn reject_dual_sign_if_pqc_invalid_in_both_mode() {
 
     let result = verify_dual(
         || ed.verify(data, &ds.primary_signature),
-        Some(|| pqc.verify(data, &bad_pqc_sig)),
-        DualVerifyMode::Both,
+        || pqc.verify(data, &bad_pqc_sig),
     )
     .unwrap();
 
     assert!(
         !result,
         "CRITICAL: corrupted PQC signature must cause rejection in Both mode"
-    );
-}
-
-#[test]
-fn either_mode_accepts_classical_only_proving_unsafe() {
-    // PROOF that "either" mode is unsafe: valid Ed25519 + invalid PQC = accepted
-    let ed = SoftwareSigningProvider::generate();
-    let pqc = MlDsaSigningProvider::generate();
-    let data = b"bypass test";
-
-    let ds = dual_sign(data, &ed, &pqc).unwrap();
-    let mut bad_pqc = ds.secondary_signature.clone();
-    bad_pqc[0] ^= 0xff;
-
-    let result = verify_dual(
-        || ed.verify(data, &ds.primary_signature),
-        Some(|| pqc.verify(data, &bad_pqc)),
-        DualVerifyMode::Either,
-    )
-    .unwrap();
-
-    assert!(
-        result,
-        "Either mode accepts classical-only — this is UNSAFE for production"
     );
 }
 
@@ -259,8 +234,7 @@ fn both_mode_rejects_when_classical_valid_pqc_invalid() {
 
     let result = verify_dual(
         || ed.verify(data, &ed_sig),
-        Some(|| Ok(false)), // PQC verification fails
-        DualVerifyMode::Both,
+        || Ok(false), // PQC verification fails
     )
     .unwrap();
 
@@ -279,8 +253,7 @@ fn both_mode_rejects_when_pqc_valid_classical_invalid() {
 
     let result = verify_dual(
         || Ok(false), // Classical verification fails
-        Some(|| pqc.verify(data, &pqc_sig)),
-        DualVerifyMode::Both,
+        || pqc.verify(data, &pqc_sig),
     )
     .unwrap();
 

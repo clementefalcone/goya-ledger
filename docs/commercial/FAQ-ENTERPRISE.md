@@ -155,10 +155,6 @@ Cuando la regulacion cambia, la plataforma se adapta mediante configuracion — 
 # Migrar algoritmo de firma sin redeployar
 SIGNING_ALGORITHM=ml-dsa-65   # Ed25519 → post-cuantico
 
-# Modo dual: transicion gradual entre algoritmos
-DUAL_SIGN_VERIFY_MODE=either  # Acepta ambos durante migracion
-DUAL_SIGN_VERIFY_MODE=both    # Exige ambos post-migracion
-
 # Cambios de protocolo via gobernanza (votacion de validadores)
 POST /api/v1/governance/proposals
 POST /api/v1/governance/proposals/{id}/vote
