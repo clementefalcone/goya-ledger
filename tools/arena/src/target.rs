@@ -35,6 +35,15 @@ impl Target {
         })
     }
 
+    pub fn warm_connection(&self) -> Result<Self, String> {
+        let connection = Self {
+            base_url: self.base_url.clone(),
+            agent: ureq::agent(),
+        };
+        connection.get("/health")?;
+        Ok(connection)
+    }
+
     pub fn get(&self, path: &str) -> Result<Reply, String> {
         read_reply(path, self.agent.get(&self.url(path)).call())
     }

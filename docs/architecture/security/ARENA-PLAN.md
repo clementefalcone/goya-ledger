@@ -174,6 +174,8 @@ Nodo de laboratorio: `STORAGE_PATH=$PWD/data STORAGE_BACKEND=memory RATE_LIMIT_P
 
 Estado de la fase 1 (2026-12-02): `cargo run -- run --target http://127.0.0.1:9700/api/v1 --seed 42 --attacks 100` sobre `main` → 84 contenidos, 16 brechas, todas `vault/stale_replay` (#1); cero falsos positivos; misma semilla, misma secuencia en un nodo limpio.
 
+Estado de la fase 2 (2026-12-02): `alias/concurrent_commitment_register` (16 DIDs, mismo commitment, `std::sync::Barrier`, conexiones precalentadas). `--only concurrent_commitment_register --seed 7 --attacks 200`: sobre `main` 31/200 rondas con dos registros confirmados y uno perdido (#2); sobre `fix/alias-commitment-toctou` 0/200. Con la semilla 42 completa, la rama del arreglo deja solo el #1.
+
 ## 13. Decisiones abiertas
 
 1. ~~Workspace~~: resuelto, workspace propio.
