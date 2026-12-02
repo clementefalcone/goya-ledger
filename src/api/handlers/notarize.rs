@@ -624,6 +624,24 @@ pub async fn get_notarization(
     }
 }
 
+#[get("/notarize/{id}/receipt")]
+pub async fn get_notarization_receipt(
+    state: web::Data<AppState>,
+    path: web::Path<String>,
+    req: HttpRequest,
+) -> ApiResult<HttpResponse> {
+    let trace = uuid::Uuid::new_v4().to_string();
+    let store = get_channel_store(&state, channel_id_from_req(&req))?;
+    match crate::consensus::receipt::build_receipt(
+        store.as_ref(),
+        &format!("notarize:{}", path.into_inner()),
+    ) {
+        Ok(receipt) => Ok(HttpResponse::Ok().json(ApiResponse::success(receipt, trace))),
+        Err(reason) => Ok(HttpResponse::NotFound()
+            .json(ApiResponse::<()>::error(err_dto("NOT_FOUND", &reason), 404))),
+    }
+}
+
 /// List notarizations, optionally filtered by signer.
 #[get("/notarize")]
 pub async fn list_notarizations(

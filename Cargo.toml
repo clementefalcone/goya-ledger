@@ -110,5 +110,9 @@ name = "goya-sign"
 path = "src/bin/goya_sign.rs"
 
 [[bin]]
+name = "goya-verify-receipt"
+path = "src/bin/goya_verify_receipt.rs"
+
+[[bin]]
 name = "pairwise-subjects"
 path = "src/bin/pairwise_subjects.rs"
