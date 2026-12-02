@@ -29,7 +29,7 @@ Todos los endpoints devuelven respuestas estandarizadas con trace ID, control de
 ## Por qué elegirnos
 
 - **Una sola integración.** API REST con JSON — sin SDKs propietarios, sin smart contracts que escribir.
-- **Criptografía post-cuántica.** ML-DSA-65 + Ed25519 dual-signing. Estándar NIST FIPS 204, listo para las próximas décadas.
+- **Criptografía post-cuántica.** ML-DSA-65 + Ed25519 dual-signing. Estándar NIST FIPS 204, sin ataque cuántico práctico conocido con los parámetros estándar; SLH-DSA (FIPS 205), basado solo en funciones hash, disponible como alternativa.
 - **Privacidad por diseño.** Canales aislados por organización. Solo se ve lo que corresponde.
 - **Su infraestructura.** On-premise o nube privada. Sin dependencia de terceros ni tokens cotizados.
 - **49 módulos en producción.** Cero stubs, cero placeholders — cada endpoint tiene lógica de negocio real y tests.

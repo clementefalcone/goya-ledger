@@ -1,6 +1,6 @@
 # Cerulean Ledger
 
-## Registros digitales que nadie puede falsificar, todos pueden verificar, y que estarán seguros por décadas.
+## Registros digitales que cualquiera puede verificar, firmados con criptografía post-cuántica estándar.
 
 ---
 
@@ -18,7 +18,7 @@ Cerulean Ledger es una plataforma de registros digitales verificables. Cada regi
 
 - **Nadie puede alterarlo** — ni siquiera el administrador del sistema
 - **Cualquier autorizado puede verificarlo** — en segundos, desde cualquier dispositivo
-- **Estará protegido por décadas** — usando criptografía de nueva generación que resiste incluso computadores cuánticos
+- **Firmado con criptografía post-cuántica** — ML-DSA-65 (NIST FIPS 204), sin ataque cuántico práctico conocido con los parámetros estándar, y admite también SLH-DSA (FIPS 205), basado solo en funciones hash, como alternativa si la criptografía de retículos se debilitara
 
 No es una base de datos mejorada. Es un cambio de paradigma: la integridad deja de depender de personas y pasa a estar garantizada por matemáticas.
 

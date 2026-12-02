@@ -23,7 +23,7 @@
 
 **Beneficios específicos:**
 - ✅ **Prueba irrefutable:** "El producto fue entregado el 15/12/2024 a las 14:32" - registro inmutable
-- ✅ **Auditoría completa:** Historial completo de cada transacción, imposible de falsificar
+- ✅ **Auditoría completa:** Historial completo de cada transacción; cualquier alteración se detecta
 - ✅ **Resolución rápida de disputas:** En lugar de 3 meses de investigación, se resuelve en minutos
 - ✅ **Certificados digitales:** Emitir certificados que no se pueden falsificar
 

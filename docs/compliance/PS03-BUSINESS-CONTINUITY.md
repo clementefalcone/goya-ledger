@@ -697,7 +697,7 @@ Disparadores:
 1. Evaluacion de la amenaza por el Arquitecto Criptografico:
    - Clasificar si afecta FES (Ed25519), FEA (ML-DSA-65) o ambos.
    - Estimar la linea de tiempo de la amenaza (inmediata vs. futura).
-   - Determinar si los niveles de seguridad cuantica actuales son suficientes (ML-DSA-65 = 143-bit quantum security).
+   - Determinar si los niveles de seguridad cuantica actuales son suficientes (ML-DSA-65: 143 bits de seguridad cuántica estimados frente a los ataques conocidos; revisar la estimación ante cada resultado nuevo sobre retículos).
 
 2. Si la amenaza es inmediata contra Ed25519 (FES):
    - Activar plan de migracion acelerada de FES a FEA (ML-DSA-65 ya implementado).

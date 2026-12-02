@@ -398,7 +398,7 @@ Estos controles estan detallados en PS04 (Plan SGSI) y PS02 (Politica de Segurid
 #### 7.1.1 Claves de la CA
 
 - Generacion mediante ceremonia de claves documentada, con presencia de auditor externo.
-- Algoritmo: ML-DSA-65 (FIPS 204), nivel de seguridad NIST 3 (143-bit quantum security).
+- Algoritmo: ML-DSA-65 (FIPS 204), nivel de seguridad NIST 3 (seguridad cuántica estimada en 143 bits frente a los ataques conocidos; es una estimación, no una garantía).
 - Almacenamiento en HSM certificado FIPS 140-3 Level 3 (via PKCS#11).
 - Respaldo de claves CA en HSM secundario en sitio alterno.
 - Los procedimientos de gestion de claves CA estan detallados en PS06.

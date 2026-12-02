@@ -246,7 +246,7 @@ Cada línea conecta capacidades existentes con un objetivo de negocio y un sigui
 
 ### 2. Protección a largo plazo
 **Qué usa:** ML-DSA-65, SHA3-256, ML-KEM-768 (TLS híbrido opt-in), dual-signing
-**Qué habilita:** Registros válidos por décadas, incluso ante computación cuántica
+**Qué habilita:** Registros de larga vida firmados con ML-DSA-65, sin ataque cuántico práctico conocido con los parámetros estándar, y SLH-DSA, basado solo en funciones hash, disponible como alternativa si la criptografía de retículos se debilitara
 **Beneficiario:** Universidades (títulos), registros civiles, contratos a largo plazo
 **Estado:** Producción completa, pre-lab FIPS hecho
 **Siguiente paso:** Certificación FIPS 140-3 formal (12-24 meses)

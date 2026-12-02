@@ -43,7 +43,7 @@ POST /private-data/collections
 
 ### 4. Firmas post-cuánticas (ML-DSA-65)
 
-Contratos laborales y validaciones de antecedentes son documentos de largo plazo. Con `SIGNING_ALGORITHM=ml-dsa-65`, las firmas resisten ataques cuánticos futuros — relevante para registros que deben ser verificables por décadas.
+Contratos laborales y validaciones de antecedentes son documentos de largo plazo. Con `SIGNING_ALGORITHM=ml-dsa-65`, las firmas usan ML-DSA-65 (NIST FIPS 204), para el cual no se conoce ataque cuántico práctico con los parámetros estándar — relevante para registros que deben ser verificables por décadas.
 
 ---
 
