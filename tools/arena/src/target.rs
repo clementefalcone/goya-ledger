@@ -9,6 +9,15 @@ pub struct Reply {
     pub body: Value,
 }
 
+impl Reply {
+    pub fn require(self, status: u16, what: &str) -> Result<Self, String> {
+        if self.status != status {
+            return Err(format!("{what} got {}: {}", self.status, self.body));
+        }
+        Ok(self)
+    }
+}
+
 pub struct Target {
     base_url: String,
     agent: ureq::Agent,

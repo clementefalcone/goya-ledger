@@ -17,8 +17,8 @@ use surfaces::{Attack, Outcome};
 use target::Target;
 
 const USAGE: &str = "usage:
-  goya-arena run    --target <lab-node-api-url> [--seed N] [--attacks N] [--only <attack>] [--report <path>]
-  goya-arena replay --target <lab-node-api-url> --seed N --round N [--only <attack>]
+  goya-arena run    --target <lab-node-api-url> [--seed N] [--attacks N] [--only <surface/attack>] [--report <path>]
+  goya-arena replay --target <lab-node-api-url> --seed N --round N [--only <surface/attack>]
   goya-arena repair --finding <surface/attack>";
 
 type Command = fn(&[String]) -> Result<usize, String>;
@@ -55,7 +55,10 @@ impl Campaign {
         let only = flag(args, "--only").map(str::to_string);
         let catalog: Vec<_> = surfaces::catalog()
             .into_iter()
-            .filter(|attack| only.as_deref().is_none_or(|only| only == attack.name))
+            .filter(|attack| {
+                only.as_deref()
+                    .is_none_or(|only| only == format!("{}/{}", attack.surface, attack.name))
+            })
             .collect();
         if catalog.is_empty() {
             return Err(format!("no attack named {only:?}"));

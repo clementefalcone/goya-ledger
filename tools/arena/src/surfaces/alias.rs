@@ -56,7 +56,7 @@ fn tampered_commitment(target: &Target, dice: &mut Dice) -> Result<Outcome, Stri
     let mut register = register_body(&victim, &victim.did, &dice.hex(64), dice);
     let forged = dice.hex(64);
     register["commitment"] = Value::String(forged.clone());
-    let mutation = mutate_signature(&mut register, dice);
+    let mutation = mutate_signature(&mut register, "signature", dice);
     target.post("/alias/register", &register)?;
     Ok(Outcome {
         mutation,

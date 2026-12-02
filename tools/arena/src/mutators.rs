@@ -29,12 +29,12 @@ pub const SIGNATURE_MUTATIONS: [Mutation; 5] = [
     },
 ];
 
-pub fn mutate_signature(body: &mut Value, dice: &mut Dice) -> &'static str {
+pub fn mutate_signature(body: &mut Value, field: &str, dice: &mut Dice) -> &'static str {
     let mutation = &SIGNATURE_MUTATIONS[dice.below(SIGNATURE_MUTATIONS.len())];
-    let signature = body["signature"]
+    let signature = body[field]
         .as_str()
-        .expect("signed bodies carry a signature");
-    body["signature"] = Value::String((mutation.apply)(signature, dice));
+        .expect("signed bodies carry their signature field");
+    body[field] = Value::String((mutation.apply)(signature, dice));
     mutation.name
 }
 

@@ -34,7 +34,7 @@ fn tampered_content(target: &Target, dice: &mut Dice) -> Result<Outcome, String>
     let mut write = signed_write(&victim, &victim.did, &stored);
     store(target, &write)?;
     write["encrypted_wallet"] = sealed_backup(dice);
-    let mutation = mutate_signature(&mut write, dice);
+    let mutation = mutate_signature(&mut write, "signature", dice);
     target.post("/vault/store", &write)?;
     Ok(Outcome {
         mutation,
