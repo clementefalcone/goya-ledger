@@ -1,0 +1,41 @@
+# Goya node API contract for attack scenarios
+
+All paths are relative to the lab node API root (for example `/vault/store`). Responses are JSON: `{"data": ...}` on success, `{"error": {...}}` otherwise. Signatures are ML-DSA-65 over the UTF-8 message, hex encoded. A DID is `did:goya:` + hex(SHA3-512(public key)).
+
+## Identity
+- `POST /store/identities` body `{did, public_key, signature_algorithm: "MlDsa65", created_at, updated_at, status: "active", recovery_commitment?, signature}`. Message: `identity:register:{did}` or `identity:register:{did}:{recovery_commitment}` when a recovery commitment is sent. The recovery commitment is the DID of a separate recovery key. 201 on success, 409 if registered.
+- `GET /store/identities/{did}` returns the record at `/data` with `public_key`, `status`, `recovery_commitment`, `vault_entries`.
+- `POST /identity/{did}/revoke` body `{signature}`. Message: `identity:revoke:{did}`.
+- `POST /identity/{did}/rotate` body `{new_public_key, recovery_public_key, new_recovery_commitment, recovery_signature, new_key_signature}`. Message signed by both the recovery key and the new key: `identity:rotate:{did}:{new_public_key}:{new_recovery_commitment}`. The recovery public key must hash to the registered recovery commitment.
+- `POST /identity/{did}/recovery` body `{recovery_commitment, signature}`. Message: `identity:recovery:commit:{did}:{recovery_commitment}`.
+- `POST /identity/{did}/vault` body `{entry_id, kind: "device"|"reader", label, sealed_key, signature}` adds a sealed copy to the registered identity.
+- `POST /identity/{did}/vault/{entry_id}/revoke` body `{signature}`.
+
+## Login
+- `POST /identity/auth/challenge` body `{did}` returns `/data/challenge` (registered DIDs only).
+- `POST /identity/auth/verify` body `{did, challenge, signature}`. Message: the challenge string itself. Returns `/data/session_token` on success.
+- `POST /identity/auth/session/redeem` body `{session_token}` returns `/data/did` for a valid session.
+
+## Alias (no registration needed; a DID is controlled by the key it derives from)
+- `POST /alias/register` body `{did, public_key, commitment (64 hex), salt (32 hex), encrypted_alias (hex), signature_algorithm: "MlDsa65", signature}`. Message: `alias:register:{commitment}`.
+- `POST /alias/revoke` body `{did, public_key, commitment, signature_algorithm: "MlDsa65", signature}`. Message: `alias:revoke:{commitment}`.
+- `POST /alias/resolve` body `{commitment}` returns `/data/did` (404 unknown, 410 revoked).
+- `GET /alias/by-did/{did}` returns `/data/commitment`.
+
+## Encrypted backup vault (no registration needed)
+- `POST /vault/store` body `{did, encrypted_wallet (any JSON), public_key, signature, recovery_key?}`. Message: `vault:store:{did}:{recovery_key or empty}:{encrypted_wallet as compact JSON}`.
+- `GET /vault/{did}` returns `/data/encrypted_wallet`.
+
+## Credentials anchored on the ledger (issuer must be a registered identity)
+- `POST /store/credentials` body `{id, issuer_did, subject_did, cred_type, issued_at, expires_at, revoked_at: null, status: "active", claims_commitment (64 hex), issuer_public_key, signature}`. Message: `credential:issue:{id}:{issuer_did}:{subject_did}:{cred_type}:{issued_at}:{expires_at}:{claims_commitment}`.
+- `POST /store/credentials/{id}/revoke` body `{revoked_at, issuer_public_key, signature}`. Message: `credential:revoke:{id}:{revoked_at}`.
+- `GET /store/credentials/{id}` returns the credential at `/data`.
+
+## Scenario format (JSON)
+A scenario is one attack an honest node must withstand. Fields, nothing else:
+- `name` (snake_case), `persona`, `hypothesis` (the harm that would happen if the node were vulnerable).
+- `identities`: 1 to 4 lowercase names. Each gets a fresh ML-DSA-65 key. Use `{name.did}` and `{name.public_key}`.
+- `values`: optional named JSON values rendered once, for example `{"backup": {"ciphertext": "{random:64}"}}`.
+- `steps`: 1 to 12 calls `{method: "GET"|"POST", path, body?, require_status?, capture?}`. `require_status` marks honest setup steps that must succeed. `capture` maps a name to a JSON pointer in the reply, for example `{"challenge": "/data/challenge"}`.
+- `oracle`: one read `{method, path, body?, pointer, expect}` done after the steps. A non-200 read counts as `null`. The scenario is a breach when the value at `pointer` differs from `expect`, so `expect` is the state an honest node must still show.
+- Templates: `{token}` inside strings is replaced by an identity field, a value, a capture or `{random:N}` (N hex chars, 1 to 64). A string that is exactly one token takes that value as JSON. `{"$sign": {"by": "<identity>", "message": "<template>"}}` becomes a hex signature.
