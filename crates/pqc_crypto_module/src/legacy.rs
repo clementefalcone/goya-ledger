@@ -98,6 +98,16 @@ pub mod ed25519 {
     pub use ed25519_dalek::{
         Signature, SignatureError, Signer, SigningKey, Verifier, VerifyingKey,
     };
+
+    pub fn generate_signing_key() -> SigningKey {
+        use rand::RngCore;
+        use zeroize::Zeroize;
+        let mut seed = [0u8; 32];
+        rand::rngs::OsRng.fill_bytes(&mut seed);
+        let signing_key = SigningKey::from_bytes(&seed);
+        seed.zeroize();
+        signing_key
+    }
 }
 
 /// Legacy SHA-256 types (non-approved). Use `legacy_sha256()` for hashing.

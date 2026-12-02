@@ -93,6 +93,41 @@ fn legacy_ed25519_verify_works_before_approved_mode() {
     );
 }
 
+#[test]
+fn legacy_ed25519_matches_rfc8032_test_vector_1() {
+    let _state = approved_mode::__test_reset();
+    use pqc_crypto_module::legacy::ed25519::SigningKey;
+    let secret: [u8; 32] =
+        hex::decode("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60")
+            .unwrap()
+            .try_into()
+            .unwrap();
+    let expected_public = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
+    let expected_signature = "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b";
+    let signing_key = SigningKey::from_bytes(&secret);
+    let public_key = signing_key.verifying_key().to_bytes();
+
+    let signature = legacy::legacy_ed25519_sign(&signing_key, b"").unwrap();
+
+    assert_eq!(hex::encode(public_key), expected_public);
+    assert_eq!(hex::encode(&signature), expected_signature);
+    assert!(legacy::legacy_ed25519_verify(&public_key, b"", &signature).is_ok());
+}
+
+#[test]
+fn generated_ed25519_keys_are_distinct_and_sign() {
+    let _state = approved_mode::__test_reset();
+    use pqc_crypto_module::legacy::ed25519::generate_signing_key;
+    let first = generate_signing_key();
+    let second = generate_signing_key();
+    let public_key = first.verifying_key().to_bytes();
+
+    let signature = legacy::legacy_ed25519_sign(&first, b"fresh key").unwrap();
+
+    assert_ne!(first.to_bytes(), second.to_bytes());
+    assert!(legacy::legacy_ed25519_verify(&public_key, b"fresh key", &signature).is_ok());
+}
+
 // ═══════════════════════════════════════════════════════════════════
 // 3. Approved API is clean of legacy types
 // ═══════════════════════════════════════════════════════════════════

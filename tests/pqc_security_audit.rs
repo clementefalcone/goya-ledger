@@ -146,14 +146,13 @@ fn pqc_enforcement_accepts_mldsa_for_all_types() {
 
 #[test]
 fn reject_classic_endorsement_when_pqc_required() {
-    use ed25519_dalek::{Signer, SigningKey};
-    use rand::rngs::OsRng;
+    use ed25519_dalek::Signer;
     use rust_bc::endorsement::org::Organization;
 
     let _lock = ENV_LOCK.lock().unwrap();
     std::env::set_var("REQUIRE_PQC_SIGNATURES", "true");
 
-    let sk = SigningKey::generate(&mut OsRng);
+    let sk = pqc_crypto_module::legacy::ed25519::generate_signing_key();
     let pk = sk.verifying_key().to_bytes();
     let payload = [5u8; 32];
     let sig = sk.sign(&payload).to_bytes().to_vec();

@@ -11,7 +11,6 @@
 //! Run: cargo test --test service_e2e -- --nocapture
 
 use ed25519_dalek::{Signer, SigningKey};
-use rand::rngs::OsRng;
 use reqwest::Client;
 use std::time::Duration;
 
@@ -43,7 +42,7 @@ struct Identity {
 }
 
 fn create_identity() -> Identity {
-    let signing_key = SigningKey::generate(&mut OsRng);
+    let signing_key = pqc_crypto_module::legacy::ed25519::generate_signing_key();
     let public_key_hex = hex::encode(signing_key.verifying_key().as_bytes());
     let did = format!("did:goya:{}", &public_key_hex[..16]);
     println!("  ✓ Identity created: {}", did);

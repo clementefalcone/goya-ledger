@@ -1,6 +1,5 @@
 use criterion::{criterion_group, criterion_main, BatchSize, BenchmarkId, Criterion, Throughput};
-use ed25519_dalek::{Signer, SigningKey};
-use rand::rngs::OsRng;
+use ed25519_dalek::Signer;
 use rust_bc::{
     endorsement::{
         org::Organization,
@@ -83,7 +82,7 @@ fn build_endorsement_fixture(n_orgs: usize) -> EndorsementFixture {
 
     for i in 0..n_orgs {
         let org_id = format!("org{i}");
-        let sk = SigningKey::generate(&mut OsRng);
+        let sk = pqc_crypto_module::legacy::ed25519::generate_signing_key();
         let pk = sk.verifying_key().to_bytes();
 
         let org = Organization::new(

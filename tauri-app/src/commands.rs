@@ -689,9 +689,8 @@ fn generate_keypair(algorithm: &str) -> KeypairOutput {
 
 fn generate_ed25519() -> KeypairOutput {
     use ed25519_dalek::SigningKey;
-    use rand::rngs::OsRng;
 
-    let signing_key = SigningKey::generate(&mut OsRng);
+    let signing_key = pqc_crypto_module::legacy::ed25519::generate_signing_key();
     KeypairOutput {
         public_key_hex: hex::encode(signing_key.verifying_key().as_bytes()),
         private_key_raw: signing_key.to_bytes().to_vec(),

@@ -206,10 +206,9 @@ mod tests {
     use crate::endorsement::org::Organization;
     use crate::endorsement::registry::MemoryOrgRegistry;
     use pqc_crypto_module::legacy::ed25519::{Signer, SigningKey};
-    use pqc_crypto_module::legacy::rng::OsRng;
 
     fn make_keypair() -> (SigningKey, [u8; 32]) {
-        let sk = SigningKey::generate(&mut OsRng);
+        let sk = pqc_crypto_module::legacy::ed25519::generate_signing_key();
         let pk = sk.verifying_key().to_bytes();
         (sk, pk)
     }

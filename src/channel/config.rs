@@ -508,8 +508,7 @@ mod tests {
     // ── validate_config_tx tests ─────────────────────────────────────────────
 
     fn make_keypair() -> (pqc_crypto_module::legacy::ed25519::SigningKey, [u8; 32]) {
-        use pqc_crypto_module::legacy::rng::OsRng;
-        let sk = pqc_crypto_module::legacy::ed25519::SigningKey::generate(&mut OsRng);
+        let sk = pqc_crypto_module::legacy::ed25519::generate_signing_key();
         let pk = sk.verifying_key().to_bytes();
         (sk, pk)
     }

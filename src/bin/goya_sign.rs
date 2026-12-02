@@ -37,8 +37,7 @@ fn main() {
 fn keygen(algo: &str) {
     match algo {
         "ed25519" => {
-            use pqc_crypto_module::legacy::rng::OsRng;
-            let sk = pqc_crypto_module::legacy::ed25519::SigningKey::generate(&mut OsRng);
+            let sk = pqc_crypto_module::legacy::ed25519::generate_signing_key();
             let pk = sk.verifying_key();
             println!(
                 "{}",

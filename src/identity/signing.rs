@@ -93,9 +93,8 @@ impl SoftwareSigningProvider {
 
     /// Generate a new random signing key.
     pub fn generate() -> Self {
-        use pqc_crypto_module::legacy::rng::OsRng;
         Self {
-            signing_key: pqc_crypto_module::legacy::ed25519::SigningKey::generate(&mut OsRng),
+            signing_key: pqc_crypto_module::legacy::ed25519::generate_signing_key(),
         }
     }
 }

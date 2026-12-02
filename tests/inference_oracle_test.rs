@@ -521,10 +521,9 @@ fn make_state_with_staking(store: Arc<MemoryStore>) -> AppState {
 
 /// Generate a real Ed25519 signed challenge body.
 fn challenge_body(claim_id: &str, output_hash: &str) -> serde_json::Value {
-    use pqc_crypto_module::legacy::ed25519::{Signer, SigningKey};
-    use rand::rngs::OsRng;
+    use pqc_crypto_module::legacy::ed25519::Signer;
 
-    let signing_key = SigningKey::generate(&mut OsRng);
+    let signing_key = pqc_crypto_module::legacy::ed25519::generate_signing_key();
     let public_key = signing_key.verifying_key();
     let msg = format!("challenge:{claim_id}:{output_hash}");
     let signature = signing_key.sign(msg.as_bytes());
@@ -852,10 +851,9 @@ fn challenge_body_with_output(
     output_hash: &str,
     challenger_output: &str,
 ) -> serde_json::Value {
-    use pqc_crypto_module::legacy::ed25519::{Signer, SigningKey};
-    use rand::rngs::OsRng;
+    use pqc_crypto_module::legacy::ed25519::Signer;
 
-    let signing_key = SigningKey::generate(&mut OsRng);
+    let signing_key = pqc_crypto_module::legacy::ed25519::generate_signing_key();
     let public_key = signing_key.verifying_key();
     let msg = format!("challenge:{claim_id}:{output_hash}");
     let signature = signing_key.sign(msg.as_bytes());
@@ -1150,10 +1148,9 @@ fn proven_submit_body(
     output_hash: &str,
     proof: serde_json::Value,
 ) -> serde_json::Value {
-    use pqc_crypto_module::legacy::ed25519::{Signer, SigningKey};
-    use rand::rngs::OsRng;
+    use pqc_crypto_module::legacy::ed25519::Signer;
 
-    let signing_key = SigningKey::generate(&mut OsRng);
+    let signing_key = pqc_crypto_module::legacy::ed25519::generate_signing_key();
     let public_key = signing_key.verifying_key();
     let msg = format!("inference:submit:{model_hash}:{output_hash}");
     let signature = signing_key.sign(msg.as_bytes());

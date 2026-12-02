@@ -14,7 +14,6 @@ use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 use pqc_crypto_module::legacy::ed25519::{SigningKey, VerifyingKey};
-use pqc_crypto_module::legacy::rng::OsRng;
 use pqc_crypto_module::legacy::sha256::{Digest, Sha256};
 use rust_bc::identity::credential_ops::issue_message;
 use rust_bc::identity::operations::is_signed_by;
@@ -161,7 +160,7 @@ fn cmd_init(node: &str, name: &str, org: &str) -> Result<(), String> {
         ));
     }
 
-    let signing_key = SigningKey::generate(&mut OsRng);
+    let signing_key = pqc_crypto_module::legacy::ed25519::generate_signing_key();
     let verifying_key: VerifyingKey = (&signing_key).into();
     let wallet = Wallet {
         did: rust_bc::identity::did::did_from_pubkey_hex(&hex::encode(verifying_key.to_bytes())),
