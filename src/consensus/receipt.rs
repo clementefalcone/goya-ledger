@@ -181,30 +181,85 @@ mod tests {
         }
     }
 
-    fn committed_receipt() -> &'static (BlockReceipt, TrustAnchors) {
-        static FIXTURE: OnceLock<(BlockReceipt, TrustAnchors)> = OnceLock::new();
-        FIXTURE.get_or_init(|| {
-            let transactions: Vec<_> = ["notarize:a", "notarize:b", "notarize:c"]
-                .into_iter()
-                .map(transaction)
-                .collect();
-            let mut block = Block {
-                height: 5,
-                timestamp: 1_796_000_100,
-                parent_hash: [9u8; 32],
-                merkle_root: transactions_merkle_root(&transactions),
-                transactions: transactions.iter().map(|tx| tx.id.clone()).collect(),
-                proposer: "v0".into(),
-                signature: vec![],
-                signature_algorithm: Default::default(),
-                endorsements: vec![],
-                secondary_signature: None,
-                secondary_signature_algorithm: None,
-                hash_algorithm: Default::default(),
-                orderer_signature: None,
-                commit_qc: None,
-                transaction_data: transactions,
-            };
+    struct Network {
+        voters: Vec<MlDsaSigningProvider>,
+        attesters: Vec<SlhDsaSigningProvider>,
+        anchors: TrustAnchors,
+        receipt: BlockReceipt,
+    }
+
+    fn block_with(transaction_ids: [&str; 3]) -> Block {
+        let transactions: Vec<_> = transaction_ids.into_iter().map(transaction).collect();
+        Block {
+            height: 5,
+            timestamp: 1_796_000_100,
+            parent_hash: [9u8; 32],
+            merkle_root: transactions_merkle_root(&transactions),
+            transactions: transactions.iter().map(|tx| tx.id.clone()).collect(),
+            proposer: "v0".into(),
+            signature: vec![],
+            signature_algorithm: Default::default(),
+            endorsements: vec![],
+            secondary_signature: None,
+            secondary_signature_algorithm: None,
+            hash_algorithm: Default::default(),
+            orderer_signature: None,
+            commit_qc: None,
+            transaction_data: transactions,
+        }
+    }
+
+    fn commit_qc(voters: &[MlDsaSigningProvider], block: &Block) -> QuorumCertificate {
+        let certified = block_hash(block);
+        let votes = VALIDATORS[..3]
+            .iter()
+            .zip(voters)
+            .map(|(id, voter)| VoteMessage {
+                block_hash: certified,
+                round: 2,
+                phase: BftPhase::Commit,
+                voter_id: id.to_string(),
+                signature: voter
+                    .sign(&VoteMessage::signing_payload_v2(
+                        BftPhase::Commit,
+                        &certified,
+                        2,
+                        id,
+                    ))
+                    .unwrap(),
+            })
+            .collect();
+        QuorumCertificate::new(BftPhase::Commit, certified, 2, votes).unwrap()
+    }
+
+    fn attest(attesters: &[SlhDsaSigningProvider], block: &Block) -> Vec<BlockAttestation> {
+        VALIDATORS
+            .iter()
+            .zip(attesters)
+            .map(|(id, attester)| BlockAttestation {
+                height: block.height,
+                validator_id: id.to_string(),
+                signature: attester.sign(&block_hash_for_signing(block)).unwrap(),
+            })
+            .collect()
+    }
+
+    fn receipt_for(
+        block: &Block,
+        attestations: &[BlockAttestation],
+        transaction_id: &str,
+    ) -> BlockReceipt {
+        let store = MemoryStore::new();
+        persist_block(&store, block).unwrap();
+        for attestation in attestations {
+            store.write_block_attestation(attestation).unwrap();
+        }
+        build_receipt(&store, transaction_id).unwrap()
+    }
+
+    fn network() -> &'static Network {
+        static NETWORK: OnceLock<Network> = OnceLock::new();
+        NETWORK.get_or_init(|| {
             let voters: Vec<_> = VALIDATORS
                 .iter()
                 .map(|_| MlDsaSigningProvider::generate())
@@ -213,38 +268,9 @@ mod tests {
                 .iter()
                 .map(|_| SlhDsaSigningProvider::generate())
                 .collect();
-            let certified = block_hash(&block);
-            let votes = VALIDATORS[..3]
-                .iter()
-                .zip(&voters)
-                .map(|(id, voter)| VoteMessage {
-                    block_hash: certified,
-                    round: 2,
-                    phase: BftPhase::Commit,
-                    voter_id: id.to_string(),
-                    signature: voter
-                        .sign(&VoteMessage::signing_payload_v2(
-                            BftPhase::Commit,
-                            &certified,
-                            2,
-                            id,
-                        ))
-                        .unwrap(),
-                })
-                .collect();
-            block.commit_qc =
-                Some(QuorumCertificate::new(BftPhase::Commit, certified, 2, votes).unwrap());
-            let store = MemoryStore::new();
-            persist_block(&store, &block).unwrap();
-            for (id, attester) in VALIDATORS.iter().zip(&attesters) {
-                store
-                    .write_block_attestation(&BlockAttestation {
-                        height: block.height,
-                        validator_id: id.to_string(),
-                        signature: attester.sign(&block_hash_for_signing(&block)).unwrap(),
-                    })
-                    .unwrap();
-            }
+            let mut block = block_with(["notarize:a", "notarize:b", "notarize:c"]);
+            block.commit_qc = Some(commit_qc(&voters, &block));
+            let receipt = receipt_for(&block, &attest(&attesters, &block), "notarize:c");
             let anchors = TrustAnchors {
                 validators: ValidatorRegistry::from_map(
                     VALIDATORS
@@ -259,8 +285,22 @@ mod tests {
                     .zip(attesters.iter().map(|a| hex::encode(a.public_key())))
                     .collect(),
             };
-            (build_receipt(&store, "notarize:c").unwrap(), anchors)
+            Network {
+                voters,
+                attesters,
+                anchors,
+                receipt,
+            }
         })
+    }
+
+    fn committed_receipt() -> (&'static BlockReceipt, &'static TrustAnchors) {
+        let network = network();
+        (&network.receipt, &network.anchors)
+    }
+
+    fn forged_block() -> Block {
+        block_with(["notarize:a", "notarize:forged", "notarize:c"])
     }
 
     fn offline_copy(receipt: &BlockReceipt) -> BlockReceipt {
@@ -323,5 +363,48 @@ mod tests {
             attester_keys: HashMap::new(),
         };
         assert!(verify_receipt(receipt, &anchors).is_err());
+    }
+
+    #[test]
+    fn broken_ml_dsa_alone_cannot_forge_a_receipt() {
+        let network = network();
+        let mut forged = forged_block();
+        forged.commit_qc = Some(commit_qc(&network.voters, &forged));
+        let replayed = receipt_for(&forged, &network.receipt.attestations, "notarize:forged");
+        let unattested = receipt_for(&forged, &[], "notarize:forged");
+
+        for receipt in [&replayed, &unattested] {
+            let rejection = verify_receipt(receipt, &network.anchors).unwrap_err();
+            assert!(rejection.contains("SLH-DSA"), "{rejection}");
+        }
+    }
+
+    #[test]
+    fn broken_slh_dsa_alone_cannot_forge_a_receipt() {
+        let network = network();
+        let mut forged = forged_block();
+        forged.commit_qc = network.receipt.block.commit_qc.clone();
+        let receipt = receipt_for(
+            &forged,
+            &attest(&network.attesters, &forged),
+            "notarize:forged",
+        );
+
+        let rejection = verify_receipt(&receipt, &network.anchors).unwrap_err();
+        assert!(rejection.contains("commit QC"), "{rejection}");
+    }
+
+    #[test]
+    fn only_breaking_both_families_forges_a_receipt() {
+        let network = network();
+        let mut forged = forged_block();
+        forged.commit_qc = Some(commit_qc(&network.voters, &forged));
+        let receipt = receipt_for(
+            &forged,
+            &attest(&network.attesters, &forged),
+            "notarize:forged",
+        );
+
+        verify_receipt(&receipt, &network.anchors).unwrap();
     }
 }
