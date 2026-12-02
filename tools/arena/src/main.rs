@@ -230,14 +230,13 @@ fn scenario(args: &[String]) -> Result<usize, String> {
     let seed = parse_flag(args, "--seed", 0)?;
     let mut breaches = 0;
     for (index, scenario) in scenario::parse_scenarios(&text)?.iter().enumerate() {
-        let mut dice = Dice::new(seed, index as u64);
-        match scenario.run(&target, &mut dice) {
+        match scenario.judge(&target, seed, index as u64) {
             Ok(Verdict::Held) => println!("held    {} [{}]", scenario.name, scenario.persona),
             Ok(Verdict::Breach(detail)) => {
                 breaches += 1;
                 println!("BREACH  {} [{}] {detail}", scenario.name, scenario.persona);
             }
-            Err(error) => println!("SETUP   {} could not run: {error}", scenario.name),
+            Err(error) => println!("INVALID {} {error}", scenario.name),
         }
     }
     Ok(breaches)
