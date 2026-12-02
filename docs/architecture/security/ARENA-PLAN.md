@@ -129,7 +129,7 @@ Se deduplica por (superficie, mutación, causa). Un hallazgo no catalogado sale 
 ## 8. Agente reparador
 
 - Registro de recetas: hallazgo conocido → parche en `repairs/` o "requiere decisión".
-- Receta preparable: crea la rama desde `main` con `git am`, corre `cargo fmt --check`, `cargo clippy -- -D warnings` y el test de regresión del hallazgo, y vuelve a la rama original. Nunca push, nunca deploy.
+- Receta preparable: crea la rama `arena/repair-…` desde `main` en un worktree temporal (nunca toca la rama ni los archivos de quien lo corre), aplica el parche con `git am`, corre `cargo fmt --check`, `cargo clippy -- -D warnings` y el test de regresión (exige que corra 1 test), y borra el worktree. Si algo falla borra la rama que creó. Idempotente. No existe código de push.
 - Receta que requiere decisión (por ejemplo el rollback de bóveda): se niega y apunta al documento de diseño.
 - Tras preparar la rama, el Arena puede correr contra un binario de esa rama y confirmar que el hallazgo ya no se reproduce: evidencia antes/después.
 
@@ -177,6 +177,8 @@ Estado de la fase 1 (2026-12-02): `cargo run -- run --target http://127.0.0.1:97
 Estado de la fase 2 (2026-12-02): `alias/concurrent_commitment_register` (16 DIDs, mismo commitment, `std::sync::Barrier`, conexiones precalentadas). `--only concurrent_commitment_register --seed 7 --attacks 200`: sobre `main` 31/200 rondas con dos registros confirmados y uno perdido (#2); sobre `fix/alias-commitment-toctou` 0/200. Con la semilla 42 completa, la rama del arreglo deja solo el #1.
 
 Estado de la fase 3 (2026-12-02): semilla 42 × 150 sobre `main`: olas 1–2 sin brechas (frías), 8 brechas desde la ronda 39 (intensidad 0.61), un solo hallazgo en `arena-findings.md` con `replay --seed 42 --round 39`, que repite la ronda idéntica en un nodo limpio.
+
+Estado de la fase 4 (2026-12-02): `repair --finding alias/concurrent_commitment_register` preparó `arena/repair-alias-commitment-toctou` (9ad877f, árbol idéntico a `fix/alias-commitment-toctou`) con los tres chequeos en verde en 57 s; segunda llamada: "already prepared"; remoto sin cambios. `repair --finding vault/stale_replay` se niega y apunta a `design/vault-anti-rollback`.
 
 ## 13. Decisiones abiertas
 

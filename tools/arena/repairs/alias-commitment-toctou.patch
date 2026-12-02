@@ -1,0 +1,130 @@
+From 7df87c07ae33567f81ec254fdc41429fb4d87d7f Mon Sep 17 00:00:00 2001
+From: clementeaf <carriagadafalcone@gmail.com>
+Date: Sat, 28 Nov 2026 12:48:07 -0300
+Subject: [PATCH] fix(alias): serialize commitment uniqueness check with
+ register write
+
+The register handler checked commitment uniqueness with read_alias and
+then wrote with write_alias as two separate steps. Two concurrent
+registrations of the same commitment from different DIDs could both pass
+the check before either wrote, breaking the one-commitment-one-DID
+invariant (reproduced ~1/60 by the arena adversarial testbed).
+
+Hold a process-wide guard across the uniqueness checks and the write so
+the section is atomic within the node process. Registrations are
+infrequent, so the coarse guard is acceptable; shard per commitment if
+throughput ever matters. Adds a regression test asserting a second DID
+cannot take a commitment already active.
+
+Not built or tested locally (heavy node builds are disallowed on this
+machine and the cloud builder is down); CI must compile and run the
+suite before review. Concurrency is covered empirically by the arena.
+
+Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
+---
+ src/api/handlers/alias.rs | 63 +++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 63 insertions(+)
+
+diff --git a/src/api/handlers/alias.rs b/src/api/handlers/alias.rs
+index 81f6a03..1be5d95 100644
+--- a/src/api/handlers/alias.rs
++++ b/src/api/handlers/alias.rs
+@@ -16,11 +16,14 @@ use crate::signature::{BiometricEvidence, SignatureLevel};
+ use crate::storage::traits::AliasEntry;
+ use actix_web::{get, post, web, HttpRequest, HttpResponse};
+ use serde::Deserialize;
++use std::sync::Mutex;
+ use std::time::{SystemTime, UNIX_EPOCH};
+ 
+ /// 15-day cooldown in seconds before a revoked alias can be re-registered.
+ const REVOKE_COOLDOWN_SECS: u64 = 15 * 24 * 60 * 60;
+ 
++static ALIAS_REGISTER_GUARD: Mutex<()> = Mutex::new(());
++
+ fn err_dto(code: &str, msg: &str) -> ErrorDto {
+     ErrorDto {
+         code: code.to_string(),
+@@ -151,6 +154,10 @@ pub async fn alias_register(
+         )));
+     }
+ 
++    let _register_guard = ALIAS_REGISTER_GUARD
++        .lock()
++        .unwrap_or_else(|poison| poison.into_inner());
++
+     // Check if DID already has an active alias
+     if let Ok(existing) = store.read_alias_by_did(&body.did) {
+         if existing.status == "active" {
+@@ -426,6 +433,24 @@ mod tests {
+         "aa".repeat(32)
+     }
+ 
++    fn valid_register_json(
++        provider: &dyn crate::identity::signing::SigningProvider,
++        commitment: &str,
++    ) -> serde_json::Value {
++        let public_key = hex::encode(provider.public_key());
++        let did = crate::identity::did::did_from_pubkey_hex(&public_key);
++        let message = format!("alias:register:{commitment}");
++        let signature = hex::encode(provider.sign(message.as_bytes()).unwrap());
++        serde_json::json!({
++            "did": did,
++            "public_key": public_key,
++            "commitment": commitment,
++            "salt": "bb".repeat(16),
++            "encrypted_alias": "ciphertext",
++            "signature": signature,
++        })
++    }
++
+     #[actix_web::test]
+     async fn now_secs_returns_reasonable_value() {
+         let t = now_secs();
+@@ -488,6 +513,44 @@ mod tests {
+         assert_eq!(body["error"]["code"], "INVALID_SALT");
+     }
+ 
++    #[actix_web::test]
++    async fn register_rejects_same_commitment_from_a_second_did() {
++        use crate::identity::signing::SoftwareSigningProvider;
++        let state = make_app_data();
++        let app = test::init_service(
++            App::new()
++                .app_data(state)
++                .service(web::scope("/api/v1").service(alias_register)),
++        )
++        .await;
++
++        let commitment = "cc".repeat(32);
++        let first = SoftwareSigningProvider::generate();
++        let second = SoftwareSigningProvider::generate();
++
++        let resp1 = test::call_service(
++            &app,
++            test::TestRequest::post()
++                .uri("/api/v1/alias/register")
++                .set_json(valid_register_json(&first, &commitment))
++                .to_request(),
++        )
++        .await;
++        assert_eq!(resp1.status(), 200);
++
++        let resp2 = test::call_service(
++            &app,
++            test::TestRequest::post()
++                .uri("/api/v1/alias/register")
++                .set_json(valid_register_json(&second, &commitment))
++                .to_request(),
++        )
++        .await;
++        assert_eq!(resp2.status(), 409);
++        let body: serde_json::Value = test::read_body_json(resp2).await;
++        assert_eq!(body["error"]["code"], "ALIAS_TAKEN");
++    }
++
+     // ── resolve: not found ──────────────────────────────────────────
+ 
+     #[actix_web::test]
+-- 
+2.50.1 (Apple Git-155)
+
