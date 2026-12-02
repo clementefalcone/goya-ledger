@@ -363,7 +363,6 @@ impl ApiRoutes {
         // Network (peers, sync, mine)
         cfg.service(network::get_peers)
             .service(network::connect_peer)
-            .service(network::sync_blockchain)
             .service(network::mine_block);
         // Accounts (wallet-compatible balance + nonce)
         cfg.service(wallets::get_account);

@@ -74,35 +74,6 @@ pub async fn connect_peer(
     }
 }
 
-/// POST /api/v1/sync
-#[post("/sync")]
-pub async fn sync_blockchain(
-    state: web::Data<AppState>,
-    req: HttpRequest,
-) -> ApiResult<HttpResponse> {
-    enforce_acl(
-        state.acl_provider.as_deref(),
-        state.policy_store.as_deref(),
-        "peer/Admin",
-        &req,
-    )?;
-    let trace = uuid::Uuid::new_v4().to_string();
-
-    let node = state.node.as_ref().ok_or(ApiError::InternalError {
-        reason: "P2P node not available".to_string(),
-    })?;
-
-    let node_clone = node.clone();
-    actix_web::rt::spawn(async move {
-        let _ = node_clone.sync_with_all_peers().await;
-    });
-
-    Ok(HttpResponse::Ok().json(ApiResponse::success(
-        serde_json::json!({ "status": "sync_started" }),
-        trace,
-    )))
-}
-
 #[derive(Deserialize)]
 pub struct MineBlockRequest {
     #[serde(default)]

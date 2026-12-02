@@ -1843,24 +1843,6 @@ impl Node {
     }
 
     /**
-     * Sincroniza con todos los peers conectados
-     */
-    pub async fn sync_with_all_peers(&self) -> Result<(), Box<dyn std::error::Error>> {
-        let peers: Vec<String> = {
-            let peers_guard = self.peers.lock().unwrap_or_else(|e| e.into_inner());
-            peers_guard.iter().cloned().collect()
-        };
-
-        for peer_addr in peers.iter() {
-            if let Err(e) = self.sync_with_peer(peer_addr).await {
-                eprintln!("Error sincronizando con {peer_addr}: {e}");
-            }
-        }
-
-        Ok(())
-    }
-
-    /**
      * Verifica si un peer está conectado enviando un ping
      */
     async fn ping_peer(&self, address: &str) -> bool {
@@ -2319,19 +2301,6 @@ impl Node {
                 println!("🗑️  Peer removido de la lista: {peer}");
             }
         }
-    }
-
-    /**
-     * Sincroniza con un peer específico
-     */
-    pub async fn sync_with_peer(&self, address: &str) -> Result<(), Box<dyn std::error::Error>> {
-        let my_height = self
-            .store
-            .as_ref()
-            .and_then(|s| s.get_latest_height().ok())
-            .unwrap_or(0);
-        self.request_state_sync(address, my_height).await?;
-        Ok(())
     }
 
     /// Pull-based state sync: request blocks from `from_height` via `StateRequest`.
