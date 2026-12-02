@@ -3,6 +3,7 @@ use serde_json::Value;
 const PRODUCTION_HOSTS: [&str; 5] = ["v0", "v1", "v2", "v3", "162.254.32.12"];
 const PRODUCTION_DOMAINS: [&str; 2] = ["mysaturnus.com", "goyaledger.com"];
 const PRODUCTION_PORT: &str = "8080";
+const LOCAL_HOSTS: [&str; 2] = ["127.0.0.1", "localhost"];
 
 pub struct Reply {
     pub status: u16,
@@ -20,6 +21,7 @@ impl Reply {
 
 pub struct Target {
     base_url: String,
+    local_port: Option<u16>,
     agent: ureq::Agent,
 }
 
@@ -38,8 +40,10 @@ impl Target {
         if is_production {
             return Err(format!("refusing to attack production target {base_url}"));
         }
+        let is_this_machine = LOCAL_HOSTS.contains(&host);
         Ok(Self {
             base_url: base_url.trim_end_matches('/').to_string(),
+            local_port: port.parse().ok().filter(|_| is_this_machine),
             agent: ureq::agent(),
         })
     }
@@ -47,10 +51,19 @@ impl Target {
     pub fn warm_connection(&self) -> Result<Self, String> {
         let connection = Self {
             base_url: self.base_url.clone(),
+            local_port: self.local_port,
             agent: ureq::agent(),
         };
         connection.get("/health")?;
         Ok(connection)
+    }
+
+    pub fn local_port(&self) -> Option<u16> {
+        self.local_port
+    }
+
+    pub fn base_url(&self) -> &str {
+        &self.base_url
     }
 
     pub fn get(&self, path: &str) -> Result<Reply, String> {

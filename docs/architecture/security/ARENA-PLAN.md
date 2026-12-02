@@ -18,7 +18,7 @@ Nunca ataca mainnet. Nunca hace push ni despliega por su cuenta.
 
 | Pieza | Dónde está | Estado |
 |---|---|---|
-| Ataques de consenso y malla de 4 nodos (`consensus_attacks.mjs`, `mesh.sh`) | `scripts/arena-legacy/` | Rescatado del VPS; 6/6 en malla local |
+| Ataques de consenso y malla de 4 nodos | `tools/arena` (`consensus`) + `tools/arena/mesh.sh` | Portado a Rust en la fase 6; la versión JS rescatada se retiró |
 | Suite de ataques y exposición cuántica | `scripts/attack-lab/` | En el repo |
 | Arena con mutador vivo, escalada por olas, reporte y agente reparador (`arena_live.py`, `arena_serve.py`, `arena_repair.py`) | Carpeta temporal de otra sesión | **Perdido** |
 | Consola visual (estilo oficina Gather) | Artifact + `arena_serve.py` | Perdida la parte servidor |
@@ -61,7 +61,7 @@ tools/arena/
       vault.rs
       credentials.rs    OID4VCI
       rotation.rs
-      consensus.rs      malla de 4 nodos
+      consensus.rs      malla de 4 nodos (comando `consensus`)
     mutators.rs         catálogo de mutaciones
     oracle.rs           lectura de vuelta y veredicto
     heat.rs             escalada por olas
@@ -181,6 +181,8 @@ Estado de la fase 3 (2026-12-02): semilla 42 × 150 sobre `main`: olas 1–2 sin
 Estado de la fase 4 (2026-12-02): `repair --finding alias/concurrent_commitment_register` preparó `arena/repair-alias-commitment-toctou` (9ad877f, árbol idéntico a `fix/alias-commitment-toctou`) con los tres chequeos en verde en 57 s; segunda llamada: "already prepared"; remoto sin cambios. `repair --finding vault/stale_replay` se niega y apunta a `design/vault-anti-rollback`.
 
 Estado de la fase 5 (2026-12-02): 16 ataques en 5 superficies. Nuevas: credenciales en el ledger (`/store/credentials`: emisor falsificado, sujeto alterado con 5 mutaciones de firma, revocación con llave ajena), rotación (llave de recuperación ajena, llave nueva alterada, replay de una rotación vieja tras una segunda) y login (firma ajena, desafío de otro DID, replay de un login ya usado; el oráculo canjea la sesión en `/identity/auth/session/redeem`). Semilla 42 × 200 sobre `main`: las 16 clases ejercitadas, 0 falsos positivos, solo #1 y #2. `--only` toma `superficie/ataque`. Pendiente: el flujo OID4VCI completo (nonce, oferta, token, prueba JWT) y la carrera entre dos rotaciones.
+
+Estado de la fase 6 (2026-12-02): `goya-arena consensus --nodes <4 urls>` porta los 4 ataques de la malla (lectura consistente, replay en los 3 pares, doble registro concurrente con barrera, vivacidad tras matar el último nodo; solo mata nodos de esta máquina). Malla local de `main` levantada con `GOYA_BIN=… tools/arena/mesh.sh`: 6/6, igual que la versión JS. Control negativo con un cuarto nodo aislado: 4/6, marca la lectura divergente y el replay aceptado. `scripts/arena-legacy` retirado.
 
 ## 13. Decisiones abiertas
 

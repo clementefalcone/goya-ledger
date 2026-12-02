@@ -19,13 +19,19 @@ use target::Target;
 const USAGE: &str = "usage:
   goya-arena run    --target <lab-node-api-url> [--seed N] [--attacks N] [--only <surface/attack>] [--report <path>]
   goya-arena replay --target <lab-node-api-url> --seed N --round N [--only <surface/attack>]
-  goya-arena repair --finding <surface/attack>";
+  goya-arena repair --finding <surface/attack>
+  goya-arena consensus --nodes <url>,<url>,<url>,<url> [--seed N]";
 
 type Command = fn(&[String]) -> Result<usize, String>;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let commands: [(&str, Command); 3] = [("run", run), ("replay", replay), ("repair", repair)];
+    let commands: [(&str, Command); 4] = [
+        ("run", run),
+        ("replay", replay),
+        ("repair", repair),
+        ("consensus", consensus),
+    ];
     let command = commands
         .iter()
         .find(|(name, _)| args.first().map(String::as_str) == Some(*name));
@@ -160,6 +166,34 @@ fn replay(args: &[String]) -> Result<usize, String> {
 fn repair(args: &[String]) -> Result<usize, String> {
     println!("{}", repair::repair(flag(args, "--finding").ok_or(USAGE)?)?);
     Ok(0)
+}
+
+fn consensus(args: &[String]) -> Result<usize, String> {
+    let nodes = flag(args, "--nodes")
+        .ok_or(USAGE)?
+        .split(',')
+        .map(Target::lab)
+        .collect::<Result<Vec<_>, String>>()?;
+    if nodes.len() < 4 {
+        return Err(format!("a BFT mesh needs 4 nodes, got {}", nodes.len()));
+    }
+    let mut dice = Dice::new(parse_flag(args, "--seed", 0)?, 0);
+    let verdicts = surfaces::consensus::attack_mesh(&nodes, &mut dice)?;
+    let breaches = verdicts
+        .iter()
+        .filter(|mesh| match &mesh.verdict {
+            Verdict::Held => {
+                println!("held    {} :: {}", mesh.attack, mesh.node);
+                false
+            }
+            Verdict::Breach(detail) => {
+                println!("BREACH  {} :: {} :: {detail}", mesh.attack, mesh.node);
+                true
+            }
+        })
+        .count();
+    println!("\n{}/{} held", verdicts.len() - breaches, verdicts.len());
+    Ok(breaches)
 }
 
 fn flag<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
