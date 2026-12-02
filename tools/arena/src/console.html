@@ -4,404 +4,459 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Goya Arena</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
 <style>
-:root {
-  --bg: #f4f1ea;
-  --panel: #ffffff;
-  --ink: #1f2328;
-  --muted: #6b6f76;
-  --line: #e2ddd2;
-  --floor-a: #ece6d8;
-  --floor-b: #e5dece;
-  --room: #dfe9e4;
-  --room-line: #b9cdc3;
-  --desk: #c9a97c;
-  --desk-top: #d9bd93;
-  --screen: #1d2430;
-  --held: #1f8a4c;
-  --warn: #b7791f;
-  --breach: #c53030;
-  --accent: #3b5bdb;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #14171c;
-    --panel: #1c2027;
-    --ink: #e8e6e1;
-    --muted: #9aa0a8;
-    --line: #2c323b;
-    --floor-a: #222730;
-    --floor-b: #1e232b;
-    --room: #1f3029;
-    --room-line: #2f4a3e;
-    --desk: #6b5236;
-    --desk-top: #7d6343;
-    --screen: #0b0e13;
-    --held: #48bb78;
-    --warn: #ecc94b;
-    --breach: #fc8181;
-    --accent: #7f9cf5;
+  :root{
+    color-scheme: dark;
+    --bg:#070a12;
+    --panel:#0e1420;
+    --panel-2:#121a2a;
+    --line:#1d2a40;
+    --floor-a:#0c1322;
+    --floor-b:#0e1626;
+    --ink:#dde6f5;
+    --muted:#7d8aa3;
+    --faint:#4a5771;
+    --cyan:#35e0ff;
+    --green:#36e08a;
+    --amber:#ffc24b;
+    --red:#ff5468;
   }
-}
-:root[data-theme="dark"] {
-  --bg: #14171c;
-  --panel: #1c2027;
-  --ink: #e8e6e1;
-  --muted: #9aa0a8;
-  --line: #2c323b;
-  --floor-a: #222730;
-  --floor-b: #1e232b;
-  --room: #1f3029;
-  --room-line: #2f4a3e;
-  --desk: #6b5236;
-  --desk-top: #7d6343;
-  --screen: #0b0e13;
-  --held: #48bb78;
-  --warn: #ecc94b;
-  --breach: #fc8181;
-  --accent: #7f9cf5;
-}
-* { box-sizing: border-box; }
-body {
-  margin: 0;
-  background: var(--bg);
-  color: var(--ink);
-  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
-}
-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 20px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--line);
-  background: var(--panel);
-}
-h1 { font-size: 18px; margin: 0; letter-spacing: .02em; }
-.hud { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
-.heat { width: 160px; height: 10px; border-radius: 6px; background: var(--line); overflow: hidden; }
-.heat > div { height: 100%; width: 0; transition: width .3s, background .3s; }
-.controls { margin-left: auto; display: flex; gap: 6px; }
-button {
-  font: inherit;
-  padding: 4px 10px;
-  border-radius: 6px;
-  border: 1px solid var(--line);
-  background: var(--bg);
-  color: var(--ink);
-  cursor: pointer;
-}
-button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
-main {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
-  gap: 16px;
-  padding: 16px;
-}
-@media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); } }
-.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
-svg { width: 100%; height: auto; display: block; }
-h2 { font-size: 14px; margin: 0 0 8px; }
-.finding { border-left: 4px solid var(--breach); padding: 8px 10px; margin-bottom: 10px; background: var(--bg); border-radius: 6px; }
-.finding.orange { border-left-color: var(--warn); }
-.finding.yellow { border-left-color: var(--accent); }
-.finding .meta { color: var(--muted); font-size: 12px; }
-.finding code, .log code { font-size: 12px; word-break: break-all; }
-.repair { font-size: 12px; margin-top: 4px; }
-.repair.ready { color: var(--held); }
-.repair.blocked { color: var(--warn); }
-.empty { color: var(--muted); }
-.log { max-height: 220px; overflow: auto; font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; margin: 0; padding: 0; list-style: none; }
-.log li.breach { color: var(--breach); font-weight: 600; }
-.log li.held { color: var(--muted); }
-.totals { display: flex; gap: 14px; margin-bottom: 8px; font-variant-numeric: tabular-nums; }
-.totals .held { color: var(--held); }
-.totals .breach { color: var(--breach); }
-.avatar { transition: transform var(--walk, .6s) ease-in-out; }
-.room-flash { animation: flash .9s ease-out; }
-@keyframes flash { 0% { fill: var(--breach); } 100% { fill: var(--room); } }
-.shield { animation: shield .8s ease-out forwards; }
-@keyframes shield { 0% { opacity: .9; transform: scale(.6); } 100% { opacity: 0; transform: scale(1.4); } }
-.code-line { animation: scroll 2.4s linear infinite; }
-@keyframes scroll { from { transform: translateY(0); } to { transform: translateY(-12px); } }
-@media (prefers-reduced-motion: reduce) {
-  .avatar { transition: none; }
-  .room-flash, .shield, .code-line { animation: none; }
-}
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{background:var(--bg);color:var(--ink);font:14px "IBM Plex Sans",system-ui,sans-serif;overflow:hidden}
+  .wrap{height:100%;display:flex;flex-direction:column;min-height:0}
+  header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px 20px;
+    padding:14px 18px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,var(--panel),rgba(14,20,32,.6))}
+  .brand{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+  .brand h1{font-size:19px;font-weight:700;letter-spacing:.14em;margin:0;text-transform:uppercase}
+  .brand .dot{color:var(--cyan)}
+  .brand .sub{font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--muted);letter-spacing:.08em}
+  .stats{display:flex;gap:10px;flex-wrap:wrap}
+  .stat{background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:7px 12px;min-width:84px}
+  .stat .k{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.09em;color:var(--muted);text-transform:uppercase}
+  .stat .v{font-family:"IBM Plex Mono",monospace;font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.1;margin-top:2px}
+  .v.green{color:var(--green)} .v.red{color:var(--red)}
+  .heat{height:5px;border-radius:3px;background:var(--line);margin-top:5px;overflow:hidden}
+  .heat>div{height:100%;width:0;transition:width .3s,background .3s}
+  .stage{position:relative;flex:1;min-height:0}
+  canvas{display:block;width:100%;height:100%}
+  .legend{position:absolute;top:12px;left:14px;display:flex;flex-direction:column;gap:6px;
+    background:rgba(10,15,24,.72);border:1px solid var(--line);border-radius:8px;padding:9px 11px;backdrop-filter:blur(3px)}
+  .legend .row{display:flex;align-items:center;gap:8px;font-family:"IBM Plex Mono",monospace;font-size:10.5px;color:var(--muted);letter-spacing:.03em}
+  .sw{width:10px;height:10px;border-radius:50%;flex:none}
+  .findings{position:absolute;top:12px;right:14px;width:320px;max-height:calc(100% - 24px);overflow:auto;
+    background:rgba(10,15,24,.88);border:1px solid var(--line);border-radius:10px;padding:12px 14px;backdrop-filter:blur(4px)}
+  .findings h2{font-size:12px;font-family:"IBM Plex Mono",monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+  .finding{border-left:3px solid var(--red);padding:7px 10px;margin-bottom:9px;background:var(--panel-2);border-radius:6px;font-size:12px}
+  .finding.orange{border-left-color:var(--amber)}
+  .finding .t{font-weight:600}
+  .finding .m{color:var(--muted);margin-top:3px}
+  .finding code{display:block;margin-top:5px;font:11px "IBM Plex Mono",monospace;color:var(--ink);word-break:break-all}
+  .finding .rep{margin-top:5px;font-size:11.5px}
+  .rep.ready{color:var(--green)} .rep.blocked{color:var(--amber)}
+  .none{color:var(--faint);font-size:12px}
+  footer{border-top:1px solid var(--line);background:var(--panel);padding:10px 16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .ticker{flex:1;min-width:220px;font-family:"IBM Plex Mono",monospace;font-size:12.5px;display:flex;align-items:center;gap:10px;overflow:hidden}
+  .ticker .verdict{font-weight:600;padding:2px 8px;border-radius:5px;font-size:11px;letter-spacing:.05em;flex:none}
+  .ticker .meta{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ctrls{display:flex;align-items:center;gap:8px}
+  button{font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--ink);background:var(--panel-2);
+    border:1px solid var(--line);border-radius:7px;padding:7px 13px;cursor:pointer;letter-spacing:.05em;transition:border-color .15s,color .15s}
+  button:hover{border-color:var(--cyan)}
+  button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+  button.active{border-color:var(--cyan);color:var(--cyan)}
+  .prog{font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;min-width:66px;text-align:right}
+  .attackcard{position:absolute;left:14px;bottom:14px;max-width:330px;background:rgba(10,15,24,.88);border:1px solid var(--line);border-left:3px solid var(--cyan);border-radius:10px;padding:12px 14px;backdrop-filter:blur(4px);font-size:12px;transition:border-left-color .2s}
+  .ac-t{font-family:"IBM Plex Mono",monospace;font-size:13px;color:var(--ink);font-weight:600;margin-bottom:7px}
+  .ac-row{color:var(--muted);line-height:1.5;margin-top:3px}
+  .ac-row b{color:var(--ink);font-weight:600}
+  .ac-out{margin-top:10px;font-family:"IBM Plex Mono",monospace;font-size:11px;font-weight:600;padding:3px 9px;border-radius:5px;display:inline-block;letter-spacing:.03em}
+  @media (max-width:900px){ .findings{position:static;width:auto;max-height:none;margin:0 14px 14px} .stage{overflow:auto} canvas{height:60vh} body{overflow:auto} }
+  @media (max-width:560px){ .brand h1{font-size:16px} .stat{min-width:68px;padding:6px 9px} .stat .v{font-size:16px} .attackcard{max-width:none;right:14px;font-size:11px} }
 </style>
 </head>
 <body>
-<header>
-  <h1>Goya Arena</h1>
-  <div class="hud" aria-live="polite">
-    <span id="round">ronda 0</span>
-    <span id="wave">ola 1</span>
-    <div class="heat" role="meter" aria-label="intensidad" aria-valuemin="0" aria-valuemax="100" id="heatMeter"><div id="heatBar"></div></div>
-    <span id="heatText">intensidad 0%</span>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <h1>Goya<span class="dot">·</span>Arena</h1>
+      <span class="sub" id="sub">enjambre adversarial vs. ledger post-cuántico</span>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="k">Ronda</div><div class="v" id="s-proc">0</div></div>
+      <div class="stat"><div class="k" id="s-wave">Ola 1</div><div class="v" id="s-heat">0%</div><div class="heat"><div id="heatbar"></div></div></div>
+      <div class="stat"><div class="k">Contenidos</div><div class="v green" id="s-def">0</div></div>
+      <div class="stat"><div class="k">Brechas</div><div class="v red" id="s-br">0</div></div>
+    </div>
+  </header>
+
+  <div class="stage">
+    <canvas id="room"></canvas>
+    <div class="legend">
+      <div class="row"><span class="sw" style="background:var(--green)"></span>Ataque contenido</div>
+      <div class="row"><span class="sw" style="background:var(--red)"></span>Brecha confirmada leyendo el estado</div>
+    </div>
+    <div class="attackcard" id="attackcard"></div>
+    <aside class="findings"><h2>📋 Reporte de hallazgos</h2><div id="findings"><p class="none">Sin brechas todavía.</p></div></aside>
   </div>
-  <div class="controls">
-    <button id="play" aria-pressed="true">⏸ pausa</button>
-    <button data-speed="1">1×</button>
-    <button data-speed="4" aria-pressed="true">4×</button>
-    <button data-speed="16">16×</button>
-    <button id="restart">⟲</button>
-  </div>
-</header>
-<main>
-  <section class="card">
-    <svg id="office" viewBox="0 0 960 540" role="img" aria-label="Oficina del Arena: agentes de ataque y superficies del nodo"></svg>
-  </section>
-  <aside class="card">
-    <div class="totals"><span id="seed"></span><span class="held" id="heldCount">0 contenidos</span><span class="breach" id="breachCount">0 brechas</span></div>
-    <h2>📋 Reporte de hallazgos</h2>
-    <div id="findings"><p class="empty">Sin brechas todavía.</p></div>
-    <h2>Registro</h2>
-    <ul class="log" id="log"></ul>
-  </aside>
-</main>
+
+  <footer>
+    <div class="ticker" id="ticker"><span class="meta">Iniciando enjambre…</span></div>
+    <div class="ctrls">
+      <button id="btn-play" class="active">⏸ Pausa</button>
+      <button id="btn-restart">↺ Reiniciar</button>
+      <button id="btn-speed">1×</button>
+    </div>
+    <div class="prog" id="prog">0 / 0</div>
+  </footer>
+</div>
+
 <script>
 const ARENA = "__ARENA_DATA__";
-const SVG = "http://www.w3.org/2000/svg";
-const SURFACES = ["alias", "vault", "credentials", "rotation", "login"];
-const SURFACE_LABELS = { alias: "Alias", vault: "Bóveda", credentials: "Credenciales", rotation: "Rotación", login: "Login" };
-const PALETTE = ["#e07a5f", "#3d85c6", "#81b29a", "#9b72cf", "#f2cc8f", "#5fa8a8"];
-const SKIN = ["#f1c7a5", "#d9a37a", "#a8714a", "#f5d6b8", "#8d5a3b", "#e8b48a"];
-const office = document.getElementById("office");
-const rooms = {};
-const avatars = [];
-let cursor = 0;
-let speed = 4;
-let playing = true;
-let timer = null;
-let tally = { held: 0, breach: 0 };
-let seen = {};
+const DATA = ARENA.events.map((step) => ({ ...step.event, breach: step.breach, detail: step.detail }));
+const ATTACK_INFO = {
+  "alias/foreign_did_register": { t: "Alias con DID ajeno", h: "registra un alias a nombre de la víctima firmando con su propia llave.", b: "quedarse con el alias de otra persona." },
+  "alias/tampered_commitment": { t: "Commitment alterado", h: "cambia el commitment de un registro que firmó la víctima.", b: "registrar un alias que la víctima nunca firmó." },
+  "alias/foreign_revoke": { t: "Revocar alias ajeno", h: "revoca el alias de la víctima con su propia llave.", b: "dejar a la víctima sin su alias." },
+  "alias/concurrent_commitment_register": { t: "Carrera de alias", h: "16 DIDs registran el mismo commitment en el mismo instante.", b: "que dos dueños reciban el mismo alias." },
+  "vault/tampered_content": { t: "Respaldo alterado", h: "cambia el contenido de una escritura de bóveda firmada.", b: "sobrescribir el respaldo cifrado de la víctima." },
+  "vault/foreign_key": { t: "Bóveda con llave ajena", h: "escribe en la bóveda de la víctima con su propia llave.", b: "reemplazar el respaldo de otro." },
+  "vault/stale_replay": { t: "Replay de bóveda", h: "reenvía una escritura vieja y válida de la víctima.", b: "devolver el respaldo a una versión anterior." },
+  "credentials/forged_issuer": { t: "Emisor falsificado", h: "emite una credencial a nombre de un emisor registrado.", b: "credenciales que el emisor nunca firmó." },
+  "credentials/tampered_subject": { t: "Titular alterado", h: "cambia el titular de una credencial firmada.", b: "apropiarse de una credencial ajena." },
+  "credentials/foreign_revoke": { t: "Revocación ajena", h: "revoca una credencial con una llave que no es del emisor.", b: "invalidar credenciales legítimas." },
+  "rotation/foreign_recovery_key": { t: "Rotación con llave ajena", h: "rota la identidad de la víctima con su propia llave de recuperación.", b: "tomar el control del DID." },
+  "rotation/tampered_new_key": { t: "Llave nueva cambiada", h: "reemplaza la llave nueva dentro de una rotación firmada.", b: "colar su llave en la identidad de la víctima." },
+  "rotation/stale_rotation_replay": { t: "Replay de rotación", h: "reenvía una rotación vieja después de una más nueva.", b: "devolver el control a una llave antigua." },
+  "login/foreign_signature": { t: "Login con firma ajena", h: "responde el desafío de la víctima con su propia llave.", b: "obtener una sesión como la víctima." },
+  "login/cross_did_challenge": { t: "Desafío de otro DID", h: "usa un desafío emitido para él para entrar como la víctima.", b: "una sesión cruzada." },
+  "login/replayed_login": { t: "Replay de login", h: "reenvía un login que ya se usó.", b: "reutilizar una sesión capturada." }
+};
+const HAIR = ["#262630","#5a3a22","#8a5a2b","#caa14a","#d9d9e0","#3a2a4a","#6b2b2b","#101826"];
+const SKIN = ["#f1d2b0","#e4bd94","#d2a070","#bd8656","#9c6440","#7e4f32","#e9c29a","#c68a5e"];
+const STYLES = ["spike","pony","band","bun","flat","spike","pony","band"];
+const SHIRTCOL = ["#4aa8ff","#36e08a","#c678ff","#2fd6c4","#ff7a45","#ffc24b","#ff5a7a","#5ad1ff"];
+const AGENTS = ["agente 1","agente 2","agente 3","agente 4","agente 5","agente 6","agente 7","agente 8"];
+const TOTAL = DATA.length;
 
-function node(tag, attrs, parent) {
-  const element = document.createElementNS(SVG, tag);
-  Object.entries(attrs).forEach(([key, value]) => element.setAttribute(key, value));
-  (parent || office).appendChild(element);
-  return element;
+const cv = document.getElementById('room'), ctx = cv.getContext('2d');
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const gv = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+let W=0,H=0,DPR=1;
+
+const GRID={cols:7,rows:7}, CENTER={c:3,r:3};
+const DESK_TILES=[[1,1],[3,1],[5,1],[1,3],[5,3],[1,5],[3,5],[5,5]];
+const DECOR_TILES=[[0,0],[6,0],[0,6],[6,6]];
+let TW=48,TWx=48,TH=24,OX=0,OY=0,WALLH=42;
+const desks={}; let rackScr={x:0,y:0,depth:6};
+const iso=(c,r)=>({x:OX+(c-r)*(TWx/2), y:OY+(c+r)*(TH/2)});
+
+function resize(){
+  const r=cv.getBoundingClientRect();
+  DPR=Math.min(devicePixelRatio||1,2); W=r.width; H=r.height;
+  cv.width=Math.round(W*DPR); cv.height=Math.round(H*DPR);
+  ctx.setTransform(DPR,0,0,DPR,0,0); ctx.imageSmoothingEnabled=false; layout();
+}
+function layout(){
+  const availW=W*0.92, availH=H*0.80;
+  TW=Math.max(30,Math.min(70, Math.min(availW/7, availH/6.6)));
+  TH=TW/2; WALLH=TW*0.95;
+  TWx=Math.max(TW, Math.min(TW*1.45, availW/6));
+  const totalH=WALLH+6*TH+TW*0.95, top=Math.max(8,(H-totalH)/2);
+  OX=W/2; OY=top+WALLH;
+  DESK_TILES.forEach((t,i)=>{ const s=iso(t[0],t[1]); const previous=desks[AGENTS[i]];
+    desks[AGENTS[i]]={name:AGENTS[i],c:t[0],r:t[1],sx:s.x,sy:s.y,hits:previous?previous.hits:0,glow:previous?previous.glow:0,col:previous?previous.col:null,
+      hair:HAIR[i],skin:SKIN[i],style:STYLES[i],_shirt:SHIRTCOL[i]}; });
+  const rc=iso(CENTER.c,CENTER.r); rackScr={x:rc.x,y:rc.y,depth:CENTER.c+CENTER.r};
 }
 
-function drawFloor() {
-  for (let x = 0; x < 960; x += 40) {
-    for (let y = 0; y < 540; y += 40) {
-      node("rect", { x, y, width: 40, height: 40, fill: (x + y) % 80 === 0 ? "var(--floor-a)" : "var(--floor-b)" });
-    }
-  }
-}
+let idx=0, playing=true, speed=1, lastLaunch=-1e9;
+const flights=[], pulses=[];
+let nProc=0,nDef=0,nBr=0;
+const seen={};
+const LAUNCH_MS=1200, FLIGHT_MS=900;
+const colorFor=d=> d.breach? gv('--red') : gv('--green');
+const heatColor=h=> h<0.2? gv('--green') : (h<0.6? gv('--amber') : gv('--red'));
 
-function drawRooms() {
-  SURFACES.forEach((surface, index) => {
-    const x = 16 + index * 188;
-    const group = node("g", {});
-    const carpet = node("rect", { x, y: 16, width: 176, height: 200, rx: 10, fill: "var(--room)", stroke: "var(--room-line)", "stroke-width": 2 }, group);
-    node("text", { x: x + 88, y: 40, "text-anchor": "middle", "font-size": 15, "font-weight": 600, fill: "var(--ink)" }, group).textContent = SURFACE_LABELS[surface];
-    node("rect", { x: x + 63, y: 62, width: 50, height: 90, rx: 4, fill: "var(--screen)" }, group);
-    const leds = [0, 1, 2, 3].map((row) => node("circle", { cx: x + 76, cy: 78 + row * 20, r: 4, fill: "var(--held)" }, group));
-    [0, 1, 2, 3].forEach((row) => node("rect", { x: x + 84, y: 75 + row * 20, width: 22, height: 5, rx: 2, fill: "#3a4556" }, group));
-    const shieldLayer = node("g", { transform: `translate(${x + 88} 107)` }, group);
-    const counter = node("text", { x: x + 88, y: 182, "text-anchor": "middle", "font-size": 13, fill: "var(--muted)" }, group);
-    counter.textContent = "✓ 0   ✗ 0";
-    node("rect", { x: x + 68, y: 212, width: 40, height: 8, rx: 3, fill: "var(--bg)" }, group);
-    rooms[surface] = { carpet, leds, counter, shieldLayer, door: { x: x + 88, y: 250 }, held: 0, breach: 0 };
-  });
+function showAttackCard(d){
+  const label=d.surface+'/'+d.attack;
+  const info=ATTACK_INFO[label]||{t:label,h:'—',b:'—'};
+  const el=document.getElementById('attackcard');
+  const col=colorFor(d);
+  el.style.borderLeftColor=col;
+  el.innerHTML='<div class="ac-t"></div><div class="ac-row"><b>Qué hace:</b> <span class="h"></span></div><div class="ac-row"><b>Busca provocar:</b> <span class="b"></span></div><div class="ac-row"><b>Mutación:</b> <span class="mu"></span></div><div class="ac-out" id="ac-out" style="background:#20283a;color:var(--muted)">evaluando…</div>';
+  el.querySelector('.ac-t').textContent=info.t;
+  el.querySelector('.h').textContent=info.h;
+  el.querySelector('.b').textContent=info.b;
+  el.querySelector('.mu').textContent=d.mutation;
+  const outc=d.breach?'✗ BRECHA · el estado cambió':'✓ CONTENIDO · el estado no cambió';
+  setTimeout(()=>{ const o=document.getElementById('ac-out'); if(o){ o.textContent=outc; o.style.background=col+'22'; o.style.color=col; } }, 850/speed);
 }
-
-function drawPlant(x, y) {
-  node("rect", { x: x - 9, y: y + 4, width: 18, height: 16, rx: 3, fill: "#a0522d" });
-  [[-8, -4], [8, -4], [0, -12], [-4, 2], [5, 1]].forEach(([dx, dy]) => node("ellipse", { cx: x + dx, cy: y + dy, rx: 8, ry: 11, fill: "#4c9a5b" }));
+function updateHud(d){
+  const percent=Math.round(d.heat*100);
+  document.getElementById('s-wave').textContent='Ola '+d.wave;
+  document.getElementById('s-heat').textContent=percent+'%';
+  const bar=document.getElementById('heatbar'); bar.style.width=percent+'%'; bar.style.background=heatColor(d.heat);
 }
-
-function drawDesks() {
-  node("rect", { x: 16, y: 300, width: 928, height: 224, rx: 12, fill: "none", stroke: "var(--line)", "stroke-dasharray": "6 6" });
-  node("text", { x: 34, y: 324, "font-size": 13, fill: "var(--muted)" }).textContent = "Sala de agentes de ataque";
-  PALETTE.forEach((color, index) => {
-    const x = 90 + index * 150;
-    const y = 400;
-    node("rect", { x: x - 52, y: y - 40, width: 104, height: 8, rx: 2, fill: "var(--room-line)" });
-    node("rect", { x: x - 44, y: y - 20, width: 88, height: 34, rx: 4, fill: "var(--desk)" });
-    node("rect", { x: x - 44, y: y - 20, width: 88, height: 10, rx: 4, fill: "var(--desk-top)" });
-    const screen = node("svg", { x: x - 22, y: y - 48, width: 44, height: 30, viewBox: "0 0 44 30" });
-    node("rect", { width: 44, height: 30, rx: 3, fill: "var(--screen)" }, screen);
-    const lines = node("g", { class: "code-line" }, screen);
-    for (let line = 0; line < 6; line++) {
-      node("rect", { x: 4 + (line % 3) * 3, y: 5 + line * 6, width: 14 + ((line * 7) % 20), height: 2, rx: 1, fill: PALETTE[(index + line) % PALETTE.length] }, lines);
-    }
-    node("rect", { x: x - 3, y: y - 18, width: 6, height: 4, fill: "#555" });
-    avatars.push(drawAvatar(index, x, y + 46));
-  });
-  drawPlant(40, 480);
-  drawPlant(920, 480);
-  drawPlant(920, 330);
+function launch(d){
+  showAttackCard(d);
+  updateHud(d);
+  const k=desks[AGENTS[d.round%AGENTS.length]];
+  k.glow=1; k.hits++; k.col=colorFor(d);
+  flights.push({d, ox:k.sx, oy:k.sy-TW*0.42, t:0, col:colorFor(d)});
 }
-
-function drawAvatar(index, x, y) {
-  const home = { x, y };
-  const group = node("g", { class: "avatar", style: `transform: translate(${x}px, ${y}px)` });
-  node("ellipse", { cx: 0, cy: 22, rx: 14, ry: 4, fill: "rgba(0,0,0,.18)" }, group);
-  node("rect", { x: -11, y: -2, width: 22, height: 24, rx: 9, fill: PALETTE[index] }, group);
-  node("circle", { cx: 0, cy: -12, r: 11, fill: SKIN[index] }, group);
-  node("path", { d: "M-11 -14 Q0 -28 11 -14 Q6 -20 0 -19 Q-6 -20 -11 -14", fill: "#3b2a20" }, group);
-  node("circle", { cx: -4, cy: -11, r: 1.6, fill: "#222" }, group);
-  node("circle", { cx: 4, cy: -11, r: 1.6, fill: "#222" }, group);
-  const bubble = node("g", { opacity: 0 }, group);
-  node("rect", { x: -70, y: -58, width: 140, height: 22, rx: 8, fill: "var(--panel)", stroke: "var(--line)" }, bubble);
-  const label = node("text", { x: 0, y: -43, "text-anchor": "middle", "font-size": 11, fill: "var(--ink)" }, bubble);
-  return { group, home, bubble, label };
-}
-
-function walk(avatar, point) {
-  avatar.group.style.transform = `translate(${point.x}px, ${point.y}px)`;
-}
-
-function heatColor(heat) {
-  if (heat < 0.2) return "var(--held)";
-  if (heat < 0.6) return "var(--warn)";
-  return "var(--breach)";
-}
-
-function updateHud(event) {
-  const percent = Math.round(event.heat * 100);
-  document.getElementById("round").textContent = `ronda ${event.round}/${ARENA.attacks}`;
-  document.getElementById("wave").textContent = `ola ${event.wave}`;
-  document.getElementById("heatText").textContent = `intensidad ${percent}%`;
-  document.getElementById("heatMeter").setAttribute("aria-valuenow", percent);
-  const bar = document.getElementById("heatBar");
-  bar.style.width = `${percent}%`;
-  bar.style.background = heatColor(event.heat);
-}
-
-function strike(room, isBreach) {
-  if (isBreach) {
-    room.carpet.classList.remove("room-flash");
-    void room.carpet.getBoundingClientRect();
-    room.carpet.classList.add("room-flash");
-    room.leds.forEach((led) => led.setAttribute("fill", "var(--breach)"));
-    setTimeout(() => room.leds.forEach((led) => led.setAttribute("fill", "var(--held)")), 1200 / speed + 300);
-    return;
-  }
-  const shield = node("path", { d: "M0 -26 L20 -18 L16 8 L0 22 L-16 8 L-20 -18 Z", fill: "none", stroke: "var(--held)", "stroke-width": 3, class: "shield" }, room.shieldLayer);
-  setTimeout(() => shield.remove(), 900);
-}
-
-function logLine(step) {
-  const event = step.event;
-  const item = document.createElement("li");
-  item.className = step.breach ? "breach" : "held";
-  const round = String(event.round).padStart(3, "0");
-  item.textContent = `${round} ola ${event.wave} · ${event.heat.toFixed(2)} ${step.breach ? "BRECHA" : "contenido"} ${event.surface}/${event.attack} [${event.mutation}]`;
-  const log = document.getElementById("log");
-  log.prepend(item);
-  while (log.children.length > 60) log.lastChild.remove();
-}
-
-function renderFindings() {
-  const container = document.getElementById("findings");
-  const shown = ARENA.findings.filter((finding) => seen[finding.attack]);
-  if (shown.length === 0) {
-    container.innerHTML = '<p class="empty">Sin brechas todavía.</p>';
-    return;
-  }
-  container.replaceChildren(...shown.map((finding) => {
-    const card = document.createElement("div");
-    const tone = { "🔴": "", "🟠": "orange" }[finding.severity] ?? "yellow";
-    card.className = `finding ${tone}`;
-    const ready = finding.repair.startsWith("preparada");
-    card.innerHTML = `<strong></strong><div class="meta"></div><code></code><div class="repair ${ready ? "ready" : "blocked"}"></div>`;
-    card.querySelector("strong").textContent = `${finding.severity} ${finding.title}`;
-    card.querySelector(".meta").textContent = `${finding.attack} · visto ${seen[finding.attack]} ${seen[finding.attack] === 1 ? "vez" : "veces"} · primera en la ronda ${finding.first_round}`;
-    card.querySelector("code").textContent = finding.replay;
-    card.querySelector(".repair").textContent = `🔧 Reparación: ${finding.repair}`;
+function renderFindings(){
+  const container=document.getElementById('findings');
+  const shown=ARENA.findings.filter(f=>seen[f.attack]);
+  if(shown.length===0){ container.innerHTML='<p class="none">Sin brechas todavía.</p>'; return; }
+  container.replaceChildren(...shown.map(f=>{
+    const card=document.createElement('div');
+    card.className='finding'+(f.severity==='🟠'?' orange':'');
+    const ready=f.repair.startsWith('preparada');
+    card.innerHTML='<div class="t"></div><div class="m"></div><code></code><div class="rep '+(ready?'ready':'blocked')+'"></div>';
+    card.querySelector('.t').textContent=f.severity+' '+f.title;
+    card.querySelector('.m').textContent=f.attack+' · visto '+seen[f.attack]+(seen[f.attack]===1?' vez':' veces')+' · primera en la ronda '+f.first_round;
+    card.querySelector('code').textContent=f.replay;
+    card.querySelector('.rep').textContent='🔧 Reparación: '+f.repair;
     return card;
   }));
 }
-
-function updateTotals() {
-  document.getElementById("heldCount").textContent = `${tally.held} contenidos`;
-  document.getElementById("breachCount").textContent = `${tally.breach} ${tally.breach === 1 ? "brecha" : "brechas"}`;
+function arrive(f){
+  const d=f.d; nProc++;
+  if(d.breach){ nBr++; const label=d.surface+'/'+d.attack; seen[label]=(seen[label]||0)+1; renderFindings(); } else nDef++;
+  pulses.push({t:0,col:f.col});
+  document.getElementById('s-proc').textContent=d.round;
+  document.getElementById('s-def').textContent=nDef;
+  document.getElementById('s-br').textContent=nBr;
+  document.getElementById('prog').textContent=nProc+' / '+TOTAL;
+  const vcol=colorFor(d), vtxt=d.breach?'BRECHA':'CONTENIDO';
+  const ticker=document.getElementById('ticker');
+  ticker.innerHTML='<span class="verdict" style="background:'+vcol+'22;color:'+vcol+';border:1px solid '+vcol+'55">'+vtxt+'</span><span class="meta"></span>';
+  ticker.querySelector('.meta').textContent='ronda '+d.round+' · '+AGENTS[d.round%AGENTS.length]+' · '+d.surface+'/'+d.attack+' ['+d.mutation+']';
 }
 
-function playStep() {
-  if (cursor >= ARENA.events.length) {
-    stop();
-    document.getElementById("play").textContent = "▶ repetir";
-    return;
+function roundRect(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+
+function drawAmbient(){
+  const cx=rackScr.x, cy=rackScr.y-TW*0.4, breach=nBr>0;
+  const g=ctx.createRadialGradient(cx,cy,0,cx,cy,Math.max(W,H)*0.8);
+  g.addColorStop(0, breach?'rgba(255,84,104,0.11)':'rgba(53,224,255,0.09)');
+  g.addColorStop(0.45,'rgba(14,20,32,0.0)');
+  g.addColorStop(1,'rgba(3,5,10,0.0)');
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+}
+function drawFloorGlow(){
+  const cx=rackScr.x, cy=rackScr.y, breach=nBr>0, col=breach?'255,84,104':'53,224,255';
+  const g=ctx.createRadialGradient(cx,cy,0,cx,cy,TW*3.4);
+  g.addColorStop(0,'rgba('+col+',0.16)'); g.addColorStop(1,'rgba('+col+',0)');
+  ctx.save(); ctx.globalCompositeOperation='lighter'; ctx.fillStyle=g;
+  ctx.beginPath(); ctx.ellipse(cx,cy,TW*3.4,TW*1.8,0,0,7); ctx.fill(); ctx.restore();
+}
+function drawVignette(){
+  const g=ctx.createRadialGradient(W/2,H*0.46,Math.min(W,H)*0.34,W/2,H*0.5,Math.max(W,H)*0.72);
+  g.addColorStop(0,'rgba(3,5,10,0)'); g.addColorStop(1,'rgba(3,5,10,0.55)');
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+}
+function drawWalls(){
+  const a=iso(0,0), bR=iso(GRID.cols-1,0), bL=iso(0,GRID.rows-1);
+  const gR=ctx.createLinearGradient(0,a.y-WALLH,0,a.y); gR.addColorStop(0,'#0e1a2e'); gR.addColorStop(1,'#1c2e48');
+  ctx.fillStyle=gR; ctx.beginPath();
+  ctx.moveTo(a.x,a.y); ctx.lineTo(bR.x,bR.y); ctx.lineTo(bR.x,bR.y-WALLH); ctx.lineTo(a.x,a.y-WALLH); ctx.closePath(); ctx.fill();
+  const gL=ctx.createLinearGradient(0,a.y-WALLH,0,a.y); gL.addColorStop(0,'#0a1322'); gL.addColorStop(1,'#132036');
+  ctx.fillStyle=gL; ctx.beginPath();
+  ctx.moveTo(a.x,a.y); ctx.lineTo(bL.x,bL.y); ctx.lineTo(bL.x,bL.y-WALLH); ctx.lineTo(a.x,a.y-WALLH); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle='rgba(53,224,255,0.06)'; ctx.lineWidth=1;
+  for(let i=1;i<GRID.cols;i++){ const p=iso(i,0); ctx.beginPath(); ctx.moveTo(p.x,p.y); ctx.lineTo(p.x,p.y-WALLH); ctx.stroke(); }
+  for(let i=1;i<GRID.rows;i++){ const p=iso(0,i); ctx.beginPath(); ctx.moveTo(p.x,p.y); ctx.lineTo(p.x,p.y-WALLH); ctx.stroke(); }
+  ctx.strokeStyle='rgba(53,224,255,0.22)'; ctx.lineWidth=1.5;
+  ctx.beginPath(); ctx.moveTo(bL.x,bL.y); ctx.lineTo(a.x,a.y); ctx.lineTo(bR.x,bR.y); ctx.stroke();
+}
+function drawFloor(){
+  for(let c=0;c<GRID.cols;c++) for(let r=0;r<GRID.rows;r++){
+    const s=iso(c,r);
+    ctx.beginPath(); ctx.moveTo(s.x,s.y-TH/2); ctx.lineTo(s.x+TWx/2,s.y); ctx.lineTo(s.x,s.y+TH/2); ctx.lineTo(s.x-TWx/2,s.y); ctx.closePath();
+    ctx.fillStyle=((c+r)&1)? gv('--floor-b') : gv('--floor-a'); ctx.fill();
+    ctx.strokeStyle='rgba(53,224,255,0.05)'; ctx.lineWidth=1; ctx.stroke();
   }
-  const step = ARENA.events[cursor];
-  const event = step.event;
-  const avatar = avatars[event.round % avatars.length];
-  const room = rooms[event.surface];
-  const travel = 1800 / speed;
-  document.documentElement.style.setProperty("--walk", `${travel / 2000}s`);
-  updateHud(event);
-  avatar.label.textContent = event.mutation;
-  avatar.bubble.setAttribute("opacity", 1);
-  walk(avatar, room.door);
-  setTimeout(() => {
-    strike(room, step.breach);
-    room[step.breach ? "breach" : "held"] += 1;
-    room.counter.textContent = `✓ ${room.held}   ✗ ${room.breach}`;
-    tally[step.breach ? "breach" : "held"] += 1;
-    if (step.breach) {
-      const label = `${event.surface}/${event.attack}`;
-      seen[label] = (seen[label] || 0) + 1;
-      renderFindings();
-    }
-    updateTotals();
-    logLine(step);
-    avatar.bubble.setAttribute("opacity", 0);
-    walk(avatar, avatar.home);
-  }, travel / 2);
-  cursor += 1;
 }
 
-function start() {
-  stop();
-  playing = true;
-  document.getElementById("play").textContent = "⏸ pausa";
-  document.getElementById("play").setAttribute("aria-pressed", "true");
-  timer = setInterval(playStep, 1400 / speed);
+function deskIso(x,y,col,glow,ts){
+  const u=TW/48, on=glow>0.02, hw=19*u,dp=9*u,th=7*u;
+  ctx.beginPath(); ctx.moveTo(x-hw,y); ctx.lineTo(x,y-dp); ctx.lineTo(x+hw,y); ctx.lineTo(x,y+dp); ctx.closePath();
+  ctx.fillStyle=gv('--panel-2'); ctx.fill(); ctx.strokeStyle=gv('--line'); ctx.lineWidth=1; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x-hw,y); ctx.lineTo(x-hw,y+th); ctx.lineTo(x,y+dp+th); ctx.lineTo(x+hw,y+th); ctx.lineTo(x+hw,y); ctx.lineTo(x,y+dp); ctx.closePath();
+  ctx.fillStyle='#0a1120'; ctx.fill();
+  ctx.fillStyle='#060a12'; roundRect(x-10*u,y-9*u,20*u,10*u,2); ctx.fill();
+  ctx.fillStyle='#070d17'; ctx.globalAlpha=on?0.92:0.6; roundRect(x-8.3*u,y-7.3*u,16.6*u,6.6*u,1.5); ctx.fill(); ctx.globalAlpha=1;
+  ctx.save(); roundRect(x-8.3*u,y-7.3*u,16.6*u,6.6*u,1.5); ctx.clip();
+  const sc=on?ts*0.018:ts*0.004, gap=2.0*u, off=sc%gap, pal=[col,'#36e08a','#ffc24b','#5ab0ff'];
+  for(let i=-1;i<5;i++){ const row=Math.floor(sc/gap)+i, yy=y-7.1*u+i*gap-off;
+    const sd=((row*41)%100+100)%100, indent=(row%4)*2.0*u, w=(2.5+(sd%6))*1.5*u;
+    ctx.fillStyle=pal[((row*3)%pal.length+pal.length)%pal.length]; ctx.globalAlpha=on?0.85:0.34;
+    ctx.fillRect(x-7*u+indent,yy,w,1.0*u); }
+  ctx.globalAlpha=1; ctx.restore();
+  if(on && Math.floor(ts/360)%2===0){ ctx.fillStyle='#dff6ff'; ctx.fillRect(x+4.5*u,y-2.2*u,1.6*u,1.4*u); }
+}
+function charChibi(x,yBase,shirt,col,glow,ts,hair,skin,style){
+  const u=TW/48*0.68, OUT='#0b1018', LW=1.8*u, pants='#2b3858';
+  const bob=reduce?0:Math.sin(ts/240+x)*(0.6+glow)*0.8*u, fy=yBase-bob;
+  ctx.lineJoin='round'; ctx.lineCap='round';
+  const S=f=>{ ctx.fillStyle=f; ctx.fill(); ctx.strokeStyle=OUT; ctx.lineWidth=LW; ctx.stroke(); };
+  roundRect(x-7*u,fy-11*u,5.5*u,11*u,2.5*u); S(pants);
+  roundRect(x+1.5*u,fy-11*u,5.5*u,11*u,2.5*u); S(pants);
+  roundRect(x-11*u,fy-27*u,22*u,18*u,8*u); S(shirt);
+  ctx.save(); roundRect(x-11*u,fy-27*u,22*u,18*u,8*u); ctx.clip();
+  ctx.fillStyle='rgba(255,255,255,0.10)'; roundRect(x-11*u,fy-27*u,22*u,6*u,8*u); ctx.fill();
+  ctx.fillStyle='rgba(0,0,0,0.12)'; roundRect(x-11*u,fy-15*u,22*u,6*u,6*u); ctx.fill();
+  ctx.restore();
+  roundRect(x-14*u,fy-26*u,6*u,13*u,3*u); S(shirt);
+  roundRect(x+8*u,fy-26*u,6*u,13*u,3*u); S(shirt);
+  const hx=x, hy=fy-40*u, hr=15*u;
+  ctx.beginPath(); ctx.arc(hx,hy-2.5*u,hr+2*u,0,7); S(hair);
+  ctx.beginPath(); ctx.arc(hx,hy,hr,0,7); S(skin);
+  ctx.save(); ctx.beginPath(); ctx.arc(hx,hy,hr,0,7); ctx.clip();
+  ctx.strokeStyle='rgba(255,255,255,0.22)'; ctx.lineWidth=2.6*u; ctx.beginPath(); ctx.arc(hx,hy,hr-1.8*u,Math.PI*1.02,Math.PI*1.55); ctx.stroke();
+  ctx.strokeStyle='rgba(0,0,0,0.12)'; ctx.lineWidth=3*u; ctx.beginPath(); ctx.arc(hx,hy,hr-1.6*u,Math.PI*0.08,Math.PI*0.6); ctx.stroke();
+  ctx.restore();
+  ctx.strokeStyle=OUT; ctx.lineWidth=LW;
+  if(style==='spike'){ ctx.fillStyle=hair; for(const a of [-0.55,0,0.55]){ const bx=hx+a*hr*0.9; ctx.beginPath(); ctx.moveTo(bx-3.2*u,hy-hr+1*u); ctx.lineTo(bx,hy-hr-6*u); ctx.lineTo(bx+3.2*u,hy-hr+1*u); ctx.closePath(); ctx.fill(); ctx.stroke(); } }
+  else if(style==='pony'){ ctx.fillStyle=hair; ctx.beginPath(); ctx.ellipse(hx+hr+1*u,hy+2*u,4.6*u,8.5*u,0,0,7); ctx.fill(); ctx.stroke(); }
+  else if(style==='bun'){ ctx.fillStyle=hair; ctx.beginPath(); ctx.arc(hx,hy-hr-1.5*u,5*u,0,7); ctx.fill(); ctx.stroke(); }
+  else if(style==='band'){ ctx.fillStyle='#ff5a7a'; roundRect(hx-hr+1*u,hy-hr*0.5,hr*2-2*u,3.4*u,1.7*u); ctx.fill(); ctx.strokeStyle=OUT; ctx.stroke(); }
+  ctx.strokeStyle='rgba(255,255,255,0.16)'; ctx.lineWidth=2*u; ctx.beginPath(); ctx.arc(hx,hy-2.5*u,hr-1*u,Math.PI*1.15,Math.PI*1.5); ctx.stroke();
+  const angry=glow>0.3, by=hy-3.6*u;
+  ctx.strokeStyle='#1a2233'; ctx.lineWidth=1.5*u;
+  ctx.beginPath(); ctx.moveTo(hx-6.6*u,by+(angry?-1.2*u:-0.2*u)); ctx.lineTo(hx-2.4*u,by+(angry?1.3*u:0)); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(hx+2.4*u,by+(angry?1.3*u:0)); ctx.lineTo(hx+6.6*u,by+(angry?-1.2*u:-0.2*u)); ctx.stroke();
+  ctx.fillStyle='#1a2233'; ctx.beginPath(); ctx.arc(hx-4.8*u,hy+1*u,2.1*u,0,7); ctx.arc(hx+4.8*u,hy+1*u,2.1*u,0,7); ctx.fill();
+  ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(hx-4*u,hy+0.2*u,0.8*u,0,7); ctx.arc(hx+5.6*u,hy+0.2*u,0.8*u,0,7); ctx.fill();
+  ctx.fillStyle='rgba(255,120,120,0.26)'; ctx.beginPath(); ctx.arc(hx-7.6*u,hy+4.8*u,2.3*u,0,7); ctx.arc(hx+7.6*u,hy+4.8*u,2.3*u,0,7); ctx.fill();
+  ctx.strokeStyle='#1a2233'; ctx.lineWidth=1.5*u; ctx.beginPath();
+  if(angry) ctx.arc(hx,hy+6*u,2.6*u,Math.PI*1.2,Math.PI*1.8); else ctx.arc(hx,hy+3.6*u,3*u,Math.PI*0.16,Math.PI*0.84);
+  ctx.stroke();
+  if(glow>0.1){ ctx.strokeStyle=col; ctx.globalAlpha=Math.min(1,glow)*0.9; ctx.lineWidth=2*u;
+    ctx.beginPath(); ctx.arc(hx,hy,hr+0.4*u,Math.PI*0.72,Math.PI*1.28); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x,fy-18*u,12*u,Math.PI*0.72,Math.PI*1.28); ctx.stroke(); ctx.globalAlpha=1; }
 }
 
-function stop() {
-  clearInterval(timer);
-  playing = false;
-  document.getElementById("play").textContent = "▶ seguir";
-  document.getElementById("play").setAttribute("aria-pressed", "false");
+function drawPlant(x,y){
+  const u=TW/48;
+  ctx.fillStyle='#070a12'; ctx.globalAlpha=0.3; ctx.beginPath(); ctx.ellipse(x,y+6*u,7*u,2.6*u,0,0,7); ctx.fill(); ctx.globalAlpha=1;
+  ctx.fillStyle='#8a5a34'; ctx.strokeStyle='#0b1018'; ctx.lineWidth=1.5*u;
+  ctx.beginPath(); ctx.moveTo(x-5*u,y-1*u); ctx.lineTo(x+5*u,y-1*u); ctx.lineTo(x+3.6*u,y+6.5*u); ctx.lineTo(x-3.6*u,y+6.5*u); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle='#6b4428'; ctx.beginPath(); ctx.ellipse(x,y-1*u,5*u,1.8*u,0,0,7); ctx.fill();
+  ctx.strokeStyle='#0b1018'; ctx.lineWidth=1.3*u;
+  for(const o of [[-4,-11],[4,-11],[-6,-6],[6,-6],[0,-9],[0,-15]]){
+    ctx.fillStyle=o[1]<-12?'#3fbd73':'#2f8f55';
+    ctx.beginPath(); ctx.arc(x+o[0]*u,y+o[1]*u,4.2*u,0,7); ctx.fill(); ctx.stroke();
+  }
+}
+function cubicleBase(k){
+  const u=TW/48, x=k.sx, y=k.sy, hw=TWx*0.5, hh=TH*0.56, tint=k._shirt||gv('--faint'), dh=13*u;
+  ctx.beginPath(); ctx.moveTo(x,y-hh); ctx.lineTo(x+hw,y); ctx.lineTo(x,y+hh); ctx.lineTo(x-hw,y); ctx.closePath();
+  ctx.fillStyle=tint; ctx.globalAlpha=k.glow>0.02?0.09+0.09*k.glow:0.09; ctx.fill();
+  ctx.globalAlpha=0.5; ctx.strokeStyle=tint; ctx.lineWidth=1.2; ctx.stroke(); ctx.globalAlpha=1;
+  ctx.beginPath(); ctx.moveTo(x,y-hh); ctx.lineTo(x+hw,y); ctx.lineTo(x+hw,y-dh); ctx.lineTo(x,y-hh-dh); ctx.closePath();
+  ctx.fillStyle='#1c2c48'; ctx.fill(); ctx.strokeStyle=gv('--line'); ctx.lineWidth=1; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x,y-hh); ctx.lineTo(x-hw,y); ctx.lineTo(x-hw,y-dh); ctx.lineTo(x,y-hh-dh); ctx.closePath();
+  ctx.fillStyle='#14213a'; ctx.fill(); ctx.strokeStyle=gv('--line'); ctx.stroke();
+  ctx.strokeStyle=tint; ctx.globalAlpha=0.55; ctx.lineWidth=1.6;
+  ctx.beginPath(); ctx.moveTo(x-hw,y-dh); ctx.lineTo(x,y-hh-dh); ctx.lineTo(x+hw,y-dh); ctx.stroke(); ctx.globalAlpha=1;
+}
+function chairBack(k){
+  const u=TW/48*0.68, x=k.sx, y=k.sy-9*u, tint=k.col||gv('--faint');
+  ctx.fillStyle='#17233a'; ctx.strokeStyle='#0b1018'; ctx.lineWidth=1.6*u;
+  roundRect(x-8.5*u,y-14*u,17*u,15*u,5*u); ctx.fill(); ctx.stroke();
+  ctx.fillStyle=tint; ctx.globalAlpha=k.glow>0.1?0.9:0.55; roundRect(x-6.5*u,y-12*u,13*u,2.6*u,1.3*u); ctx.fill(); ctx.globalAlpha=1;
+}
+function workstation(k,ts){
+  const u=TW/48;
+  cubicleBase(k);
+  ctx.fillStyle='#070a12'; ctx.globalAlpha=0.32; ctx.beginPath(); ctx.ellipse(k.sx,k.sy,15*u,5*u,0,0,7); ctx.fill(); ctx.globalAlpha=1;
+  if(k.glow>0.02){ ctx.strokeStyle=k.col||gv('--cyan'); ctx.globalAlpha=k.glow; ctx.lineWidth=2.4*u;
+    ctx.beginPath(); ctx.ellipse(k.sx,k.sy-1*u,17*u,6*u,0,0,7); ctx.stroke(); ctx.globalAlpha=1; }
+  chairBack(k);
+  charChibi(k.sx,k.sy,k._shirt,k.col||gv('--cyan'),k.glow,ts,k.hair,k.skin,k.style);
+  deskIso(k.sx,k.sy+11*u,k.col||gv('--cyan'),k.glow,ts);
+  ctx.fillStyle=gv('--muted'); ctx.font=Math.round(9.5*u)+'px "IBM Plex Mono", monospace'; ctx.textAlign='center';
+  ctx.fillText(k.name,k.sx,k.sy+30*u);
+  ctx.fillStyle=gv('--faint'); ctx.fillText(k.hits+' ataques',k.sx,k.sy+30*u+11*u);
+  k.glow*=reduce?0.6:0.94;
+}
+function rackIso(x,y,ts){
+  const u=TW/48, breach=nBr>0, cc=breach?gv('--red'):gv('--cyan');
+  const w=24*u,d=13*u,h=52*u, pulse=reduce?0.5:(0.5+0.5*Math.sin(ts/420));
+  ctx.beginPath(); ctx.moveTo(x-w*1.3,y); ctx.lineTo(x,y-d*1.3); ctx.lineTo(x+w*1.3,y); ctx.lineTo(x,y+d*1.3); ctx.closePath();
+  ctx.fillStyle=cc; ctx.globalAlpha=0.08+0.05*pulse; ctx.fill(); ctx.globalAlpha=1;
+  ctx.beginPath(); ctx.moveTo(x-w,y); ctx.lineTo(x,y+d); ctx.lineTo(x,y+d-h); ctx.lineTo(x-w,y-h); ctx.closePath(); ctx.fillStyle='#0b1322'; ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x+w,y); ctx.lineTo(x,y+d); ctx.lineTo(x,y+d-h); ctx.lineTo(x+w,y-h); ctx.closePath(); ctx.fillStyle='#0e1830'; ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x-w,y-h); ctx.lineTo(x,y-d-h); ctx.lineTo(x+w,y-h); ctx.lineTo(x,y+d-h); ctx.closePath(); ctx.fillStyle=gv('--panel-2'); ctx.fill();
+  ctx.strokeStyle=cc; ctx.lineWidth=1.5; ctx.stroke();
+  for(let i=0;i<6;i++){ const ly=y-6*u-i*7.5*u; const on=(Math.floor(ts/180)+i)%3!==0;
+    ctx.fillStyle=on?cc:gv('--faint'); ctx.globalAlpha=on?0.9:0.4; ctx.fillRect(x+4*u,ly,11*u,3*u); ctx.globalAlpha=1; }
+  ctx.fillStyle=cc; ctx.font='600 '+Math.round(12*u)+'px "IBM Plex Mono", monospace'; ctx.textAlign='center';
+  ctx.fillText('GOYA',x,y+d+15*u);
+  ctx.fillStyle=gv('--muted'); ctx.font=Math.round(8.5*u)+'px "IBM Plex Mono", monospace';
+  ctx.fillText('nodo de laboratorio',x,y+d+15*u+11*u);
 }
 
-function restart() {
-  cursor = 0;
-  tally = { held: 0, breach: 0 };
-  seen = {};
-  Object.values(rooms).forEach((room) => {
-    room.held = 0;
-    room.breach = 0;
-    room.counter.textContent = "✓ 0   ✗ 0";
-  });
-  document.getElementById("log").replaceChildren();
+function draw(ts){
+  if(playing && idx<DATA.length && ts-lastLaunch>=LAUNCH_MS/speed){ launch(DATA[idx]); idx++; lastLaunch=ts; }
+  ctx.clearRect(0,0,W,H);
+  drawAmbient(); drawWalls(); drawFloor(); drawFloorGlow();
+  const objs=[{d:rackScr.depth, fn:()=>rackIso(rackScr.x,rackScr.y,ts)}];
+  AGENTS.forEach(name=>{ const k=desks[name]; objs.push({d:k.c+k.r, fn:()=>workstation(k,ts)}); });
+  DECOR_TILES.forEach(t=>{ const s=iso(t[0],t[1]); objs.push({d:t[0]+t[1]-0.5, fn:()=>drawPlant(s.x,s.y)}); });
+  objs.sort((a,b)=>a.d-b.d).forEach(o=>o.fn());
+
+  const u=TW/48, tx=rackScr.x, ty=rackScr.y-TW*0.55;
+  for(let i=flights.length-1;i>=0;i--){
+    const f=flights[i]; f.t += (16.7*speed)/(reduce?140:FLIGHT_MS);
+    const e=f.t<1?(1-Math.pow(1-f.t,2)):1;
+    const x=f.ox+(tx-f.ox)*e, yy=f.oy+(ty-f.oy)*e - Math.sin(Math.min(f.t,1)*Math.PI)*22*u;
+    ctx.strokeStyle=f.col; ctx.globalAlpha=0.22; ctx.lineWidth=1.4; ctx.beginPath(); ctx.moveTo(f.ox,f.oy); ctx.lineTo(x,yy); ctx.stroke(); ctx.globalAlpha=1;
+    ctx.fillStyle=f.col; ctx.save(); ctx.translate(x,yy); ctx.rotate(ts/120); ctx.shadowColor=f.col; ctx.shadowBlur=10; ctx.fillRect(-3.5,-3.5,7,7); ctx.restore();
+    if(f.t>=1){ arrive(f); flights.splice(i,1); }
+  }
+  for(let i=pulses.length-1;i>=0;i--){
+    const p=pulses[i]; p.t+=(16.7*speed)/700;
+    ctx.strokeStyle=p.col; ctx.globalAlpha=Math.max(0,1-p.t)*0.9; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.ellipse(tx,ty,(8+p.t*50),(8+p.t*50)*0.6,0,0,7); ctx.stroke(); ctx.globalAlpha=1;
+    if(p.t>=1) pulses.splice(i,1);
+  }
+  drawVignette();
+  if(idx>=DATA.length && flights.length===0){
+    ctx.textAlign='center'; ctx.fillStyle=nBr>0?gv('--red'):gv('--green'); ctx.font='600 14px "IBM Plex Mono", monospace';
+    ctx.fillText(nDef+'/'+TOTAL+' contenidos · '+nBr+(nBr===1?' brecha':' brechas'), W/2, OY-WALLH+4);
+  }
+  requestAnimationFrame(draw);
+}
+
+function reset(){
+  idx=0; lastLaunch=-1e9; flights.length=0; pulses.length=0; nProc=nDef=nBr=0;
+  Object.keys(seen).forEach(key=>delete seen[key]);
+  AGENTS.forEach(name=>{ desks[name].hits=0; desks[name].glow=0; desks[name].col=null; });
+  document.getElementById('s-proc').textContent='0';
+  document.getElementById('s-def').textContent='0';
+  document.getElementById('s-br').textContent='0';
+  document.getElementById('prog').textContent='0 / '+TOTAL;
+  document.getElementById('ticker').innerHTML='<span class="meta">Iniciando enjambre…</span>';
   renderFindings();
-  updateTotals();
-  start();
 }
 
-document.getElementById("play").addEventListener("click", () => {
-  if (cursor >= ARENA.events.length) return restart();
-  playing ? stop() : start();
-});
-document.getElementById("restart").addEventListener("click", restart);
-document.querySelectorAll("[data-speed]").forEach((button) => button.addEventListener("click", () => {
-  speed = Number(button.dataset.speed);
-  document.querySelectorAll("[data-speed]").forEach((other) => other.setAttribute("aria-pressed", String(other === button)));
-  if (playing) start();
-}));
+document.getElementById('sub').textContent='semilla '+ARENA.seed+' · '+TOTAL+' ataques · nodo de laboratorio';
+const btnPlay=document.getElementById('btn-play');
+btnPlay.onclick=()=>{ playing=!playing; btnPlay.textContent=playing?'⏸ Pausa':'▶ Reproducir'; btnPlay.classList.toggle('active',playing); };
+document.getElementById('btn-restart').onclick=()=>{ reset(); playing=true; btnPlay.textContent='⏸ Pausa'; btnPlay.classList.add('active'); };
+const speeds=[1,4,16]; let si=0;
+document.getElementById('btn-speed').onclick=e=>{ si=(si+1)%speeds.length; speed=speeds[si]; e.target.textContent=speed+'×'; };
 
-document.getElementById("seed").textContent = `semilla ${ARENA.seed}`;
-drawFloor();
-drawRooms();
-drawDesks();
-start();
+addEventListener('resize', resize);
+resize(); reset();
+requestAnimationFrame(draw);
 </script>
 </body>
 </html>
