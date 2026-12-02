@@ -52,7 +52,7 @@ Crate con workspace propio en `tools/arena/`, fuera de `src/` (no entra en el bi
 tools/arena/
   Cargo.toml            ureq + ml-dsa (RustCrypto) + sha3 + serde_json, workspace propio
   src/
-    main.rs             CLI: run, replay <semilla>, report, repair
+    main.rs             CLI: run, replay --seed --round, repair
     dice.rs             azar reproducible: sha3(semilla ‖ contador)
     target.rs           a qué nodo se ataca + lista negra de producción
     identity.rs         llaves, DIDs y mensajes firmados escritos a mano
@@ -96,9 +96,9 @@ Mutadores base: bitflip de firma, DID cambiado, firma de otro mensaje, campos tr
 ## 6. Escalada por olas
 
 ```
-intensidad = base(t) × ola(t)
-base(t)  rampa lenta del arsenal (ARENA_RAMP)
-ola(t)   seno entre 0.3 y 1 (ARENA_WAVE)
+intensidad = base(ronda) × ola(ronda)
+base     rampa lineal hasta 1 en la ronda 60
+ola      coseno entre 0.3 y 1, período 15 rondas
 ```
 
 | Intensidad | Qué entra |
@@ -107,7 +107,7 @@ ola(t)   seno entre 0.3 y 1 (ARENA_WAVE)
 | 0.2 – 0.6 | Fuzzing de varios campos, peticiones viejas, downgrade |
 | > 0.6 | Carreras con barrera, replay de bóveda, ataques combinados; el ritmo se acelera |
 
-Cada evento lleva `seed`, `wave`, `heat`, `surface`, `mutation`, `verdict` en JSONL (alimenta la consola visual).
+La intensidad depende de la ronda, no del reloj, para que una semilla sea reproducible. Cada ronda tira su propio azar de sha3(semilla ‖ ronda): `replay --seed S --round R` repite una sola ronda. El stream JSONL para la consola queda para la fase 8.
 
 ## 7. Hallazgos
 
@@ -164,10 +164,10 @@ Las fases 1 a 4 cierran el ciclo completo y van primero.
 ## 12. Cómo se correrá
 
 ```bash
-cargo run -p goya-arena -- run --target http://127.0.0.1:9700/api/v1 --seed 42 --minutes 10
-cargo run -p goya-arena -- replay 42
-cargo run -p goya-arena -- report
-cargo run -p goya-arena -- repair
+cd tools/arena
+cargo run -- run --target http://127.0.0.1:9700/api/v1 --seed 42 --attacks 150 --report arena-findings.md
+cargo run -- replay --target http://127.0.0.1:9700/api/v1 --seed 42 --round 39
+cargo run -- repair
 ```
 
 Nodo de laboratorio: `STORAGE_PATH=$PWD/data STORAGE_BACKEND=memory RATE_LIMIT_PER_SECOND=100000 RATE_LIMIT_PER_MINUTE=10000000 RATE_LIMIT_PER_HOUR=100000000 target/debug/rust-bc 9700 9701`.
@@ -175,6 +175,8 @@ Nodo de laboratorio: `STORAGE_PATH=$PWD/data STORAGE_BACKEND=memory RATE_LIMIT_P
 Estado de la fase 1 (2026-12-02): `cargo run -- run --target http://127.0.0.1:9700/api/v1 --seed 42 --attacks 100` sobre `main` → 84 contenidos, 16 brechas, todas `vault/stale_replay` (#1); cero falsos positivos; misma semilla, misma secuencia en un nodo limpio.
 
 Estado de la fase 2 (2026-12-02): `alias/concurrent_commitment_register` (16 DIDs, mismo commitment, `std::sync::Barrier`, conexiones precalentadas). `--only concurrent_commitment_register --seed 7 --attacks 200`: sobre `main` 31/200 rondas con dos registros confirmados y uno perdido (#2); sobre `fix/alias-commitment-toctou` 0/200. Con la semilla 42 completa, la rama del arreglo deja solo el #1.
+
+Estado de la fase 3 (2026-12-02): semilla 42 × 150 sobre `main`: olas 1–2 sin brechas (frías), 8 brechas desde la ronda 39 (intensidad 0.61), un solo hallazgo en `arena-findings.md` con `replay --seed 42 --round 39`, que repite la ronda idéntica en un nodo limpio.
 
 ## 13. Decisiones abiertas
 

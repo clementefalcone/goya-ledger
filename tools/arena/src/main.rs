@@ -1,4 +1,6 @@
 mod dice;
+mod findings;
+mod heat;
 mod identity;
 mod mutators;
 mod oracle;
@@ -6,67 +8,148 @@ mod surfaces;
 mod target;
 
 use dice::Dice;
+use findings::{Findings, Sighting};
+use heat::heat_at;
 use oracle::Verdict;
-use std::collections::BTreeMap;
 use std::process::ExitCode;
+use surfaces::{Attack, Outcome};
 use target::Target;
 
-const USAGE: &str =
-    "usage: goya-arena run --target <lab-node-api-url> [--seed N] [--attacks N] [--only <attack>]";
+const USAGE: &str = "usage:
+  goya-arena run    --target <lab-node-api-url> [--seed N] [--attacks N] [--only <attack>] [--report <path>]
+  goya-arena replay --target <lab-node-api-url> --seed N --round N [--only <attack>]";
+
+type Command = fn(&[String]) -> Result<usize, String>;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    match run(&args) {
-        Ok(0) => ExitCode::SUCCESS,
-        Ok(_) => ExitCode::from(1),
-        Err(error) => {
+    let commands: [(&str, Command); 2] = [("run", run), ("replay", replay)];
+    let command = commands
+        .iter()
+        .find(|(name, _)| args.first().map(String::as_str) == Some(*name));
+    match command.map(|(_, execute)| execute(&args)) {
+        Some(Ok(0)) => ExitCode::SUCCESS,
+        Some(Ok(_)) => ExitCode::from(1),
+        Some(Err(error)) => {
             eprintln!("{error}");
+            ExitCode::from(2)
+        }
+        None => {
+            eprintln!("{USAGE}");
             ExitCode::from(2)
         }
     }
 }
 
-fn run(args: &[String]) -> Result<usize, String> {
-    if args.first().map(String::as_str) != Some("run") {
-        return Err(USAGE.to_string());
+struct Campaign {
+    target: Target,
+    seed: u64,
+    only: Option<String>,
+    catalog: Vec<&'static Attack>,
+}
+
+impl Campaign {
+    fn from_args(args: &[String]) -> Result<Self, String> {
+        let only = flag(args, "--only").map(str::to_string);
+        let catalog: Vec<_> = surfaces::catalog()
+            .into_iter()
+            .filter(|attack| only.as_deref().is_none_or(|only| only == attack.name))
+            .collect();
+        if catalog.is_empty() {
+            return Err(format!("no attack named {only:?}"));
+        }
+        Ok(Self {
+            target: Target::lab(flag(args, "--target").ok_or(USAGE)?)?,
+            seed: parse_flag(args, "--seed", 0)?,
+            only,
+            catalog,
+        })
     }
-    let target = Target::lab(flag(args, "--target").ok_or(USAGE)?)?;
-    let seed = parse_flag(args, "--seed", 0)?;
-    let attacks = parse_flag(args, "--attacks", 100)?;
-    let catalog: Vec<_> = surfaces::catalog()
-        .into_iter()
-        .filter(|attack| flag(args, "--only").is_none_or(|only| only == attack.name))
-        .collect();
-    if catalog.is_empty() {
-        return Err(format!("no attack named {:?}", flag(args, "--only")));
-    }
-    let mut dice = Dice::new(seed);
-    let mut breaches = BTreeMap::<String, usize>::new();
-    println!(
-        "seed {seed} · {attacks} attacks · {} in catalog",
-        catalog.len()
-    );
-    for round in 1..=attacks {
-        let attack = catalog[dice.below(catalog.len())];
+
+    fn play(&self, round: u64, findings: &mut Findings) -> Result<bool, String> {
+        let heat = heat_at(round);
+        let eligible: Vec<_> = self
+            .catalog
+            .iter()
+            .filter(|attack| self.only.is_some() || attack.min_heat <= heat.intensity)
+            .collect();
+        let mut dice = Dice::new(self.seed, round);
+        let attack = eligible[dice.below(eligible.len())];
         let label = format!("{}/{}", attack.surface, attack.name);
-        let outcome = (attack.run)(&target, &mut dice)
+        let Outcome { mutation, verdict } = (attack.run)(&self.target, &mut dice)
             .map_err(|error| format!("round {round} {label} could not run: {error}"))?;
-        match outcome.verdict {
-            Verdict::Held => println!("{round:>4} held    {label} [{}]", outcome.mutation),
+        let prefix = format!("{round:>4} ola {:>2} · {:.2}", heat.wave, heat.intensity);
+        match verdict {
+            Verdict::Held => {
+                println!("{prefix} held    {label} [{mutation}]");
+                Ok(false)
+            }
             Verdict::Breach(detail) => {
-                println!("{round:>4} BREACH  {label} [{}] {detail}", outcome.mutation);
-                *breaches
-                    .entry(format!("{label} [{}]", outcome.mutation))
-                    .or_default() += 1;
+                println!("{prefix} BREACH  {label} [{mutation}] {detail}");
+                findings.record(
+                    &label,
+                    Sighting {
+                        round,
+                        intensity: heat.intensity,
+                        mutation,
+                        detail,
+                    },
+                );
+                Ok(true)
             }
         }
     }
-    let total: usize = breaches.values().sum();
-    println!("\n{} held · {total} breaches", attacks as usize - total);
-    breaches
-        .iter()
-        .for_each(|(attack, count)| println!("  {count:>3}× {attack}"));
-    Ok(total)
+
+    fn replay_command(&self, round: u64) -> String {
+        let only = self
+            .only
+            .as_ref()
+            .map_or(String::new(), |only| format!(" --only {only}"));
+        format!(
+            "goya-arena replay --target <lab> --seed {} --round {round}{only}",
+            self.seed
+        )
+    }
+}
+
+fn run(args: &[String]) -> Result<usize, String> {
+    let campaign = Campaign::from_args(args)?;
+    let attacks = parse_flag(args, "--attacks", 100)?;
+    let report_path = flag(args, "--report").unwrap_or("arena-findings.md");
+    let mut findings = Findings::default();
+    println!(
+        "seed {} · {attacks} attacks · {} in catalog",
+        campaign.seed,
+        campaign.catalog.len()
+    );
+    let mut breaches = 0;
+    for round in 1..=attacks {
+        breaches += usize::from(campaign.play(round, &mut findings)?);
+    }
+    let header = format!(
+        "Semilla {} · {attacks} ataques · {} brechas en {} hallazgos distintos.",
+        campaign.seed,
+        breaches,
+        findings.len()
+    );
+    std::fs::write(
+        report_path,
+        findings.report(&header, &|round| campaign.replay_command(round)),
+    )
+    .map_err(|error| format!("could not write the report to {report_path}: {error}"))?;
+    println!("\n{header}\nreport -> {report_path}");
+    Ok(findings.len())
+}
+
+fn replay(args: &[String]) -> Result<usize, String> {
+    let campaign = Campaign::from_args(args)?;
+    let round = flag(args, "--round")
+        .ok_or(USAGE)?
+        .parse()
+        .map_err(|_| "--round expects a whole number".to_string())?;
+    let mut findings = Findings::default();
+    campaign.play(round, &mut findings)?;
+    Ok(findings.len())
 }
 
 fn flag<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
