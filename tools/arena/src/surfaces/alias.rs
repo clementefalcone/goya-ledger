@@ -1,5 +1,6 @@
 use super::{Attack, Outcome};
 use crate::dice::Dice;
+use crate::heat::{COLD, HOT, WARM};
 use crate::identity::Identity;
 use crate::mutators::mutate_signature;
 use crate::oracle::expect_state;
@@ -13,21 +14,25 @@ pub const ATTACKS: [Attack; 4] = [
     Attack {
         surface: "alias",
         name: "foreign_did_register",
+        min_heat: COLD,
         run: foreign_did_register,
     },
     Attack {
         surface: "alias",
         name: "tampered_commitment",
+        min_heat: COLD,
         run: tampered_commitment,
     },
     Attack {
         surface: "alias",
         name: "foreign_revoke",
+        min_heat: WARM,
         run: foreign_revoke,
     },
     Attack {
         surface: "alias",
         name: "concurrent_commitment_register",
+        min_heat: HOT,
         run: concurrent_commitment_register,
     },
 ];

@@ -8,6 +8,7 @@ use crate::target::Target;
 pub struct Attack {
     pub surface: &'static str,
     pub name: &'static str,
+    pub min_heat: f64,
     pub run: fn(&Target, &mut Dice) -> Result<Outcome, String>,
 }
 

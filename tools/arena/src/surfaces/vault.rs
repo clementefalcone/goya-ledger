@@ -1,5 +1,6 @@
 use super::{Attack, Outcome};
 use crate::dice::Dice;
+use crate::heat::{COLD, HOT};
 use crate::identity::Identity;
 use crate::mutators::mutate_signature;
 use crate::oracle::expect_state;
@@ -10,16 +11,19 @@ pub const ATTACKS: [Attack; 3] = [
     Attack {
         surface: "vault",
         name: "tampered_content",
+        min_heat: COLD,
         run: tampered_content,
     },
     Attack {
         surface: "vault",
         name: "foreign_key",
+        min_heat: COLD,
         run: foreign_key,
     },
     Attack {
         surface: "vault",
         name: "stale_replay",
+        min_heat: HOT,
         run: stale_replay,
     },
 ];
