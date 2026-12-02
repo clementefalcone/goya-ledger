@@ -180,6 +180,8 @@ Estado de la fase 3 (2026-12-02): semilla 42 × 150 sobre `main`: olas 1–2 sin
 
 Estado de la fase 4 (2026-12-02): `repair --finding alias/concurrent_commitment_register` preparó `arena/repair-alias-commitment-toctou` (9ad877f, árbol idéntico a `fix/alias-commitment-toctou`) con los tres chequeos en verde en 57 s; segunda llamada: "already prepared"; remoto sin cambios. `repair --finding vault/stale_replay` se niega y apunta a `design/vault-anti-rollback`.
 
+Estado de la fase 5 (2026-12-02): 16 ataques en 5 superficies. Nuevas: credenciales en el ledger (`/store/credentials`: emisor falsificado, sujeto alterado con 5 mutaciones de firma, revocación con llave ajena), rotación (llave de recuperación ajena, llave nueva alterada, replay de una rotación vieja tras una segunda) y login (firma ajena, desafío de otro DID, replay de un login ya usado; el oráculo canjea la sesión en `/identity/auth/session/redeem`). Semilla 42 × 200 sobre `main`: las 16 clases ejercitadas, 0 falsos positivos, solo #1 y #2. `--only` toma `superficie/ataque`. Pendiente: el flujo OID4VCI completo (nonce, oferta, token, prueba JWT) y la carrera entre dos rotaciones.
+
 ## 13. Decisiones abiertas
 
 1. ~~Workspace~~: resuelto, workspace propio.
