@@ -1,0 +1,180 @@
+# Goya Arena — plan de reconstrucción
+
+Estado: borrador para discusión · 2026-12-02
+
+## 1. Qué es
+
+Un banco de pruebas adversarial que ataca a Goya de forma continua, sube la intensidad con el tiempo, reporta cada brecha con evidencia y prepara el arreglo para que un humano lo revise y lo despliegue.
+
+Ciclo:
+
+```
+atacar → escalar → detectar (con lectura de vuelta) → reportar → preparar arreglo → humano aprueba y despliega → volver a atacar
+```
+
+Nunca ataca mainnet. Nunca hace push ni despliega por su cuenta.
+
+## 2. Estado actual
+
+| Pieza | Dónde está | Estado |
+|---|---|---|
+| Ataques de consenso y malla de 4 nodos (`consensus_attacks.mjs`, `mesh.sh`) | `scripts/arena-legacy/` | Rescatado del VPS; 6/6 en malla local |
+| Suite de ataques y exposición cuántica | `scripts/attack-lab/` | En el repo |
+| Arena con mutador vivo, escalada por olas, reporte y agente reparador (`arena_live.py`, `arena_serve.py`, `arena_repair.py`) | Carpeta temporal de otra sesión | **Perdido** |
+| Consola visual (estilo oficina Gather) | Artifact + `arena_serve.py` | Perdida la parte servidor |
+| Diseño, resultados y hallazgos | Memoria del proyecto y este documento | A salvo |
+
+Resultados de la versión anterior (27–28 nov 2026):
+
+- Nodo único: 76/76 y 100/100 ataques sin brechas de validación (12 clases, 4 superficies).
+- Malla de 4 nodos: 6/6 ataques de consenso sin brechas (lectura consistente, replay entre nodos, doble registro concurrente, vivacidad con 1 falla).
+- **2 hallazgos reales**, confirmados leyendo el estado después del ataque:
+
+| # | Hallazgo | Severidad | Dónde | Estado |
+|---|---|---|---|---|
+| 1 | Rollback de bóveda por replay: reenviar una petición vieja y válida revierte el respaldo cifrado de la víctima sin su llave | 🔴 | `vault.rs` (`write_vault` sobrescribe sin versión; el mensaje firmado no lleva frescura) | Abierto. Arreglo rompe compatibilidad → decisión de arquitectura (propuesta en `design/vault-anti-rollback`) |
+| 2 | Carrera en la unicidad del commitment de alias: dos registros concurrentes del mismo commitment con DIDs distintos → ambos 200 | 🟠 | `alias.rs` (`read_alias` + `write_alias` no atómico) | Arreglo preparado en rama `fix/alias-commitment-toctou`, sin desplegar |
+
+## 3. Principios
+
+1. **Independiente del nodo.** El Arena no importa código de `src/`. Arma los mensajes firmados a mano desde la documentación de la API y firma con una implementación de ML-DSA distinta a la del nodo (RustCrypto `ml-dsa` vs AWS-LC). Si comparte lógica, comparte errores y no los ve. Una firma que una implementación acepta y la otra no ya es un hallazgo.
+2. **El oráculo lee de vuelta.** Un ataque no "pasa" porque el nodo responda 200 o 4xx: después de cada ataque se lee el estado (registro de identidad, bóveda, alias, credencial) y se compara con lo esperado. Una brecha es un cambio de estado que no debió ocurrir.
+3. **Reproducible.** Cada corrida tiene una semilla. Misma semilla + mismo binario = misma secuencia de ataques. Cada hallazgo guarda la semilla y la secuencia mínima que lo reproduce.
+4. **Solo laboratorio.** Nodo local o malla aislada en puertos 18080+/18181+ del VPS. El Arena se niega a correr contra un host de producción (lista negra explícita: `wallet.mysaturnus.com`, `127.0.0.1:8080` del VPS, validadores v0–v3).
+5. **Reparación asistida, no autónoma.** El agente prepara ramas; un humano compila, verifica, aprueba y despliega. Cambios de consenso o de validación respetan el freeze y la decisión de los fundadores.
+6. **Sin informes por goteo.** Alcance fijo por corrida; los hallazgos nuevos quedan abiertos y salen en un solo reporte final.
+
+## 4. Arquitectura
+
+Crate aparte en el workspace, fuera de `src/` (no entra en el binario del nodo ni en la regla de frontera criptográfica):
+
+```
+tools/arena/
+  Cargo.toml            reqwest + tokio + ml-dsa (RustCrypto) + sha3 + serde
+  src/
+    main.rs             CLI: run, replay <semilla>, report, repair
+    target.rs           a qué nodo se ataca + lista negra de producción
+    identity.rs         llaves, DIDs y mensajes firmados escritos a mano
+    surfaces/           una superficie por archivo
+      alias.rs
+      vault.rs
+      credentials.rs    OID4VCI
+      rotation.rs
+      consensus.rs      malla de 4 nodos
+    mutators.rs         catálogo de mutaciones
+    oracle.rs           lectura de vuelta y veredicto
+    heat.rs             escalada por olas
+    findings.rs         registro, deduplicación y arena-findings.md
+    repair.rs           recetas de reparación
+    scenario.rs         motor de escenarios declarativos (JSON) para el nivel 3
+  scenarios/            escenarios JSON versionados
+  repairs/              parches de recetas conocidas
+```
+
+Por qué Rust:
+
+- Carreras precisas: cientos de peticiones casi simultáneas con tokio y una barrera de arranque. El hallazgo #2 apareció 1 de cada 60 veces en Python; con barrera y tiempo controlado debe ser repetible.
+- Un ataque mal formado no compila, en vez de fallar callado y dar un falso "sin brechas".
+- Mismo toolchain y mismo gate del repo.
+
+Costo: compilación inicial de varios minutos con `JOBS=3`; los ataques nuevos que vengan de la IA no recompilan porque entran como escenarios JSON.
+
+## 5. Superficies y ataques
+
+| Superficie | Endpoints | Ataques |
+|---|---|---|
+| Alias e identidad | `/alias/register`, `/alias/resolve`, `/alias/revoke`, `/store/identities`, `/identity/{did}` | DID ajeno, firma con bit cambiado, llave de otro DID, commitment duplicado concurrente, revocar alias ajeno, registro con algoritmo clásico |
+| Bóveda | `/identity/{did}/vault`, `/identity/{did}/vault/{entry_id}/revoke`, `/vault/store` (legado) | Replay de escritura vieja (rollback), copia sellada ajena, revocar entrada de otro, tamaño límite, entrada con kind inválido |
+| Credenciales (OID4VCI) | `/nonce`, `/credential_offer`, `/token`, `/credential`, `/issuers/{did}/…` | Nonce reutilizado, oferta de otro emisor, `issued_at` futuro/negativo/desbordado, emisor que firma por otro, status list manipulada |
+| Rotación y recuperación | `/identity/{did}/rotate`, `/identity/{did}/recovery` | Rotar sin llave de recuperación, recuperación con commitment viejo, carrera entre dos rotaciones, reuso de firma de rotación |
+| Login | `/identity/auth/challenge`, `/identity/auth/verify`, `/identity/auth/session/redeem` | Desafío reutilizado o vencido, audiencia cruzada, sesión de otra app |
+| Consenso (malla de 4) | P2P + lectura en cada nodo | Replay entre nodos, doble registro concurrente en nodos distintos, lectura inconsistente, vivacidad con 1 nodo caído, aislamiento de líder |
+
+Mutadores base: bitflip de firma, DID cambiado, firma de otro mensaje, campos truncados o vacíos, petición vieja (stale), downgrade a Ed25519, hex en mayúsculas, JSON con clave duplicada, tiempos en el borde, concurrencia con barrera.
+
+## 6. Escalada por olas
+
+```
+intensidad = base(t) × ola(t)
+base(t)  rampa lenta del arsenal (ARENA_RAMP)
+ola(t)   seno entre 0.3 y 1 (ARENA_WAVE)
+```
+
+| Intensidad | Qué entra |
+|---|---|
+| < 0.2 | Mutaciones suaves de un campo; los ataques que pueden dejar estado sucio están bloqueados |
+| 0.2 – 0.6 | Fuzzing de varios campos, peticiones viejas, downgrade |
+| > 0.6 | Carreras con barrera, replay de bóveda, ataques combinados; el ritmo se acelera |
+
+Cada evento lleva `seed`, `wave`, `heat`, `surface`, `mutation`, `verdict` en JSONL (alimenta la consola visual).
+
+## 7. Hallazgos
+
+Un hallazgo existe solo si el oráculo confirmó el daño leyendo el estado. Formato en `arena-findings.md`:
+
+```
+## <título>
+- Severidad: 🔴/🟠/🟡
+- Superficie y endpoint
+- Causa raíz (archivo:línea si se conoce)
+- Reproducción: semilla + secuencia mínima (comando `arena replay <semilla>`)
+- Impacto
+- Arreglo propuesto
+- Reparación: preparada por agente | requiere decisión | sin receta
+```
+
+Se deduplica por (superficie, mutación, causa). Un hallazgo no catalogado sale como "investigar" con toda la evidencia.
+
+## 8. Agente reparador
+
+- Registro de recetas: hallazgo conocido → parche en `repairs/` o "requiere decisión".
+- Receta preparable: crea la rama desde `main` con `git am`, corre `cargo fmt --check`, `cargo clippy -- -D warnings` y el test de regresión del hallazgo, y vuelve a la rama original. Nunca push, nunca deploy.
+- Receta que requiere decisión (por ejemplo el rollback de bóveda): se niega y apunta al documento de diseño.
+- Tras preparar la rama, el Arena puede correr contra un binario de esa rama y confirmar que el hallazgo ya no se reproduce: evidencia antes/después.
+
+## 9. Nivel 3: atacantes con IA
+
+- Un agente de IA lee la documentación de la API (y opcionalmente el código del nodo) y propone ataques nuevos como **escenarios JSON**, nunca como código.
+- El motor en Rust valida el escenario contra un esquema y lo ejecuta en el laboratorio; el oráculo decide.
+- Personas de atacante con objetivos distintos (robar identidad, borrar datos, suplantar emisor, romper consenso).
+- Límites: presupuesto de tokens por corrida, solo laboratorio, los escenarios que encuentran algo se guardan en `scenarios/` y quedan como regresión permanente.
+- Recién aquí corresponde decir "agentes IA" en un pitch; antes son "agentes de ataque automatizados".
+
+## 10. Consola visual
+
+Última prioridad. Lee el JSONL de eventos y `GET /findings`. Oficina estilo Gather con avatares originales (no sprites de terceros), HUD de "ola N · intensidad NN%" y panel de hallazgos con la línea de reparación.
+
+## 11. Plan por fases
+
+| Fase | Entrega | Criterio de aceptación |
+|---|---|---|
+| 0. Rescate | `consensus_attacks.mjs` y `vps_testnet4.sh` (como `mesh.sh`) del VPS a `scripts/arena-legacy/`; `account.mjs` ya estaba en `scripts/ledger-account/` | Están en el repo y corren igual que en el VPS |
+| 1. Núcleo | Crate `tools/arena`: target con lista negra, identidad independiente, superficies alias y bóveda, mutadores base, oráculo | Corre contra un nodo local, cero falsos positivos en 100 ataques sobre `main`, **reencuentra el rollback de bóveda (#1)** solo |
+| 2. Carreras | Concurrencia con barrera | **Reencuentra el TOCTOU de alias (#2)** contra un binario sin el arreglo y **no** lo encuentra con `fix/alias-commitment-toctou` |
+| 3. Escalada y reporte | `heat.rs`, `findings.rs`, `arena-findings.md`, `replay <semilla>` | Una corrida larga sube de intensidad, reporta #1 una sola vez con semilla reproducible |
+| 4. Reparador | `repair.rs` + receta del #2 | Prepara la rama del #2 sola, se niega con el #1, nunca hace push |
+| 5. Superficies restantes | Credenciales, rotación, login | Mismo criterio de cero falsos positivos |
+| 6. Consenso en Rust | Port de los ataques de la malla | 6/6 igual que la versión JS |
+| 7. Nivel 3 | Motor de escenarios + agente IA | Al menos un escenario propuesto por la IA ejecutado de punta a punta en laboratorio |
+| 8. Consola | Visualización | Verificada en navegador antes de publicar |
+
+Las fases 1 a 4 cierran el ciclo completo y van primero.
+
+## 12. Cómo se correrá
+
+```bash
+cargo run -p goya-arena -- run --target http://127.0.0.1:9700/api/v1 --seed 42 --minutes 10
+cargo run -p goya-arena -- replay 42
+cargo run -p goya-arena -- report
+cargo run -p goya-arena -- repair
+```
+
+Nodo de laboratorio: `STORAGE_PATH=$PWD/data STORAGE_BACKEND=memory RATE_LIMIT_RPS=100000 target/debug/rust-bc 9700 9701`.
+
+## 13. Decisiones abiertas
+
+1. ¿El crate `tools/arena` entra en el workspace (comparte `Cargo.lock`) o va como workspace propio para no tocar el build del nodo?
+2. ¿El gate de pre-push corre una pasada corta del Arena (por ejemplo 2 minutos, semilla fija) o queda manual?
+3. ¿Qué proveedor y presupuesto para el nivel 3?
+4. ¿La malla de 4 nodos de laboratorio vive en el VPS (comparte máquina con producción) o en otra máquina?
+5. Hallazgo #1: ¿se adopta la propuesta de `design/vault-anti-rollback`?
