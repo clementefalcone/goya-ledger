@@ -46,13 +46,14 @@ Resultados de la versión anterior (27–28 nov 2026):
 
 ## 4. Arquitectura
 
-Crate aparte en el workspace, fuera de `src/` (no entra en el binario del nodo ni en la regla de frontera criptográfica):
+Crate con workspace propio en `tools/arena/`, fuera de `src/` (no entra en el binario del nodo ni en la regla de frontera criptográfica):
 
 ```
 tools/arena/
-  Cargo.toml            reqwest + tokio + ml-dsa (RustCrypto) + sha3 + serde
+  Cargo.toml            ureq + ml-dsa (RustCrypto) + sha3 + serde_json, workspace propio
   src/
     main.rs             CLI: run, replay <semilla>, report, repair
+    dice.rs             azar reproducible: sha3(semilla ‖ contador)
     target.rs           a qué nodo se ataca + lista negra de producción
     identity.rs         llaves, DIDs y mensajes firmados escritos a mano
     surfaces/           una superficie por archivo
@@ -73,7 +74,7 @@ tools/arena/
 
 Por qué Rust:
 
-- Carreras precisas: cientos de peticiones casi simultáneas con tokio y una barrera de arranque. El hallazgo #2 apareció 1 de cada 60 veces en Python; con barrera y tiempo controlado debe ser repetible.
+- Carreras precisas: peticiones casi simultáneas con hilos y `std::sync::Barrier`, sin runtime async. El hallazgo #2 apareció 1 de cada 60 veces en Python; con barrera y tiempo controlado debe ser repetible.
 - Un ataque mal formado no compila, en vez de fallar callado y dar un falso "sin brechas".
 - Mismo toolchain y mismo gate del repo.
 
@@ -169,11 +170,13 @@ cargo run -p goya-arena -- report
 cargo run -p goya-arena -- repair
 ```
 
-Nodo de laboratorio: `STORAGE_PATH=$PWD/data STORAGE_BACKEND=memory RATE_LIMIT_RPS=100000 target/debug/rust-bc 9700 9701`.
+Nodo de laboratorio: `STORAGE_PATH=$PWD/data STORAGE_BACKEND=memory RATE_LIMIT_PER_SECOND=100000 RATE_LIMIT_PER_MINUTE=10000000 RATE_LIMIT_PER_HOUR=100000000 target/debug/rust-bc 9700 9701`.
+
+Estado de la fase 1 (2026-12-02): `cargo run -- run --target http://127.0.0.1:9700/api/v1 --seed 42 --attacks 100` sobre `main` → 84 contenidos, 16 brechas, todas `vault/stale_replay` (#1); cero falsos positivos; misma semilla, misma secuencia en un nodo limpio.
 
 ## 13. Decisiones abiertas
 
-1. ¿El crate `tools/arena` entra en el workspace (comparte `Cargo.lock`) o va como workspace propio para no tocar el build del nodo?
+1. ~~Workspace~~: resuelto, workspace propio.
 2. ¿El gate de pre-push corre una pasada corta del Arena (por ejemplo 2 minutos, semilla fija) o queda manual?
 3. ¿Qué proveedor y presupuesto para el nivel 3?
 4. ¿La malla de 4 nodos de laboratorio vive en el VPS (comparte máquina con producción) o en otra máquina?
