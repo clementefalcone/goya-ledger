@@ -105,7 +105,17 @@ impl Scenario {
         }
     }
 
-    pub fn run(&self, target: &Target, dice: &mut Dice) -> Result<Verdict, String> {
+    pub fn judge(&self, target: &Target, seed: u64, index: u64) -> Result<Verdict, String> {
+        let control = self.run(target, &mut Dice::new(seed, 2 * index), false)?;
+        if let Verdict::Breach(detail) = control {
+            return Err(format!(
+                "invalid oracle, it fails with the attack steps removed: {detail}"
+            ));
+        }
+        self.run(target, &mut Dice::new(seed, 2 * index + 1), true)
+    }
+
+    fn run(&self, target: &Target, dice: &mut Dice, with_attack: bool) -> Result<Verdict, String> {
         let mut context = Context {
             identities: self
                 .identities
@@ -119,7 +129,12 @@ impl Scenario {
             let rendered = context.render(value)?;
             context.variables.insert(name.clone(), rendered);
         }
-        for (index, step) in self.steps.iter().enumerate() {
+        let steps = self
+            .steps
+            .iter()
+            .enumerate()
+            .filter(|(_, step)| with_attack || step.require_status.is_some());
+        for (index, step) in steps {
             let reply = context.send(target, step.method, &step.path, &step.body)?;
             if let Some(status) = step.require_status {
                 reply.require_ref(status, &format!("{} step {}", self.name, index + 1))?;
