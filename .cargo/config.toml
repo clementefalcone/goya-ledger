@@ -10,3 +10,12 @@ debug = false
 
 [env]
 RUST_TEST_THREADS = "2"
+
+[profile.dev.package.slh-dsa]
+opt-level = 3
+
+[profile.dev.package.sha3]
+opt-level = 3
+
+[profile.dev.package.keccak]
+opt-level = 3

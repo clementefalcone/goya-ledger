@@ -9,7 +9,6 @@ license = "MIT"
 aws-lc-rs = "1.19"
 pqcrypto-mldsa = { version = "0.1.2", default-features = false, features = ["std"], optional = true }
 pqcrypto-mlkem = { version = "0.1.1", default-features = false, features = ["std"], optional = true }
-pqcrypto-sphincsplus = { version = "0.7", default-features = false, features = ["std"] }
 pqcrypto-internals = { version = "0.2", optional = true }
 pqcrypto-traits = "0.3"
 sha3 = "0.10"
@@ -22,6 +21,7 @@ zeroize = { version = "1.7", features = ["derive"] }
 aes-gcm = "0.10"
 thiserror = "1.0"
 hex = "0.4"
+slh-dsa = { version = "=0.2.0-rc.5", features = ["zeroize"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
