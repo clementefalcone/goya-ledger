@@ -1,3 +1,4 @@
+use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
 struct KnownFinding {
@@ -45,6 +46,13 @@ const UNKNOWN_FINDING: KnownFinding = KnownFinding {
     repair: "sin receta",
 };
 
+fn known_finding(attack: &str) -> &'static KnownFinding {
+    KNOWN_FINDINGS
+        .iter()
+        .find(|known| known.attack == attack)
+        .unwrap_or(&UNKNOWN_FINDING)
+}
+
 pub struct Sighting {
     pub round: u64,
     pub intensity: f64,
@@ -84,15 +92,30 @@ impl Findings {
         self.by_attack.len()
     }
 
+    pub fn summaries(&self, replay: &dyn Fn(u64) -> String) -> Value {
+        self.by_attack
+            .iter()
+            .map(|(attack, finding)| {
+                let known = known_finding(attack);
+                json!({
+                    "attack": attack,
+                    "title": known.title,
+                    "severity": known.severity,
+                    "count": finding.count,
+                    "first_round": finding.first.round,
+                    "replay": replay(finding.first.round),
+                    "repair": known.repair,
+                })
+            })
+            .collect()
+    }
+
     pub fn report(&self, header: &str, replay: &dyn Fn(u64) -> String) -> String {
         let sections: Vec<String> = self
             .by_attack
             .iter()
             .map(|(attack, finding)| {
-                let known = KNOWN_FINDINGS
-                    .iter()
-                    .find(|known| known.attack == attack)
-                    .unwrap_or(&UNKNOWN_FINDING);
+                let known = known_finding(attack);
                 format!(
                     "## {} — `{attack}`\n\n- Severidad: {}\n- Superficie y endpoint: {}\n- Causa raíz: {}\n- Reproducción: `{}` sobre un nodo de laboratorio limpio · visto {} veces, primera en la ronda {} con intensidad {:.2} · mutaciones: {}\n- Evidencia: {}\n- Impacto: {}\n- Arreglo propuesto: {}\n- Reparación: {}\n",
                     known.title,

@@ -1,3 +1,4 @@
+mod console;
 mod dice;
 mod findings;
 mod heat;
@@ -14,12 +15,13 @@ use dice::Dice;
 use findings::{Findings, Sighting};
 use heat::heat_at;
 use oracle::Verdict;
+use serde_json::{json, Value};
 use std::process::ExitCode;
 use surfaces::{Attack, Outcome};
 use target::Target;
 
 const USAGE: &str = "usage:
-  goya-arena run    --target <lab-node-api-url> [--seed N] [--attacks N] [--only <surface/attack>] [--report <path>]
+  goya-arena run    --target <lab-node-api-url> [--seed N] [--attacks N] [--only <surface/attack>] [--report <path>] [--console <file.html>]
   goya-arena replay --target <lab-node-api-url> --seed N --round N [--only <surface/attack>]
   goya-arena repair --finding <surface/attack>
   goya-arena consensus --nodes <url>,<url>,<url>,<url> [--seed N]
@@ -83,7 +85,7 @@ impl Campaign {
         })
     }
 
-    fn play(&self, round: u64, findings: &mut Findings) -> Result<bool, String> {
+    fn play(&self, round: u64, findings: &mut Findings) -> Result<Value, String> {
         let heat = heat_at(round);
         let eligible: Vec<_> = self
             .catalog
@@ -96,13 +98,22 @@ impl Campaign {
         let Outcome { mutation, verdict } = (attack.run)(&self.target, &mut dice)
             .map_err(|error| format!("round {round} {label} could not run: {error}"))?;
         let prefix = format!("{round:>4} ola {:>2} · {:.2}", heat.wave, heat.intensity);
+        let event = json!({
+            "round": round,
+            "wave": heat.wave,
+            "heat": heat.intensity,
+            "surface": attack.surface,
+            "attack": attack.name,
+            "mutation": mutation,
+        });
         match verdict {
             Verdict::Held => {
                 println!("{prefix} held    {label} [{mutation}]");
-                Ok(false)
+                Ok(json!({ "breach": false, "detail": "", "event": event }))
             }
             Verdict::Breach(detail) => {
                 println!("{prefix} BREACH  {label} [{mutation}] {detail}");
+                let event = json!({ "breach": true, "detail": detail, "event": event });
                 findings.record(
                     &label,
                     Sighting {
@@ -112,7 +123,7 @@ impl Campaign {
                         detail,
                     },
                 );
-                Ok(true)
+                Ok(event)
             }
         }
     }
@@ -139,10 +150,13 @@ fn run(args: &[String]) -> Result<usize, String> {
         campaign.seed,
         campaign.catalog.len()
     );
-    let mut breaches = 0;
-    for round in 1..=attacks {
-        breaches += usize::from(campaign.play(round, &mut findings)?);
-    }
+    let events = (1..=attacks)
+        .map(|round| campaign.play(round, &mut findings))
+        .collect::<Result<Vec<_>, String>>()?;
+    let breaches = events
+        .iter()
+        .filter(|event| event["breach"] == true)
+        .count();
     let header = format!(
         "Semilla {} · {attacks} ataques · {} brechas en {} hallazgos distintos.",
         campaign.seed,
@@ -155,6 +169,16 @@ fn run(args: &[String]) -> Result<usize, String> {
     )
     .map_err(|error| format!("could not write the report to {report_path}: {error}"))?;
     println!("\n{header}\nreport -> {report_path}");
+    if let Some(console_path) = flag(args, "--console") {
+        let campaign_data = json!({
+            "seed": campaign.seed,
+            "attacks": attacks,
+            "events": events,
+            "findings": findings.summaries(&|round| campaign.replay_command(round)),
+        });
+        console::write_console(console_path, &campaign_data)?;
+        println!("console -> {console_path}");
+    }
     Ok(findings.len())
 }
 
