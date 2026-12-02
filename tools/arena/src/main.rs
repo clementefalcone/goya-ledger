@@ -11,7 +11,8 @@ use std::collections::BTreeMap;
 use std::process::ExitCode;
 use target::Target;
 
-const USAGE: &str = "usage: goya-arena run --target <lab-node-api-url> [--seed N] [--attacks N]";
+const USAGE: &str =
+    "usage: goya-arena run --target <lab-node-api-url> [--seed N] [--attacks N] [--only <attack>]";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -32,7 +33,13 @@ fn run(args: &[String]) -> Result<usize, String> {
     let target = Target::lab(flag(args, "--target").ok_or(USAGE)?)?;
     let seed = parse_flag(args, "--seed", 0)?;
     let attacks = parse_flag(args, "--attacks", 100)?;
-    let catalog = surfaces::catalog();
+    let catalog: Vec<_> = surfaces::catalog()
+        .into_iter()
+        .filter(|attack| flag(args, "--only").is_none_or(|only| only == attack.name))
+        .collect();
+    if catalog.is_empty() {
+        return Err(format!("no attack named {:?}", flag(args, "--only")));
+    }
     let mut dice = Dice::new(seed);
     let mut breaches = BTreeMap::<String, usize>::new();
     println!(
