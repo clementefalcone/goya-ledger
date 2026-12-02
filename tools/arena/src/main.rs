@@ -4,6 +4,7 @@ mod heat;
 mod identity;
 mod mutators;
 mod oracle;
+mod repair;
 mod surfaces;
 mod target;
 
@@ -17,13 +18,14 @@ use target::Target;
 
 const USAGE: &str = "usage:
   goya-arena run    --target <lab-node-api-url> [--seed N] [--attacks N] [--only <attack>] [--report <path>]
-  goya-arena replay --target <lab-node-api-url> --seed N --round N [--only <attack>]";
+  goya-arena replay --target <lab-node-api-url> --seed N --round N [--only <attack>]
+  goya-arena repair --finding <surface/attack>";
 
 type Command = fn(&[String]) -> Result<usize, String>;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let commands: [(&str, Command); 2] = [("run", run), ("replay", replay)];
+    let commands: [(&str, Command); 3] = [("run", run), ("replay", replay), ("repair", repair)];
     let command = commands
         .iter()
         .find(|(name, _)| args.first().map(String::as_str) == Some(*name));
@@ -150,6 +152,11 @@ fn replay(args: &[String]) -> Result<usize, String> {
     let mut findings = Findings::default();
     campaign.play(round, &mut findings)?;
     Ok(findings.len())
+}
+
+fn repair(args: &[String]) -> Result<usize, String> {
+    println!("{}", repair::repair(flag(args, "--finding").ok_or(USAGE)?)?);
+    Ok(0)
 }
 
 fn flag<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
