@@ -1484,11 +1484,7 @@ impl Node {
                             blocks.push(block);
                         }
                     }
-                    if blocks.is_empty() {
-                        Ok(None)
-                    } else {
-                        Ok(Some(Message::StateResponse { blocks }))
-                    }
+                    Ok(Some(Message::StateResponse { blocks }))
                 } else {
                     Ok(None)
                 }
@@ -2370,7 +2366,9 @@ impl Node {
                     }
                     written += 1;
                 }
-                println!("✅ State sync from {address}: {written} blocks written");
+                if written > 0 {
+                    println!("✅ State sync from {address}: {written} blocks written");
+                }
             }
         }
         Ok(written)
@@ -3810,6 +3808,42 @@ mod tests {
 
         assert_eq!(written, 5);
         assert_eq!(store.get_latest_height().unwrap(), 5);
+    }
+
+    #[tokio::test]
+    async fn an_up_to_date_peer_answers_with_an_empty_batch() {
+        let signer = trusted_provider();
+        let source_store: Arc<dyn crate::storage::traits::BlockStore> =
+            Arc::new(crate::storage::MemoryStore::new());
+        let svc = crate::ordering::service::OrderingService::with_config(10, 500)
+            .with_signing_provider(signer.clone());
+        svc.submit_tx(transaction("tx-1", None)).unwrap();
+        let block = svc.cut_block(1, [0u8; 32], "ord").unwrap().unwrap();
+        crate::mining::persist_block(source_store.as_ref(), &block).unwrap();
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let mut source = Node::new("127.0.0.1:0".parse().unwrap(), None, None, None);
+        source.store = Some(source_store);
+        source.peers.lock().unwrap().insert("127.0.0.1:1".into());
+        let server = tokio::spawn(async move {
+            let _ = source.start_server(port).await;
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        let requester = Node::new("127.0.0.1:0".parse().unwrap(), None, None, None);
+
+        let reply = requester
+            .send_and_wait(
+                &format!("127.0.0.1:{port}"),
+                Message::StateRequest { from_height: 2 },
+                std::time::Duration::from_secs(5),
+            )
+            .await;
+        server.abort();
+
+        assert!(matches!(reply, Ok(Message::StateResponse { blocks }) if blocks.is_empty()));
     }
 
     #[tokio::test]
