@@ -95,6 +95,7 @@ const CF_LEXCONTRACTS: &str = "lexcontracts";
 const CF_CIVIL_ANCHORS: &str = "civil_anchors";
 const CF_ISSUER_CREDENTIAL_KEYS: &str = "issuer_credential_keys";
 const CF_ISSUER_STATUS_LISTS: &str = "issuer_status_lists";
+const CF_BLOCK_ATTESTATIONS: &str = "block_attestations";
 
 const META_LATEST_HEIGHT: &[u8] = b"latest_height";
 
@@ -141,6 +142,7 @@ const ALL_CFS: &[&str] = &[
     CF_CIVIL_ANCHORS,
     CF_ISSUER_CREDENTIAL_KEYS,
     CF_ISSUER_STATUS_LISTS,
+    CF_BLOCK_ATTESTATIONS,
 ];
 
 /// RocksDB-backed block store using Column Families for data isolation
@@ -1738,6 +1740,49 @@ impl BlockStore for RocksDbBlockStore {
             if inv.from_did == from_did {
                 result.push(inv);
             }
+        }
+        Ok(result)
+    }
+
+    fn write_block_attestation(
+        &self,
+        attestation: &super::traits::BlockAttestation,
+    ) -> StorageResult<()> {
+        let cf = self
+            .db
+            .cf_handle(CF_BLOCK_ATTESTATIONS)
+            .ok_or_else(|| StorageError::RocksDbError("missing block_attestations CF".into()))?;
+        let json = serde_json::to_vec(attestation)
+            .map_err(|e| StorageError::SerializationError(e.to_string()))?;
+        let mut key = Self::tx_block_prefix(attestation.height);
+        key.extend_from_slice(attestation.validator_id.as_bytes());
+        self.db
+            .put_cf(&cf, key, json)
+            .map_err(|e| StorageError::RocksDbError(e.to_string()))
+    }
+
+    fn block_attestations(
+        &self,
+        height: u64,
+    ) -> StorageResult<Vec<super::traits::BlockAttestation>> {
+        let cf = self
+            .db
+            .cf_handle(CF_BLOCK_ATTESTATIONS)
+            .ok_or_else(|| StorageError::RocksDbError("missing block_attestations CF".into()))?;
+        let prefix = Self::tx_block_prefix(height);
+        let mut result = Vec::new();
+        for item in self
+            .db
+            .iterator_cf(&cf, IteratorMode::From(&prefix, Direction::Forward))
+        {
+            let (key, value) = item.map_err(|e| StorageError::RocksDbError(e.to_string()))?;
+            if !key.starts_with(&prefix) {
+                break;
+            }
+            result.push(
+                serde_json::from_slice(&value)
+                    .map_err(|e| StorageError::DeserializationError(e.to_string()))?,
+            );
         }
         Ok(result)
     }

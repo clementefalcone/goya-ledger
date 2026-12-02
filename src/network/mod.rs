@@ -164,6 +164,7 @@ pub enum Message {
     /// A formed quorum certificate broadcast to peers.
     BftQuorumCertificate(crate::consensus::bft::types::QuorumCertificate),
     BftTimeout(crate::consensus::bft::types::TimeoutMessage),
+    BlockAttestation(crate::storage::traits::BlockAttestation),
 }
 
 impl Message {
@@ -193,6 +194,7 @@ impl Message {
             Message::BftVote(_) => "BftVote",
             Message::BftQuorumCertificate(_) => "BftQuorumCertificate",
             Message::BftTimeout(_) => "BftTimeout",
+            Message::BlockAttestation(_) => "BlockAttestation",
         }
     }
 }
@@ -1738,6 +1740,21 @@ impl Node {
                     try_enqueue_bft(
                         tx,
                         crate::consensus::controller::BftEvent::Timeout(message.clone()),
+                    );
+                }
+                Ok(None)
+            }
+            Message::BlockAttestation(ref attestation) => {
+                if !is_admitted_source(peers, source_peer.as_deref()) {
+                    log::warn!(
+                        "Block attestation from {source_peer:?} dropped: not an admitted validator"
+                    );
+                    return Ok(None);
+                }
+                if let Some(tx) = bft_tx {
+                    try_enqueue_bft(
+                        tx,
+                        crate::consensus::controller::BftEvent::Attestation(attestation.clone()),
                     );
                 }
                 Ok(None)

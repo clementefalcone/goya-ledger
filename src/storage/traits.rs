@@ -438,6 +438,14 @@ pub struct HistoryEntry {
     pub is_delete: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct BlockAttestation {
+    pub height: u64,
+    pub validator_id: String,
+    #[serde(with = "vec_hex")]
+    pub signature: Vec<u8>,
+}
+
 /// Notarization entry — proof of existence for a document hash.
 ///
 /// The node stores only the SHA-256 hash of the document, never the document itself.
@@ -1011,6 +1019,14 @@ pub trait BlockStore: Send + Sync {
         Ok(vec![])
     }
 
+    fn write_block_attestation(&self, _attestation: &BlockAttestation) -> StorageResult<()> {
+        Ok(())
+    }
+
+    fn block_attestations(&self, _height: u64) -> StorageResult<Vec<BlockAttestation>> {
+        Ok(vec![])
+    }
+
     // ── Notarization (Proof of Existence) ──────────────────────────────
 
     /// Store a notarization entry keyed by ID.
@@ -1343,6 +1359,12 @@ impl<T: BlockStore> BlockStore for Arc<T> {
     }
     fn list_challenges_by_claim(&self, claim_id: &str) -> StorageResult<Vec<InferenceChallenge>> {
         (**self).list_challenges_by_claim(claim_id)
+    }
+    fn write_block_attestation(&self, attestation: &BlockAttestation) -> StorageResult<()> {
+        (**self).write_block_attestation(attestation)
+    }
+    fn block_attestations(&self, height: u64) -> StorageResult<Vec<BlockAttestation>> {
+        (**self).block_attestations(height)
     }
     fn write_notarization(&self, entry: &NotarizationEntry) -> StorageResult<()> {
         (**self).write_notarization(entry)

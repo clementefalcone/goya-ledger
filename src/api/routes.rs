@@ -388,6 +388,7 @@ impl ApiRoutes {
             .service(blocks::create_block)
             .service(blocks::list_blocks)
             .service(blocks::get_block_by_index)
+            .service(blocks::get_block_attestations)
             .service(blocks::get_block_by_hash)
     }
 

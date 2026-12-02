@@ -180,6 +180,21 @@ pub async fn explorer_get_block(
     }
 }
 
+#[get("/{height}/attestations")]
+pub async fn get_block_attestations(
+    state: web::Data<AppState>,
+    path: web::Path<u64>,
+) -> ApiResult<HttpResponse> {
+    let trace_id = uuid::Uuid::new_v4().to_string();
+    let store = get_channel_store(&state, "default")?;
+    let attestations = store
+        .block_attestations(*path)
+        .map_err(|e| ApiError::StorageError {
+            reason: e.to_string(),
+        })?;
+    Ok(HttpResponse::Ok().json(ApiResponse::success(attestations, trace_id)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::{

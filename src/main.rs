@@ -1125,6 +1125,27 @@ async fn async_main_inner() -> std::io::Result<()> {
             .expect("MiningService required for BFT");
         let bft_pool = app_state.tx_pool.clone();
         let bft_wake = app_state.block_wake.clone();
+        let attestation_key_path = std::path::Path::new(
+            &std::env::var("STORAGE_PATH").unwrap_or_else(|_| "/app/data".into()),
+        )
+        .join("attestation_key_slhdsa128s.bin");
+        let attestation_signer =
+            crate::consensus::attestation::load_or_create_attestation_key(&attestation_key_path)
+                .unwrap_or_else(|e| panic!("SLH-DSA attestation key: {e}"));
+        log::info!(
+            "BFT: SLH-DSA attestation public key {}:{}",
+            node_id,
+            hex::encode(attestation_signer.public_key_bytes())
+        );
+        let bft_attestor = std::env::var("BFT_ATTESTATION_KEYS").ok().map(|entries| {
+            std::sync::Arc::new(crate::consensus::attestation::BlockAttestor {
+                validator_id: node_id.clone(),
+                signer: attestation_signer,
+                attester_keys: crate::consensus::attestation::attester_keys_from_env_str(&entries)
+                    .unwrap_or_else(|e| panic!("BFT_ATTESTATION_KEYS invalid: {e}")),
+                store: bft_store.clone(),
+            })
+        });
         tokio::spawn(async move {
             crate::consensus::controller::run_bft_loop(
                 node_id,
@@ -1137,6 +1158,7 @@ async fn async_main_inner() -> std::io::Result<()> {
                 bft_pool,
                 bft_verifier,
                 bft_wake,
+                bft_attestor,
             )
             .await;
         });
