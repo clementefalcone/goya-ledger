@@ -9,6 +9,8 @@ use std::collections::BTreeMap;
 const MAX_IDENTITIES: usize = 4;
 const MAX_STEPS: usize = 12;
 const MAX_RANDOM_HEX: usize = 64;
+const LAB_CLOCK_FILE: &str = "ARENA_LAB_CLOCK_FILE";
+const SECONDS_PER_DAY: u64 = 86_400;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -19,8 +21,34 @@ pub struct Scenario {
     identities: Vec<String>,
     #[serde(default)]
     values: BTreeMap<String, Value>,
-    steps: Vec<Call>,
+    steps: Vec<Step>,
     oracle: Read,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Step {
+    Call(Call),
+    Clock(ClockJump),
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ClockJump {
+    advance_lab_clock_days: u64,
+}
+
+impl Step {
+    fn call(&self) -> Option<&Call> {
+        match self {
+            Step::Call(call) => Some(call),
+            Step::Clock(_) => None,
+        }
+    }
+
+    fn is_setup(&self) -> bool {
+        self.call().is_none_or(|call| call.require_status.is_some())
+    }
 }
 
 #[derive(Deserialize)]
@@ -70,7 +98,8 @@ impl Scenario {
         let paths = self
             .steps
             .iter()
-            .map(|step| &step.path)
+            .filter_map(Step::call)
+            .map(|call| &call.path)
             .chain([&self.oracle.path]);
         let problems = [
             (
@@ -133,8 +162,15 @@ impl Scenario {
             .steps
             .iter()
             .enumerate()
-            .filter(|(_, step)| with_attack || step.require_status.is_some());
+            .filter(|(_, step)| with_attack || step.is_setup());
         for (index, step) in steps {
+            let step = match step {
+                Step::Clock(jump) => {
+                    advance_lab_clock(jump.advance_lab_clock_days)?;
+                    continue;
+                }
+                Step::Call(call) => call,
+            };
             let reply = context.send(target, step.method, &step.path, &step.body)?;
             if let Some(status) = step.require_status {
                 reply.require_ref(status, &format!("{} step {}", self.name, index + 1))?;
@@ -272,6 +308,29 @@ impl Context<'_> {
     }
 }
 
+fn advance_lab_clock(days: u64) -> Result<(), String> {
+    let path = std::env::var(LAB_CLOCK_FILE).map_err(|_| {
+        format!("advance_lab_clock_days needs {LAB_CLOCK_FILE}, the libfaketime timestamp file the lab node reads")
+    })?;
+    move_clock(std::path::Path::new(&path), days)
+}
+
+fn move_clock(path: &std::path::Path, days: u64) -> Result<(), String> {
+    let shown = path.display();
+    let offset_secs = match std::fs::read_to_string(path) {
+        Ok(text) => text
+            .trim()
+            .trim_start_matches('+')
+            .parse::<u64>()
+            .map_err(|_| format!("{shown} holds {text:?}, not a +seconds offset"))?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => 0,
+        Err(error) => return Err(format!("could not read the lab clock {shown}: {error}")),
+    };
+    let moved = offset_secs + days * SECONDS_PER_DAY;
+    std::fs::write(path, format!("+{moved}\n"))
+        .map_err(|error| format!("could not move the lab clock {shown}: {error}"))
+}
+
 fn is_token(token: &str) -> bool {
     !token.is_empty()
         && token
@@ -288,7 +347,7 @@ fn as_text(value: &Value) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_scenarios, Context};
+    use super::{move_clock, parse_scenarios, Context};
     use crate::dice::Dice;
     use crate::identity::Identity;
     use serde_json::json;
@@ -334,5 +393,23 @@ mod tests {
         assert!(parse_scenarios(&scenario("https://evil.example/x", "")).is_err());
         assert!(parse_scenarios(&scenario("/../admin", "")).is_err());
         assert!(parse_scenarios(&scenario("/health", r#""shell":"rm -rf /","#)).is_err());
+    }
+
+    #[test]
+    fn clock_jumps_are_setup_steps_that_accumulate_in_the_lab_clock_file() {
+        let text = r#"[{"name":"x","persona":"p","hypothesis":"h","identities":["victim"],
+            "steps":[{"advance_lab_clock_days":16},{"method":"GET","path":"/health"}],
+            "oracle":{"method":"GET","path":"/health","pointer":"/data","expect":null}}]"#;
+        let scenarios = parse_scenarios(text).unwrap();
+        assert!(scenarios[0].steps[0].is_setup());
+        assert!(!scenarios[0].steps[1].is_setup());
+        let clock = std::env::temp_dir().join(format!("arena-clock-{}", std::process::id()));
+        let _ = std::fs::remove_file(&clock);
+        move_clock(&clock, 16).unwrap();
+        move_clock(&clock, 1).unwrap();
+        assert_eq!(std::fs::read_to_string(&clock).unwrap(), "+1468800\n");
+        std::fs::write(&clock, "tomorrow").unwrap();
+        assert!(move_clock(&clock, 1).is_err());
+        std::fs::remove_file(&clock).unwrap();
     }
 }
