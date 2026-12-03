@@ -1144,6 +1144,7 @@ async fn async_main_inner() -> std::io::Result<()> {
                 attester_keys: crate::consensus::attestation::attester_keys_from_env_str(&entries)
                     .unwrap_or_else(|e| panic!("BFT_ATTESTATION_KEYS invalid: {e}")),
                 store: bft_store.clone(),
+                awaiting_blocks: Default::default(),
             })
         });
         tokio::spawn(async move {

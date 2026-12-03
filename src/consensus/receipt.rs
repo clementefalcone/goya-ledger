@@ -8,7 +8,6 @@ use crate::consensus::bft::types::BftPhase;
 use crate::consensus::bft::validator_registry::{RegistryVerifier, ValidatorRegistry};
 use crate::crypto::hasher::HashAlgorithm;
 use crate::mining::{block_hash_with, merkle_leaf, merkle_levels, merkle_node};
-use crate::ordering::block_hash_for_signing;
 use crate::storage::traits::{Block, BlockAttestation, Transaction};
 use crate::storage::BlockStore;
 
@@ -119,7 +118,8 @@ pub fn verify_receipt(receipt: &BlockReceipt, anchors: &TrustAnchors) -> Result<
         .commit_qc
         .as_ref()
         .ok_or_else(|| format!("block {} carries no commit QC", block.height))?;
-    if qc.phase != BftPhase::Commit || qc.block_hash != block_hash_with(algorithm, block) {
+    let certified_hash = block_hash_with(algorithm, block);
+    if qc.phase != BftPhase::Commit || qc.block_hash != certified_hash {
         return Err(format!(
             "commit QC does not certify block {} in the Commit phase",
             block.height
@@ -133,12 +133,11 @@ pub fn verify_receipt(receipt: &BlockReceipt, anchors: &TrustAnchors) -> Result<
     .map_err(|e| format!("ML-DSA commit QC of block {}: {e:?}", block.height))?;
 
     let attesters = SlhDsaAttesters(&anchors.attester_keys);
-    let signing_hash = block_hash_for_signing(block);
     let attested: HashSet<&str> = receipt
         .attestations
         .iter()
         .filter(|a| a.height == block.height)
-        .filter(|a| attesters.verify(&a.validator_id, &signing_hash, &a.signature))
+        .filter(|a| attesters.verify(&a.validator_id, &certified_hash, &a.signature))
         .map(|a| a.validator_id.as_str())
         .collect();
     let threshold = QuorumValidator::new(
@@ -233,13 +232,21 @@ mod tests {
     }
 
     fn attest(attesters: &[SlhDsaSigningProvider], block: &Block) -> Vec<BlockAttestation> {
+        attest_hash(attesters, block, &block_hash(block))
+    }
+
+    fn attest_hash(
+        attesters: &[SlhDsaSigningProvider],
+        block: &Block,
+        signed_hash: &[u8],
+    ) -> Vec<BlockAttestation> {
         VALIDATORS
             .iter()
             .zip(attesters)
             .map(|(id, attester)| BlockAttestation {
                 height: block.height,
                 validator_id: id.to_string(),
-                signature: attester.sign(&block_hash_for_signing(block)).unwrap(),
+                signature: attester.sign(signed_hash).unwrap(),
             })
             .collect()
     }
@@ -353,6 +360,18 @@ mod tests {
         let mut duplicated = offline_copy(receipt);
         duplicated.attestations = vec![two.attestations[0].clone(); 4];
         assert!(verify_receipt(&duplicated, anchors).is_err());
+    }
+
+    #[test]
+    fn attestations_must_sign_the_hash_the_commit_qc_certifies() {
+        let network = network();
+        let block = &network.receipt.block;
+        let short_hash = crate::ordering::block_hash_for_signing(block);
+        let mut receipt = offline_copy(&network.receipt);
+        receipt.attestations = attest_hash(&network.attesters, block, &short_hash);
+
+        let rejection = verify_receipt(&receipt, &network.anchors).unwrap_err();
+        assert!(rejection.contains("0 valid SLH-DSA"), "{rejection}");
     }
 
     #[test]

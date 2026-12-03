@@ -438,7 +438,7 @@ pub struct HistoryEntry {
     pub is_delete: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub struct BlockAttestation {
     pub height: u64,
     pub validator_id: String,

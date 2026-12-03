@@ -1,28 +1,31 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use crate::identity::signing::{SigningProvider, SlhDsaSigningProvider};
-use crate::ordering::block_hash_for_signing;
+use crate::mining::block_hash_with;
+use crate::storage::errors::StorageError;
 use crate::storage::traits::{Block, BlockAttestation};
 use crate::storage::BlockStore;
 
 const PUBLIC_KEY_BYTES: usize = pqc_crypto_module::slhdsa::PK_BYTES;
+const MAX_AWAITING_PER_ATTESTER: usize = 256;
 
 pub struct BlockAttestor {
     pub validator_id: String,
     pub signer: SlhDsaSigningProvider,
     pub attester_keys: HashMap<String, String>,
     pub store: Arc<dyn BlockStore>,
+    pub awaiting_blocks: Mutex<BTreeSet<BlockAttestation>>,
 }
 
 impl BlockAttestor {
     pub fn attest(&self, block: &Block) -> Result<BlockAttestation, String> {
         let signature = self
             .signer
-            .sign(&block_hash_for_signing(block))
+            .sign(&block_hash_with(block.hash_algorithm, block))
             .map_err(|e| format!("SLH-DSA attestation of block {} failed: {e}", block.height))?;
         let attestation = BlockAttestation {
             height: block.height,
@@ -32,6 +35,7 @@ impl BlockAttestor {
         self.store
             .write_block_attestation(&attestation)
             .map_err(|e| format!("storing own attestation of block {}: {e}", block.height))?;
+        self.accept_awaiting_blocks();
         Ok(attestation)
     }
 
@@ -40,15 +44,22 @@ impl BlockAttestor {
             .attester_keys
             .get(&attestation.validator_id)
             .ok_or_else(|| format!("{} is not a registered attester", attestation.validator_id))?;
-        let block = self.store.read_block(attestation.height).map_err(|e| {
-            format!(
-                "attestation from {} for block {}: block not stored here ({e})",
-                attestation.validator_id, attestation.height
-            )
-        })?;
+        let block = match self.store.read_block(attestation.height) {
+            Ok(block) => block,
+            Err(StorageError::KeyNotFound(_)) => {
+                self.await_block(attestation.clone());
+                return Ok(());
+            }
+            Err(e) => {
+                return Err(format!(
+                    "attestation from {} for block {}: reading block failed ({e})",
+                    attestation.validator_id, attestation.height
+                ))
+            }
+        };
         if !crate::signature::verify::verify_slhdsa128s(
             public_key,
-            &block_hash_for_signing(&block),
+            &block_hash_with(block.hash_algorithm, &block),
             &hex::encode(&attestation.signature),
         ) {
             return Err(format!(
@@ -59,6 +70,42 @@ impl BlockAttestor {
         self.store
             .write_block_attestation(attestation)
             .map_err(|e| format!("storing attestation of block {}: {e}", attestation.height))
+    }
+
+    fn await_block(&self, attestation: BlockAttestation) {
+        let mut awaiting = self
+            .awaiting_blocks
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let attester = attestation.validator_id.clone();
+        awaiting.insert(attestation);
+        let is_over_quota = awaiting
+            .iter()
+            .filter(|a| a.validator_id == attester)
+            .count()
+            > MAX_AWAITING_PER_ATTESTER;
+        if let Some(highest) = awaiting
+            .iter()
+            .rev()
+            .find(|a| is_over_quota && a.validator_id == attester)
+            .cloned()
+        {
+            awaiting.remove(&highest);
+        }
+    }
+
+    pub fn accept_awaiting_blocks(&self) {
+        let awaiting = std::mem::take(
+            &mut *self
+                .awaiting_blocks
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()),
+        );
+        for attestation in awaiting {
+            if let Err(reason) = self.accept(&attestation) {
+                log::warn!("BFT: attestation dropped: {reason}");
+            }
+        }
     }
 }
 
@@ -150,6 +197,7 @@ mod tests {
             signer: SlhDsaSigningProvider::generate(),
             attester_keys: HashMap::new(),
             store,
+            awaiting_blocks: Default::default(),
         }
     }
 
@@ -168,10 +216,8 @@ mod tests {
         unregistered.validator_id = "v9".into();
         let mut other_block = attestation.clone();
         other_block.height = 8;
-        let mut unknown_block = attestation.clone();
-        unknown_block.height = 9;
 
-        for rejected in [&tampered, &unregistered, &other_block, &unknown_block] {
+        for rejected in [&tampered, &unregistered, &other_block] {
             assert!(local.accept(rejected).is_err());
         }
         assert!(local_store.block_attestations(7).unwrap().is_empty());
@@ -181,6 +227,76 @@ mod tests {
             local_store.block_attestations(7).unwrap(),
             vec![attestation]
         );
+    }
+
+    #[test]
+    fn attestation_ahead_of_its_block_is_kept_until_the_block_commits() {
+        let peer = attestor("v1", store_with_blocks(&[9]));
+        let local_store = store_with_blocks(&[]);
+        let mut local = attestor("v0", local_store.clone());
+        local.attester_keys =
+            HashMap::from([("v1".to_string(), hex::encode(peer.signer.public_key()))]);
+        let block = peer.store.read_block(9).unwrap();
+        let early = peer.attest(&block).unwrap();
+
+        let mut forged = early.clone();
+        forged.signature[0] ^= 1;
+        local.accept(&forged).unwrap();
+        local.accept(&early).unwrap();
+        assert!(local_store.block_attestations(9).unwrap().is_empty());
+        local_store.write_block(&block).unwrap();
+        let own = local.attest(&block).unwrap();
+
+        let stored: Vec<String> = local_store
+            .block_attestations(9)
+            .unwrap()
+            .into_iter()
+            .map(|a| a.validator_id)
+            .collect();
+        assert_eq!(stored, vec!["v0".to_string(), "v1".to_string()]);
+        assert_eq!(own.validator_id, "v0");
+    }
+
+    #[test]
+    fn attester_over_its_quota_leaves_the_others_waiting() {
+        let flooder = attestor("v1", store_with_blocks(&[9]));
+        let honest = attestor("v2", store_with_blocks(&[9]));
+        let local_store = store_with_blocks(&[]);
+        let mut local = attestor("v0", local_store.clone());
+        local.attester_keys = HashMap::from([
+            ("v1".to_string(), hex::encode(flooder.signer.public_key())),
+            ("v2".to_string(), hex::encode(honest.signer.public_key())),
+        ]);
+        let block = honest.store.read_block(9).unwrap();
+        let kept = honest.attest(&block).unwrap();
+        local.accept(&kept).unwrap();
+
+        let flood = BlockAttestation {
+            height: 0,
+            validator_id: "v1".into(),
+            signature: vec![0; 8],
+        };
+        let quota = MAX_AWAITING_PER_ATTESTER as u64;
+        for height in 100..100 + quota + 5 {
+            local
+                .accept(&BlockAttestation {
+                    height,
+                    ..flood.clone()
+                })
+                .unwrap();
+        }
+
+        let awaiting = local.awaiting_blocks.lock().unwrap().clone();
+        let flooded: Vec<u64> = awaiting
+            .iter()
+            .filter(|a| a.validator_id == "v1")
+            .map(|a| a.height)
+            .collect();
+        assert_eq!(flooded, (100..100 + quota).collect::<Vec<_>>());
+        assert!(awaiting.contains(&kept));
+        local_store.write_block(&block).unwrap();
+        local.attest(&block).unwrap();
+        assert!(local_store.block_attestations(9).unwrap().contains(&kept));
     }
 
     #[test]

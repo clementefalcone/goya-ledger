@@ -145,6 +145,9 @@ pub async fn run_bft_loop(
                     let message = manager.timeout_message(vote);
                     node.broadcast_message(&crate::network::Message::BftTimeout(message.clone())).await;
                     manager.record_local_timeout();
+                    if let Some(attestor) = attestor.clone() {
+                        tokio::task::spawn_blocking(move || attestor.accept_awaiting_blocks());
+                    }
                     if manager.process_timeout_message(&message) {
                         enter_round_after_timeout(&mut manager, &mut pending_block, &mut early_votes, &mut timeout, &node_id, &node, &signer, &mining_service, &tx_pool, &mut book).await;
                     } else {
