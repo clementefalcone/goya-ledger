@@ -3,8 +3,9 @@
 //! Hash-based backup signature scheme. Independent security assumption
 //! from ML-DSA (lattice) — survives even if lattice problems fall.
 
-use pqcrypto_sphincsplus::sphincsshake128ssimple;
-use pqcrypto_traits::sign::{DetachedSignature, PublicKey, SecretKey};
+use rand::RngCore;
+use slh_dsa::signature::Keypair;
+use slh_dsa::{Shake128s, Signature, SigningKey, VerifyingKey};
 
 use crate::approved_mode::require_approved;
 use crate::errors::CryptoError;
@@ -12,6 +13,7 @@ use crate::errors::CryptoError;
 pub const SIG_BYTES: usize = 7856;
 pub const PK_BYTES: usize = 32;
 pub const SK_BYTES: usize = 64;
+const SEED_BYTES: usize = 16;
 
 #[derive(Debug, Clone)]
 pub struct SlhDsaPublicKey(pub Vec<u8>);
@@ -66,11 +68,23 @@ pub fn generate_keypair() -> Result<SlhDsaKeyPair, CryptoError> {
     Ok(generate_keypair_raw())
 }
 
-pub(crate) fn generate_keypair_raw() -> SlhDsaKeyPair {
-    let (pk, sk) = sphincsshake128ssimple::keypair();
+pub fn generate_keypair_raw() -> SlhDsaKeyPair {
+    let mut seeds = [0u8; 3 * SEED_BYTES];
+    rand::rngs::OsRng.fill_bytes(&mut seeds);
+    let keypair = keypair_from_seeds(
+        &seeds[..SEED_BYTES],
+        &seeds[SEED_BYTES..2 * SEED_BYTES],
+        &seeds[2 * SEED_BYTES..],
+    );
+    zeroize::Zeroize::zeroize(&mut seeds);
+    keypair
+}
+
+fn keypair_from_seeds(sk_seed: &[u8], sk_prf: &[u8], pk_seed: &[u8]) -> SlhDsaKeyPair {
+    let signing_key = SigningKey::<Shake128s>::slh_keygen_internal(sk_seed, sk_prf, pk_seed);
     SlhDsaKeyPair {
-        public_key: SlhDsaPublicKey(pk.as_bytes().to_vec()),
-        private_key: SlhDsaPrivateKey(sk.as_bytes().to_vec()),
+        public_key: SlhDsaPublicKey(signing_key.verifying_key().to_vec()),
+        private_key: SlhDsaPrivateKey(signing_key.to_vec()),
     }
 }
 
@@ -86,10 +100,23 @@ pub fn sign_message_raw(
     private_key: &SlhDsaPrivateKey,
     message: &[u8],
 ) -> Result<SlhDsaSignature, CryptoError> {
-    let sk = sphincsshake128ssimple::SecretKey::from_bytes(&private_key.0)
-        .map_err(|e| CryptoError::InvalidKey(format!("SLH-DSA secret key: {e}")))?;
-    let sig = sphincsshake128ssimple::detached_sign(message, &sk);
-    Ok(SlhDsaSignature(sig.as_bytes().to_vec()))
+    let mut additional_randomness = [0u8; SEED_BYTES];
+    rand::rngs::OsRng.fill_bytes(&mut additional_randomness);
+    sign_with_context(private_key, message, &[], Some(&additional_randomness))
+}
+
+fn sign_with_context(
+    private_key: &SlhDsaPrivateKey,
+    message: &[u8],
+    context: &[u8],
+    additional_randomness: Option<&[u8]>,
+) -> Result<SlhDsaSignature, CryptoError> {
+    let signing_key = SigningKey::<Shake128s>::try_from(private_key.0.as_slice())
+        .map_err(|_| CryptoError::InvalidKey("invalid SLH-DSA secret key".into()))?;
+    let signature = signing_key
+        .try_sign_with_context(message, context, additional_randomness)
+        .map_err(|_| CryptoError::InvalidKey("SLH-DSA context longer than 255 bytes".into()))?;
+    Ok(SlhDsaSignature(signature.to_vec()))
 }
 
 pub fn verify_signature(
@@ -106,11 +133,21 @@ pub fn verify_signature_raw(
     message: &[u8],
     signature: &SlhDsaSignature,
 ) -> Result<(), CryptoError> {
-    let pk = sphincsshake128ssimple::PublicKey::from_bytes(&public_key.0)
+    verify_with_context(public_key, message, &[], signature)
+}
+
+fn verify_with_context(
+    public_key: &SlhDsaPublicKey,
+    message: &[u8],
+    context: &[u8],
+    signature: &SlhDsaSignature,
+) -> Result<(), CryptoError> {
+    let verifying_key = VerifyingKey::<Shake128s>::try_from(public_key.0.as_slice())
         .map_err(|_| CryptoError::InvalidKey("invalid SLH-DSA public key".into()))?;
-    let sig = sphincsshake128ssimple::DetachedSignature::from_bytes(&signature.0)
+    let signature = Signature::<Shake128s>::try_from(signature.0.as_slice())
         .map_err(|_| CryptoError::InvalidSignature)?;
-    sphincsshake128ssimple::verify_detached_signature(&sig, message, &pk)
+    verifying_key
+        .try_verify_with_context(message, context, &signature)
         .map_err(|_| CryptoError::VerificationFailed)
 }
 
@@ -153,5 +190,91 @@ mod tests {
         let kp = generate_keypair_raw();
         let dbg = format!("{:?}", kp.private_key);
         assert!(dbg.contains("REDACTED"));
+    }
+
+    mod acvp {
+        use super::super::*;
+
+        fn vectors() -> serde_json::Value {
+            serde_json::from_str(include_str!("../tests/data/acvp_slhdsa_shake128s.json")).unwrap()
+        }
+
+        fn bytes(case: &serde_json::Value, field: &str) -> Vec<u8> {
+            hex::decode(case[field].as_str().unwrap()).unwrap()
+        }
+
+        #[test]
+        fn keygen_matches_nist_vectors() {
+            let vectors = vectors();
+            let cases = vectors["keyGen"].as_array().unwrap();
+            assert_eq!(cases.len(), 10);
+            for case in cases {
+                let keypair = keypair_from_seeds(
+                    &bytes(case, "skSeed"),
+                    &bytes(case, "skPrf"),
+                    &bytes(case, "pkSeed"),
+                );
+                assert_eq!(
+                    keypair.public_key.as_bytes(),
+                    bytes(case, "pk"),
+                    "tcId {}",
+                    case["tcId"]
+                );
+                assert_eq!(
+                    keypair.private_key.as_bytes(),
+                    bytes(case, "sk"),
+                    "tcId {}",
+                    case["tcId"]
+                );
+            }
+        }
+
+        #[test]
+        fn siggen_matches_nist_vectors() {
+            let vectors = vectors();
+            let cases = vectors["sigGen"].as_array().unwrap();
+            assert_eq!(cases.len(), 14);
+            for case in cases {
+                let additional_randomness = case["additionalRandomness"]
+                    .as_str()
+                    .map(|value| hex::decode(value).unwrap());
+                let signature = sign_with_context(
+                    &SlhDsaPrivateKey(bytes(case, "sk")),
+                    &bytes(case, "message"),
+                    &bytes(case, "context"),
+                    additional_randomness.as_deref(),
+                )
+                .unwrap();
+                assert_eq!(
+                    signature.as_bytes(),
+                    bytes(case, "signature"),
+                    "tcId {}",
+                    case["tcId"]
+                );
+            }
+        }
+
+        #[test]
+        fn sigver_matches_nist_vectors() {
+            let vectors = vectors();
+            let cases = vectors["sigVer"].as_array().unwrap();
+            assert_eq!(cases.len(), 14);
+            for case in cases {
+                let verified = verify_with_context(
+                    &SlhDsaPublicKey(bytes(case, "pk")),
+                    &bytes(case, "message"),
+                    &bytes(case, "context"),
+                    &SlhDsaSignature(bytes(case, "signature")),
+                )
+                .is_ok();
+                assert_eq!(
+                    verified,
+                    case["testPassed"].as_bool().unwrap(),
+                    "tcId {} ({})",
+                    case["tcId"],
+                    case["reason"]
+                );
+            }
+        }
     }
 }

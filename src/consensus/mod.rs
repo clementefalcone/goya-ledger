@@ -7,6 +7,7 @@
 //! - Byzantine fault tolerance
 //! - Thread-safe parallel mining
 
+pub mod attestation;
 pub mod backend;
 pub mod bft;
 pub mod controller;
@@ -15,6 +16,7 @@ pub mod dpos;
 pub mod engine;
 pub mod equivocation;
 pub mod fork_choice;
+pub mod receipt;
 pub mod scheduler;
 pub mod slashing;
 pub mod validator;

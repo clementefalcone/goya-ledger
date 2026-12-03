@@ -4,7 +4,7 @@ use rust_bc::consensus::bft::round_manager::{RoundManager, RoundManagerConfig};
 use rust_bc::consensus::bft::types::{BftPhase, QcError, QuorumCertificate, VoteMessage};
 use rust_bc::consensus::bft::validator_registry::{RegistryVerifier, ValidatorRegistry};
 use rust_bc::identity::did::did_from_pubkey_hex;
-use rust_bc::identity::dual_signing::{dual_sign, verify_dual, DualVerifyMode};
+use rust_bc::identity::dual_signing::{dual_sign, verify_dual};
 use rust_bc::identity::operations::{
     apply_rotate, check_revoke, revoke_message, rotate_message, IdentityOpError, RotateRequest,
 };
@@ -114,8 +114,7 @@ fn phase1_dual_sign_detects_forged_ed25519() {
 
     let dual_check = verify_dual(
         || legitimate_ed.verify(block_data, &forged_primary),
-        Some(|| legitimate_pqc.verify(block_data, &legit_dual.secondary_signature)),
-        DualVerifyMode::Both,
+        || legitimate_pqc.verify(block_data, &legit_dual.secondary_signature),
     )
     .unwrap();
     assert!(!dual_check);

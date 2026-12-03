@@ -266,6 +266,7 @@ impl ApiRoutes {
             .service(notarize::verify_notarization)
             .service(notarize::verify_document)
             .service(notarize::verify_raw_document)
+            .service(notarize::get_notarization_receipt)
             .service(notarize::get_notarization)
             .service(notarize::list_notarizations)
             .service(notarize::transfer_document)
@@ -388,6 +389,7 @@ impl ApiRoutes {
             .service(blocks::create_block)
             .service(blocks::list_blocks)
             .service(blocks::get_block_by_index)
+            .service(blocks::get_block_attestations)
             .service(blocks::get_block_by_hash)
     }
 
@@ -465,6 +467,7 @@ impl LightRoutes {
             .service(notarize::verify_notarization)
             .service(notarize::verify_document)
             .service(notarize::verify_raw_document)
+            .service(notarize::get_notarization_receipt)
             .service(notarize::get_notarization)
             .service(notarize::list_notarizations)
             .service(notarize::transfer_document)

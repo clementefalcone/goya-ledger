@@ -3,7 +3,7 @@
 //! Encapsulates block creation, reward calculation, and persistence
 //! using the new storage layer. Replaces `Blockchain::mine_block_with_reward`.
 
-use crate::crypto::hasher::{hash, HashAlgorithm};
+use crate::crypto::hasher::{hash_with, HashAlgorithm};
 use crate::identity::signing::{SigningAlgorithm, SigningProvider};
 use crate::ordering::block_hash_for_signing;
 use crate::storage::traits::{Block, BlockStore, Transaction};
@@ -203,11 +203,15 @@ pub fn persist_block(store: &dyn BlockStore, block: &Block) -> Result<(), String
 
 /// Compute SHA-256 hash of a block (for parent_hash linkage).
 pub fn block_hash(block: &Block) -> [u8; 32] {
+    block_hash_with(crate::crypto::hasher::configured_algorithm(), block)
+}
+
+pub fn block_hash_with(algorithm: HashAlgorithm, block: &Block) -> [u8; 32] {
     let data = format!(
         "{}:{}:{:?}:{:?}:{:?}",
         block.height, block.timestamp, block.parent_hash, block.transactions, block.merkle_root
     );
-    hash(data.as_bytes())
+    hash_with(algorithm, data.as_bytes())
 }
 
 pub fn parent_hash_at(store: &dyn BlockStore, height: u64) -> Result<[u8; 32], String> {
@@ -231,26 +235,40 @@ const MERKLE_LEAF_PREFIX: u8 = 0x00;
 const MERKLE_NODE_PREFIX: u8 = 0x01;
 
 pub fn transactions_merkle_root(transactions: &[Transaction]) -> [u8; 32] {
-    let mut level: Vec<[u8; 32]> = transactions
+    merkle_levels(crate::crypto::hasher::configured_algorithm(), transactions)
+        .last()
+        .and_then(|root_level| root_level.first().copied())
+        .unwrap_or([0u8; 32])
+}
+
+pub fn merkle_leaf(algorithm: HashAlgorithm, transaction: &Transaction) -> [u8; 32] {
+    let encoded = serde_json::to_vec(transaction).expect("Transaction always serializes to JSON");
+    hash_with(
+        algorithm,
+        &[&[MERKLE_LEAF_PREFIX], encoded.as_slice()].concat(),
+    )
+}
+
+pub fn merkle_node(algorithm: HashAlgorithm, left: &[u8; 32], right: &[u8; 32]) -> [u8; 32] {
+    hash_with(
+        algorithm,
+        &[&[MERKLE_NODE_PREFIX], left.as_slice(), right.as_slice()].concat(),
+    )
+}
+
+pub fn merkle_levels(algorithm: HashAlgorithm, transactions: &[Transaction]) -> Vec<Vec<[u8; 32]>> {
+    let mut levels: Vec<Vec<[u8; 32]>> = vec![transactions
         .iter()
-        .map(|tx| {
-            let encoded = serde_json::to_vec(tx).expect("Transaction always serializes to JSON");
-            hash(&[&[MERKLE_LEAF_PREFIX], encoded.as_slice()].concat())
-        })
-        .collect();
-    if level.is_empty() {
-        return [0u8; 32];
-    }
-    while level.len() > 1 {
-        level = level
+        .map(|tx| merkle_leaf(algorithm, tx))
+        .collect()];
+    while levels[levels.len() - 1].len() > 1 {
+        let next = levels[levels.len() - 1]
             .chunks(2)
-            .map(|pair| {
-                let right = pair.get(1).unwrap_or(&pair[0]);
-                hash(&[&[MERKLE_NODE_PREFIX], pair[0].as_slice(), right.as_slice()].concat())
-            })
+            .map(|pair| merkle_node(algorithm, &pair[0], pair.get(1).unwrap_or(&pair[0])))
             .collect();
+        levels.push(next);
     }
-    level[0]
+    levels
 }
 
 pub struct BlockProducer {

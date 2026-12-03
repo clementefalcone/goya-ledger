@@ -5,9 +5,9 @@ use std::sync::Mutex;
 
 use super::errors::{StorageError, StorageResult};
 use super::traits::{
-    Acta, AliasEntry, Assembly, Block, BlockStore, ClaimStatus, Credential, IdentityRecord,
-    InferenceChallenge, InferenceClaim, Invitation, IssuerCredentialKey, IssuerStatusList,
-    NotarizationEntry, OwnershipTransfer, Scope, Session, Transaction,
+    Acta, AliasEntry, Assembly, Block, BlockAttestation, BlockStore, ClaimStatus, Credential,
+    IdentityRecord, InferenceChallenge, InferenceClaim, Invitation, IssuerCredentialKey,
+    IssuerStatusList, NotarizationEntry, OwnershipTransfer, Scope, Session, Transaction,
 };
 use crate::registry::compliance::{ComplianceResult, ComplianceRule};
 use crate::registry::tokenization::AssetToken;
@@ -63,6 +63,7 @@ pub struct MemoryStore {
     ownership_transfers: Mutex<HashMap<String, Vec<OwnershipTransfer>>>,
     /// LexChain contracts: id → LexContract
     lexcontracts: Mutex<HashMap<String, crate::lexchain::types::LexContract>>,
+    block_attestations: Mutex<HashMap<(u64, String), BlockAttestation>>,
 }
 
 impl MemoryStore {
@@ -96,6 +97,7 @@ impl MemoryStore {
             notarizations: Mutex::new(HashMap::new()),
             ownership_transfers: Mutex::new(HashMap::new()),
             lexcontracts: Mutex::new(HashMap::new()),
+            block_attestations: Mutex::new(HashMap::new()),
         }
     }
 }
@@ -837,6 +839,31 @@ impl BlockStore for MemoryStore {
             .filter(|i| i.from_did == from_did)
             .cloned()
             .collect())
+    }
+
+    fn write_block_attestation(&self, attestation: &BlockAttestation) -> StorageResult<()> {
+        self.block_attestations
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(
+                (attestation.height, attestation.validator_id.clone()),
+                attestation.clone(),
+            );
+        Ok(())
+    }
+
+    fn block_attestations(&self, height: u64) -> StorageResult<Vec<BlockAttestation>> {
+        let all = self
+            .block_attestations
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let mut result: Vec<_> = all
+            .values()
+            .filter(|a| a.height == height)
+            .cloned()
+            .collect();
+        result.sort_by(|a, b| a.validator_id.cmp(&b.validator_id));
+        Ok(result)
     }
 
     // ── Notarization ─────────────────────────────────────────────────────

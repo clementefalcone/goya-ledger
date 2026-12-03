@@ -341,8 +341,14 @@ impl SignedEnvelope {
             let secondary_valid = verify_signature(*sec_alg, sec_pk, payload.as_bytes(), sec_sig);
             Ok(secondary_valid)
         } else {
-            Ok(true)
+            Ok(false)
         }
+    }
+
+    fn declares_secondary(&self) -> bool {
+        self.secondary_signature.is_some()
+            || self.secondary_public_key.is_some()
+            || self.secondary_algorithm.is_some()
     }
 
     pub fn verify(&self) -> Result<bool, SignatureError> {
@@ -357,7 +363,7 @@ impl SignedEnvelope {
         if !primary_valid {
             return Ok(false);
         }
-        if self.is_hybrid() {
+        if self.declares_secondary() {
             return self.verify_hybrid();
         }
         Ok(true)
@@ -1273,7 +1279,7 @@ mod tests {
     }
 
     #[test]
-    fn non_hybrid_verify_works() {
+    fn hybrid_verify_rejects_envelope_without_secondary() {
         use crate::identity::signing::{MlDsaSigningProvider, SigningProvider};
         let pqc = MlDsaSigningProvider::generate();
         let payload = "fes:did:goya:single:112233";
@@ -1294,7 +1300,38 @@ mod tests {
         };
 
         assert!(!env.is_hybrid());
-        assert!(env.verify_hybrid().unwrap());
+        assert!(!env.verify_hybrid().unwrap());
+    }
+
+    #[test]
+    fn verify_rejects_partial_secondary_signature() {
+        use crate::identity::signing::{
+            EcdsaP256SigningProvider, MlDsaSigningProvider, SigningProvider,
+        };
+        let pqc = MlDsaSigningProvider::generate();
+        let ec = EcdsaP256SigningProvider::generate();
+        let content_hash = "ab".repeat(32);
+        let payload = format!("fes:did:goya:partial:{content_hash}");
+        let mut env = SignedEnvelope {
+            level: SignatureLevel::Simple,
+            signer: "did:goya:partial".into(),
+            content_hash,
+            signature: hex::encode(pqc.sign(payload.as_bytes()).unwrap()),
+            public_key: hex::encode(pqc.public_key()),
+            signature_algorithm: SigningAlgorithm::MlDsa65,
+            biometric_evidence: vec![],
+            signed_at: 1700000000,
+            secondary_signature: None,
+            secondary_public_key: None,
+            secondary_algorithm: None,
+        };
+        env.attach_secondary(&ec).unwrap();
+        assert!(env.verify().unwrap());
+
+        env.secondary_public_key = None;
+
+        assert!(!env.is_hybrid());
+        assert!(!env.verify().unwrap());
     }
 
     #[test]

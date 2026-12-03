@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use tokio::sync::mpsc;
 
+use crate::consensus::attestation::BlockAttestor;
 use crate::consensus::bft::quorum::SignatureVerifier;
 use crate::consensus::bft::round::{RoundAction, RoundEvent};
 use crate::consensus::bft::round_manager::{ManagerAction, RoundManager, RoundManagerConfig};
@@ -18,7 +19,7 @@ use crate::consensus::bft::validator_registry::RegistryVerifier;
 use crate::identity::signing::SigningProvider;
 use crate::mining::MiningService;
 use crate::network::Node;
-use crate::storage::traits::{Block, Transaction};
+use crate::storage::traits::{Block, BlockAttestation, Transaction};
 use crate::storage::BlockStore;
 use crate::transaction::mempool::TransactionPool;
 
@@ -40,6 +41,7 @@ pub enum BftEvent {
     Vote(VoteMessage),
     Timeout(TimeoutMessage),
     Transaction(Transaction),
+    Attestation(BlockAttestation),
 }
 
 const EARLY_PROPOSAL_WINDOW: u64 = 2;
@@ -81,6 +83,7 @@ pub async fn run_bft_loop(
     tx_pool: Arc<std::sync::Mutex<TransactionPool>>,
     verifier: RegistryVerifier,
     wake: Arc<tokio::sync::Notify>,
+    attestor: Option<Arc<BlockAttestor>>,
 ) {
     let config = RoundManagerConfig::default();
     let proposal_verifier = verifier.clone();
@@ -226,7 +229,8 @@ pub async fn run_bft_loop(
                         manager.highest_commit_qc(),
                         &book.bodies,
                     ) {
-                        commit_block(blk, &manager, &store, &node, &tx_pool).await;
+                        commit_block(blk, &manager, &store, &node, &tx_pool, attestor.as_ref())
+                            .await;
                     }
                     advance_round(
                         &mut manager,
@@ -265,7 +269,8 @@ pub async fn run_bft_loop(
                         manager.highest_commit_qc(),
                         &book.bodies,
                     ) {
-                        commit_block(blk, &manager, &store, &node, &tx_pool).await;
+                        commit_block(blk, &manager, &store, &node, &tx_pool, attestor.as_ref())
+                            .await;
                     }
                     advance_round(
                         &mut manager,
@@ -304,6 +309,15 @@ pub async fn run_bft_loop(
                         node.broadcast_message(&crate::network::Message::BftTimeout(help))
                             .await;
                     }
+                }
+            }
+            BftEvent::Attestation(attestation) => {
+                if let Some(attestor) = attestor.clone() {
+                    tokio::task::spawn_blocking(move || {
+                        if let Err(reason) = attestor.accept(&attestation) {
+                            log::warn!("BFT: attestation dropped: {reason}");
+                        }
+                    });
                 }
             }
             BftEvent::Transaction(tx) => {
@@ -693,18 +707,36 @@ fn forget_committed(tx_pool: &std::sync::Mutex<TransactionPool>, block: &Block) 
     }
 }
 
+fn attest_committed(attestor: Arc<BlockAttestor>, node: Arc<Node>, block: Block) {
+    tokio::spawn(async move {
+        let height = block.height;
+        match tokio::task::spawn_blocking(move || attestor.attest(&block)).await {
+            Ok(Ok(attestation)) => {
+                node.broadcast_message(&crate::network::Message::BlockAttestation(attestation))
+                    .await
+            }
+            Ok(Err(reason)) => log::error!("BFT: {reason}"),
+            Err(e) => log::error!("BFT: attestation task for block {height} panicked: {e}"),
+        }
+    });
+}
+
 async fn commit_block(
     mut block: Block,
     manager: &RoundManager<RegistryVerifier>,
     store: &Arc<dyn crate::storage::BlockStore>,
     node: &Arc<Node>,
     tx_pool: &std::sync::Mutex<TransactionPool>,
+    attestor: Option<&Arc<BlockAttestor>>,
 ) {
     block.commit_qc = manager.highest_commit_qc().cloned();
     match crate::mining::persist_block(store.as_ref(), &block) {
         Ok(()) => {
             forget_committed(tx_pool, &block);
             log::info!("BFT: committed block {} with QC", block.height);
+            if let Some(attestor) = attestor {
+                attest_committed(attestor.clone(), node.clone(), block.clone());
+            }
             let node = node.clone();
             let blk = block.clone();
             tokio::spawn(async move {
