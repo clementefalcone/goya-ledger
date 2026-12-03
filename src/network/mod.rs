@@ -359,7 +359,11 @@ async fn send_to_peer(addr: String, payload: Arc<[u8]>, tls_connector: Option<Ar
     let send = async {
         let mut stream = open_peer_stream(&addr, tls_connector.as_deref()).await?;
         stream.write_all(&payload).await?;
-        Ok::<(), Box<dyn std::error::Error + Send + Sync>>(())
+        stream.shutdown().await?;
+        match tokio::io::copy(&mut stream, &mut tokio::io::sink()).await {
+            Err(e) if e.kind() != std::io::ErrorKind::UnexpectedEof => Err(e.into()),
+            _ => Ok::<(), Box<dyn std::error::Error + Send + Sync>>(()),
+        }
     };
     match tokio::time::timeout(PEER_IO_TIMEOUT, send).await {
         Ok(Ok(())) => {}
@@ -3422,16 +3426,22 @@ mod tests {
         assert!(rx.try_recv().is_err());
     }
 
-    #[tokio::test]
-    async fn validators_exchange_p2p_over_mutual_tls_and_reject_plaintext() {
-        use tokio::io::AsyncWriteExt;
+    struct TlsValidator {
+        port: u16,
+        bft_rx: tokio::sync::mpsc::Receiver<crate::consensus::controller::BftEvent>,
+        server: tokio::task::JoinHandle<()>,
+        client_cfg: rustls::ClientConfig,
+        _certs: tempfile::TempDir,
+    }
+
+    async fn tls_validator() -> TlsValidator {
         crate::tls::install_crypto_provider();
         let dir = tempfile::tempdir().unwrap();
         let ca = crate::pki::CaHierarchy::generate().unwrap();
         let ca_path = dir.path().join("ca.pem");
         std::fs::write(&ca_path, ca.chain_pem()).unwrap();
         let (server_crt, server_key) = (dir.path().join("a.crt"), dir.path().join("a.key"));
-        ca.sign_node_cert("node-a", 30)
+        ca.sign_node_cert("localhost", 30)
             .unwrap()
             .save(&server_crt, &server_key)
             .unwrap();
@@ -3451,7 +3461,7 @@ mod tests {
             .local_addr()
             .unwrap()
             .port();
-        let (bft_tx, mut bft_rx) = tokio::sync::mpsc::channel(256);
+        let (bft_tx, bft_rx) = tokio::sync::mpsc::channel(256);
         let mut node = Node::new("127.0.0.1:0".parse().unwrap(), None, None, None);
         node.bft_tx = Some(bft_tx);
         node.peers
@@ -3463,18 +3473,72 @@ mod tests {
             let _ = node.start_server(port).await;
         });
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        TlsValidator {
+            port,
+            bft_rx,
+            server,
+            client_cfg,
+            _certs: dir,
+        }
+    }
 
-        let vote = Message::BftVote(crate::consensus::bft::types::VoteMessage {
+    fn vote_with_signature_bytes(len: usize) -> Message {
+        Message::BftVote(crate::consensus::bft::types::VoteMessage {
             block_hash: [5u8; 32],
             round: 9,
             phase: crate::consensus::bft::types::BftPhase::Prepare,
             voter_id: "node-b".into(),
-            signature: vec![1u8; 3309],
-        });
-        let payload = serde_json::to_vec(&vote).unwrap();
+            signature: vec![1u8; len],
+        })
+    }
+
+    #[tokio::test]
+    async fn large_broadcast_reaches_a_tls_validator_whole() {
+        let TlsValidator {
+            port,
+            mut bft_rx,
+            server,
+            client_cfg,
+            _certs,
+        } = tls_validator().await;
+        let payload: Arc<[u8]> = serde_json::to_vec(&vote_with_signature_bytes(2_000_000))
+            .unwrap()
+            .into();
+
+        send_to_peer(
+            format!("localhost:{port}"),
+            payload,
+            Some(Arc::new(TlsConnector::from(Arc::new(client_cfg)))),
+        )
+        .await;
+        let delivered =
+            tokio::time::timeout(std::time::Duration::from_secs(10), bft_rx.recv()).await;
+        server.abort();
+
+        assert!(
+            matches!(
+                delivered,
+                Ok(Some(crate::consensus::controller::BftEvent::Vote(ref v))) if v.signature.len() == 2_000_000
+            ),
+            "a 4 MB broadcast must arrive whole over TLS: {delivered:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn validators_exchange_p2p_over_mutual_tls_and_reject_plaintext() {
+        use tokio::io::AsyncWriteExt;
+        let TlsValidator {
+            port,
+            mut bft_rx,
+            server,
+            client_cfg,
+            _certs,
+        } = tls_validator().await;
+
+        let payload = serde_json::to_vec(&vote_with_signature_bytes(3309)).unwrap();
 
         let connector = TlsConnector::from(Arc::new(client_cfg));
-        let server_name = ServerName::try_from("node-a").unwrap().to_owned();
+        let server_name = ServerName::try_from("localhost").unwrap().to_owned();
         let tcp = tokio::net::TcpStream::connect(("127.0.0.1", port))
             .await
             .unwrap();
