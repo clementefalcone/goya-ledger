@@ -193,6 +193,8 @@ heights() {
 
 OPS_REGION=us-east-1
 TOPIC=goya-mainnet-alerts
+AGE_VERSION=v1.3.2
+AGE_SHA256=cbe24006683f8eb669266162894b9a522a1af52f2665fbc63a4bb032ed26ac10
 
 backup_bucket() { echo "goya-mainnet-backups-$(aws --profile "$PROFILE" sts get-caller-identity --query Account --output text)"; }
 
@@ -246,12 +248,22 @@ ensure_alerts() {
   done
 }
 
+fetch_age() {
+  local tarball="$ROOT/age-$AGE_VERSION-linux-amd64.tar.gz"
+  [ -s "$tarball" ] || curl -fsSL -o "$tarball" "https://github.com/FiloSottile/age/releases/download/$AGE_VERSION/age-$AGE_VERSION-linux-amd64.tar.gz"
+  echo "$AGE_SHA256  $tarball" | shasum -a 256 -c - >/dev/null
+  echo "$tarball"
+}
+
 install_ops() {
   local id=$1 host=$2 data_dir=$3 service=$4 recipient bucket
-  recipient=$(age-keygen -y "${BACKUP_AGE_KEY:-$HOME/.goya-backup/age.key}")
+  recipient=$(age-keygen -y "${BACKUP_AGE_KEY:-$HOME/.goya-backup/age-pq.key}")
   bucket=$(backup_bucket)
   "${SSH[@]}" "$host" "set -e
-    command -v age >/dev/null || { sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq age >/dev/null; }
+    tmp=\$(mktemp -d); cat > \$tmp/age.tar.gz
+    echo '$AGE_SHA256  '\$tmp/age.tar.gz | sha256sum -c - >/dev/null
+    tar xzf \$tmp/age.tar.gz -C \$tmp && sudo install -m 755 \$tmp/age/age /usr/local/bin/age && rm -rf \$tmp" < "$(fetch_age)"
+  "${SSH[@]}" "$host" "set -e
     command -v aws >/dev/null || sudo snap install aws-cli --classic >/dev/null
     sudo tee /usr/local/bin/goya-heartbeat >/dev/null <<'SCRIPT'
 #!/bin/sh
@@ -266,13 +278,15 @@ trap 'rm -f \$archive \$archive.age; systemctl start $service' EXIT
 systemctl stop $service
 tar czf \$archive -C $data_dir --exclude=data/signing_key_mldsa65.bin data blockchain_checkpoints
 systemctl start $service
-age -r $recipient -o \$archive.age \$archive
+/usr/local/bin/age -r $recipient -o \$archive.age \$archive
 aws s3 cp --region $OPS_REGION --only-show-errors \$archive.age s3://$bucket/ledger/$id-\$(date -u +%Y%m%dT%H%M%SZ).tar.gz.age
 SCRIPT
     sudo chmod 755 /usr/local/bin/goya-heartbeat /usr/local/bin/goya-backup
     printf 'PATH=/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin\n* * * * * root /usr/local/bin/goya-heartbeat\n' | sudo tee /etc/cron.d/goya-heartbeat >/dev/null
-    sudo cat $data_dir/data/signing_key_mldsa65.bin | age -r $recipient |
-      sudo aws s3 cp --region $OPS_REGION --only-show-errors - s3://$bucket/keys/$id-signing_key_mldsa65.bin.age"
+    for key in signing_key_mldsa65.bin attestation_key_slhdsa128s.bin; do
+      sudo cat $data_dir/data/\$key | /usr/local/bin/age -r $recipient |
+        sudo aws s3 cp --region $OPS_REGION --only-show-errors - s3://$bucket/keys/$id-\$key.age
+    done"
 }
 
 ops() {
