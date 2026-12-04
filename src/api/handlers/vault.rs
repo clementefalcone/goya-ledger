@@ -10,7 +10,11 @@
 
 use crate::api::errors::{ApiResponse, ApiResult, ErrorDto};
 use crate::api::handlers::channels::{channel_id_from_req, get_channel_store};
+use crate::api::handlers::versioned::signed_state_message;
 use crate::app_state::AppState;
+use crate::identity::state_version::{
+    lock_state_changes, read_version, record_change, StateChange,
+};
 use actix_web::{get, post, web, HttpRequest, HttpResponse};
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -119,6 +123,8 @@ pub struct VaultStoreRequest {
     pub recovery_key: Option<String>,
     pub public_key: String,
     pub signature: String,
+    #[serde(flatten)]
+    pub claim: Option<crate::identity::state_version::VersionClaim>,
 }
 
 pub fn vault_store_message(
@@ -170,11 +176,27 @@ pub async fn vault_store(
             401,
         )));
     }
-    let message = vault_store_message(
+    let owner_did = body.did.replacen("did:goya:bio:", "did:goya:", 1);
+    let content = format!(
+        "{}:{}",
+        body.recovery_key.as_deref().unwrap_or(""),
+        body.encrypted_wallet
+    );
+    let legacy_message = vault_store_message(
         &body.did,
         &body.encrypted_wallet,
         body.recovery_key.as_deref(),
     );
+    let change = StateChange {
+        resource: "vault",
+        action: "store",
+        key: &body.did,
+        owner_did: &owner_did,
+        content: &content,
+        legacy_message: &legacy_message,
+    };
+    let _state_guard = lock_state_changes();
+    let message = signed_state_message(store.as_ref(), &change, body.claim.as_ref(), &req)?;
     if !crate::identity::operations::is_signed_by(&body.public_key, &message, &body.signature) {
         return Ok(HttpResponse::Unauthorized().json(ApiResponse::<()>::error(
             err_dto(&format!(
@@ -188,6 +210,12 @@ pub async fn vault_store(
         .write_vault(&body.did, &body.encrypted_wallet)
         .map_err(|e| crate::api::errors::ApiError::StorageError {
             reason: e.to_string(),
+        })?;
+    let version =
+        record_change(store.as_ref(), &change, body.claim.as_ref(), &message).map_err(|e| {
+            crate::api::errors::ApiError::StorageError {
+                reason: e.to_string(),
+            }
         })?;
 
     // If recovery_key is provided and VAULT_RECOVERY_SECRET is configured,
@@ -221,7 +249,11 @@ pub async fn vault_store(
     emit_vault_audit(&state, "store", &body.did, &trace, &req);
 
     Ok(HttpResponse::Ok().json(ApiResponse::success(
-        serde_json::json!({ "did": body.did }),
+        serde_json::json!({
+            "did": body.did,
+            "version": version.version,
+            "head_hash": version.head_hash,
+        }),
         trace,
     )))
 }
@@ -245,10 +277,17 @@ pub async fn vault_get(
     match store.read_vault(&did) {
         Ok(encrypted_wallet) => {
             emit_vault_audit(&state, "get", &did, &trace, &req);
+            let version = read_version(store.as_ref(), "vault", &did).map_err(|e| {
+                crate::api::errors::ApiError::StorageError {
+                    reason: e.to_string(),
+                }
+            })?;
             Ok(HttpResponse::Ok().json(ApiResponse::success(
                 serde_json::json!({
                     "did": did,
                     "encrypted_wallet": encrypted_wallet,
+                    "version": version.version,
+                    "head_hash": version.head_hash,
                 }),
                 trace,
             )))
@@ -412,6 +451,60 @@ mod tests {
         let body: serde_json::Value =
             actix_web::test::read_body_json(call(state, request).await).await;
         body["data"]["encrypted_wallet"].clone()
+    }
+
+    fn versioned_body(
+        signer: &Wallet,
+        encrypted_wallet: serde_json::Value,
+        version: u64,
+        previous_hash: &str,
+    ) -> serde_json::Value {
+        let content = format!(":{encrypted_wallet}");
+        let claim = crate::identity::state_version::VersionClaim {
+            version,
+            previous_hash: previous_hash.to_string(),
+        };
+        let change = StateChange {
+            resource: "vault",
+            action: "store",
+            key: &signer.did,
+            owner_did: &signer.did,
+            content: &content,
+            legacy_message: "",
+        };
+        let message = crate::identity::state_version::versioned_message(&change, &claim);
+        serde_json::json!({
+            "did": signer.did,
+            "encrypted_wallet": encrypted_wallet,
+            "public_key": signer.public_key,
+            "signature": hex::encode(signer.key.sign(message.as_bytes()).unwrap()),
+            "version": version,
+            "previous_hash": previous_hash,
+        })
+    }
+
+    async fn stored_head(state: &web::Data<AppState>, did: &str) -> String {
+        let uri = format!("/api/v1/vault/{}", urlencoding::encode(did));
+        let request = actix_web::test::TestRequest::get().uri(&uri);
+        let body: serde_json::Value =
+            actix_web::test::read_body_json(call(state, request).await).await;
+        body["data"]["head_hash"].as_str().unwrap().to_string()
+    }
+
+    #[actix_web::test]
+    async fn an_old_backup_cannot_be_replayed_once_the_owner_signs_versions() {
+        let state = web::Data::new(AppState::test_default());
+        let owner = new_wallet();
+        let first = serde_json::json!({ "nonce": "1" });
+        let second = serde_json::json!({ "nonce": "2" });
+        let legacy = store_body(&owner, &owner.did, first, None);
+        assert_eq!(store(&state, legacy.clone()).await, 200);
+        let head = stored_head(&state, &owner.did).await;
+        let versioned = versioned_body(&owner, second.clone(), 2, &head);
+        assert_eq!(store(&state, versioned.clone()).await, 200);
+        assert_eq!(store(&state, legacy).await, 409);
+        assert_eq!(store(&state, versioned).await, 409);
+        assert_eq!(stored_wallet(&state, &owner.did).await, second);
     }
 
     #[actix_web::test]

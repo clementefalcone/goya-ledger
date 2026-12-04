@@ -7,8 +7,12 @@
 
 use crate::api::errors::{ApiResponse, ApiResult, ErrorDto};
 use crate::api::handlers::channels::{channel_id_from_req, get_channel_store};
+use crate::api::handlers::versioned::signed_state_message;
 use crate::app_state::AppState;
 use crate::identity::signing::SigningAlgorithm;
+use crate::identity::state_version::{
+    lock_state_changes, read_version, record_change, StateChange, VersionClaim,
+};
 use crate::signature::{BiometricEvidence, SignatureLevel};
 use crate::storage::traits::Invitation;
 use actix_web::{get, post, web, HttpRequest, HttpResponse};
@@ -52,12 +56,15 @@ pub struct CreateInvitationRequest {
     pub signature_algorithm: SigningAlgorithm,
     #[serde(default)]
     pub biometric_evidence: Vec<BiometricEvidence>,
+    #[serde(flatten)]
+    pub claim: Option<VersionClaim>,
 }
 
 #[derive(Deserialize)]
 pub struct InvitationQuery {
     /// Voter address or commitment to filter by.
     pub voter: Option<String>,
+    pub sender: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -159,7 +166,7 @@ pub async fn create_invitation(
             .collect::<Vec<_>>()
             .join(",")
     );
-    let sign_payload = match body.signature_level {
+    let legacy_payload = match body.signature_level {
         SignatureLevel::Simple => base_payload,
         _ => format!(
             "{}:{}",
@@ -167,6 +174,28 @@ pub async fn create_invitation(
             crate::signature::compute_biometrics_hash(&body.biometric_evidence)
         ),
     };
+    let change = StateChange {
+        resource: "invitation",
+        action: "create",
+        key: &body.from_did,
+        owner_did: &body.from_did,
+        content: &legacy_payload,
+        legacy_message: &legacy_payload,
+    };
+    let _state_guard = lock_state_changes();
+    let sign_payload = signed_state_message(store.as_ref(), &change, body.claim.as_ref(), &req)?;
+    if body.claim.is_some()
+        && !crate::identity::operations::key_controls_did(
+            store.as_ref(),
+            &body.from_did,
+            &body.public_key,
+        )
+    {
+        return Ok(HttpResponse::Unauthorized().json(ApiResponse::<()>::error(
+            err_dto("SIGNER_MISMATCH", "public_key does not control from_did"),
+            401,
+        )));
+    }
     if !crate::signature::verify_signature(
         body.signature_algorithm,
         &body.public_key,
@@ -198,6 +227,10 @@ pub async fn create_invitation(
             reason: e.to_string(),
         }
     })?;
+    let version = record_change(store.as_ref(), &change, body.claim.as_ref(), &sign_payload)
+        .map_err(|e| crate::api::errors::ApiError::StorageError {
+            reason: e.to_string(),
+        })?;
 
     Ok(HttpResponse::Ok().json(ApiResponse::success(
         serde_json::json!({
@@ -205,6 +238,8 @@ pub async fn create_invitation(
             "from_did": invitation.from_did,
             "to_commitment": invitation.to_commitment,
             "proposal_ids": invitation.proposal_ids,
+            "version": version.version,
+            "head_hash": version.head_hash,
         }),
         trace,
     )))
@@ -221,13 +256,36 @@ pub async fn list_invitations(
     let channel = channel_id_from_req(&req);
     let store = get_channel_store(&state, channel)?;
 
+    if let Some(ref sender) = query.sender {
+        let version = read_version(store.as_ref(), "invitation", sender).map_err(|e| {
+            crate::api::errors::ApiError::StorageError {
+                reason: e.to_string(),
+            }
+        })?;
+        let invitations = store.list_invitations_by_sender(sender).map_err(|e| {
+            crate::api::errors::ApiError::StorageError {
+                reason: e.to_string(),
+            }
+        })?;
+        return Ok(HttpResponse::Ok().json(ApiResponse::success(
+            serde_json::json!({
+                "invitations": invitations,
+                "version": version.version,
+                "head_hash": version.head_hash,
+            }),
+            trace,
+        )));
+    }
     let invitations = if let Some(ref voter) = query.voter {
         store
             .list_invitations_by_commitment(voter)
             .unwrap_or_default()
     } else {
         return Ok(HttpResponse::BadRequest().json(ApiResponse::<()>::error(
-            err_dto("MISSING_PARAM", "voter query parameter is required"),
+            err_dto(
+                "MISSING_PARAM",
+                "voter or sender query parameter is required",
+            ),
             400,
         )));
     };

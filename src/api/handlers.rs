@@ -65,5 +65,6 @@ pub mod tsl;
 pub mod utilities;
 pub mod validation;
 pub mod vault;
+pub mod versioned;
 pub mod wallets;
 pub mod zkp;

@@ -1,6 +1,6 @@
-# Diseño: versión firmada para el estado que cambia (bóveda y alias)
+# Diseño: versión firmada para el estado que cambia (bóveda, alias e invitaciones)
 
-Estado: aprobado por los fundadores el 2026-12-04 (§8). Pendiente de implementación.
+Estado: aprobado por los fundadores el 2026-12-04 (§8). Implementado en la rama `feat/replay-sweep`, pendiente de despliegue.
 Origen: Goya Arena. Hallazgo #1 (bóveda, severidad alta) y hallazgo de alias (severidad media), los dos medidos en laboratorio.
 
 ## 1. Problema
@@ -20,24 +20,33 @@ Alcance honesto: no es robo, porque la bóveda sigue cifrada y el alias sigue si
 
 Una sola pieza compartida, `src/identity/state_version.rs`. Cualquier endpoint que cambie estado la usa, en vez de que cada handler invente su propia defensa.
 
-1. **Recurso con versión.** Cada recurso tiene una clave estable (`vault/{did}`, `alias/{commitment}`) y un contador que sube de a uno en cada cambio. En el alias: registrar = 1, revocar = 2, volver a registrar = 3.
+1. **Recurso con versión.** Cada recurso tiene una clave estable (`vault/{did}`, `alias/{commitment}`, `invitation/{from_did}`) y un contador que sube de a uno en cada cambio. En el alias: registrar = 1, revocar = 2, volver a registrar = 3.
 2. **La versión va dentro de la firma, con el hash del estado anterior y un contexto.** Formato único:
    ```
    goya/{recurso}/{acción}/v2:{clave}:{versión}:{hash_anterior}:{contenido}
    ```
    - `versión` debe ser exactamente la guardada + 1. Un mensaje viejo trae una versión gastada y se rechaza con 409.
-   - `hash_anterior` es el SHA3-256 del estado que el cambio reemplaza (vacío en la versión 1). Cada cambio dice "vengo después de este", así no pueden existir dos ramas con la misma versión.
+   - `hash_anterior` es el `head_hash` guardado: el SHA3-256 del último mensaje firmado que el nodo aceptó para ese recurso (vacío en la versión 1). Cada cambio dice "vengo después de este", así no pueden existir dos ramas con la misma versión.
    - `goya/vault/store/v2` es el contexto. Los mensajes de hoy ya tienen prefijo por dominio (`vault:`, `alias:`, `identity:`), pero el `v2` explícito separa además el formato nuevo del viejo, y eso es lo que permite el candado del punto 3.
 3. **Candado por DID.** La primera vez que un DID firma con `v2`, el nodo lo anota. Desde ahí rechaza **todo** mensaje sin versión de ese DID, en cualquier recurso. Cada usuario queda protegido apenas su app se actualiza, sin esperar el corte general.
-4. **Lectura de la versión.** `GET /vault/{did}` y `POST /alias/resolve` (también la respuesta 410 de un alias revocado) devuelven `version` y `head_hash`. Así un cliente que perdió su contador puede retomarlo.
+4. **Lectura de la versión.** `GET /vault/{did}`, `POST /alias/resolve` (también la respuesta 410 de un alias revocado) y `GET /governance/invitations?sender={did}` devuelven `version` y `head_hash`. Las respuestas de cada escritura también los traen. Así un cliente que perdió su contador puede retomarlo.
 
-Almacenamiento: un índice lateral genérico `state_version(clave) -> (versión, head_hash)` y el conjunto `versioned_dids` en el trait `BlockStore`. Va en memoria y en RocksDB, y el valor por defecto del trait es versión 0. Los blobs de bóveda y los registros de alias no cambian de forma, así que no hay que migrar datos.
+Almacenamiento: un índice lateral `state_version(clave) -> (versión, head_hash)` en el trait `BlockStore`, en memoria y en RocksDB (familia `state_versions`). Una clave que no existe vale versión 0. El candado por DID y las claves retiradas (§3) se guardan en el mismo índice. Los blobs de bóveda, los registros de alias y las invitaciones no cambian de forma, así que no hay que migrar datos.
 
-## 3. Rotación de identidad: claves de recuperación de un solo uso
+Invitaciones de gobernanza (`POST /governance/invitations`): el contenido firmado es `{to_commitment}:{proposal_ids}`. En `v2` el nodo exige además que `public_key` controle `from_did`, porque el candado y el contador son de ese DID.
+
+## 3. Rotación de identidad: una clave que salió no vuelve
 
 La rotación ya resiste el reenvío. Cada rotación exige una clave de recuperación que coincida con el compromiso vigente y deja comprometida una nueva distinta. Un mensaje viejo lo firmó una clave que ya no está vigente.
 
-Queda un borde: hoy solo se prohíbe repetir el compromiso **vigente**, no uno ya usado. Con A → B → A, la rotación vieja firmada por A vuelve a ser válida. Arreglo: guardar los compromisos ya gastados de cada DID (ya son hashes, `did:goya:…`) y rechazar cualquier compromiso nuevo que esté en esa lista. No cambia el formato de ningún mensaje.
+El barrido encontró dos bordes, los dos por volver a una clave ya usada:
+
+- **A → B → A en la recuperación.** Si el compromiso vuelve a ser A, la rotación vieja firmada por A vuelve a ser válida.
+- **Revocar y volver a la misma clave de firma.** Revocar no es definitivo a propósito: si roban el teléfono, el ladrón puede revocar con la clave del aparato, y el dueño recupera el DID rotando con su clave de recuperación (el flujo "bloquear aparatos perdidos" de Saturnus ID). Pero si el dueño rota de vuelta a la misma clave de firma, la revocación vieja vuelve a verificar y se puede reenviar.
+
+Arreglo: cada rotación retira la clave de firma saliente y el compromiso de recuperación gastado (los dos como `did:goya:` + SHA3-512 de la clave). Una rotación se rechaza (409) si la clave nueva o el compromiso nuevo es una clave retirada, la clave actual o la clave que originó el DID. Así ningún mensaje firmado por una clave que salió vuelve a verificar. No cambia el formato de ningún mensaje.
+
+La regla corre en la aplicación replicada de `RotateIdentity`: los cuatro validadores deben tener el binario nuevo antes de que alguien rote. Para identidades que rotaron antes de este cambio, solo se conocen la clave actual, el compromiso vigente y la clave que originó el DID; las intermedias no quedaron registradas.
 
 ## 4. Transición
 
@@ -61,6 +70,8 @@ Criterio de cierre: `vault-stale-replay.json` y `alias-stale-replay.json` pasan 
 - `hash_anterior` distinto del guardado, rechazado aunque la versión calce.
 - Un DID con candado manda un mensaje sin versión: rechazado. Un DID sin candado: aceptado durante el doble formato.
 - Rotación con un compromiso de recuperación ya gastado: rechazada.
+- Rotación de vuelta a la clave de firma actual o a una retirada: rechazada.
+- Una revocación firmada por una clave retirada no verifica después de recuperar el DID.
 
 ## 7. Privacidad
 
@@ -79,9 +90,11 @@ La versión y el hash anterior no son datos personales: son un entero y un hash 
 2. **Registro de compromisos de recuperación gastados (§3):** aprobado.
 3. **Transición:** doble formato por 2 semanas, con el candado por DID activo desde el primer día y registro de cada pedido sin versión (app y endpoint) para decidir el corte con datos (§4). El equipo de ingeniería actualiza los SDKs y las apps propias, incluida la wallet de Saturnus.
 4. **Privacidad:** ambas referencias; la ley chilena como principal y el RGPD para titulares en la UE. El abogado valida la redacción (§7).
+5. **Invitaciones de gobernanza:** entran al mecanismo común (decisión posterior del mismo día, después de que el barrido mostrara que reenviar una invitación la duplica).
+6. **Revocación de identidad:** se mantiene la recuperación tras robo; en vez de hacer definitiva la revocación, una clave que salió de una identidad no vuelve (§3). Se revisó que ninguna app (Saturnus, Pet, Salud, AFP, Vino, ID, wallet, SDKs) llama a `/identity/{did}/revoke`.
 
 ## 9. No objetivos
 
 - No cambia el cifrado de la bóveda ni el contenido del alias.
-- No toca el consenso: es una regla de validación del handler.
+- Bóveda, alias e invitaciones no tocan el consenso: es una regla de validación del handler. La única regla replicada es la de claves retiradas (§3).
 - No se agregan formatos ni mecanismos fuera de los aprobados en §8.

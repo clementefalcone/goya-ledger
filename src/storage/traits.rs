@@ -519,6 +519,12 @@ pub struct OwnershipTransfer {
     pub biometric_evidence: Vec<BiometricEvidence>,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct StateVersion {
+    pub version: u64,
+    pub head_hash: String,
+}
+
 /// Alias registry entry — maps a SHA3-256 commitment to a DID.
 ///
 /// The commitment is `SHA3-256(salt || alias)` where the salt is deterministic:
@@ -1094,6 +1100,10 @@ pub trait BlockStore: Send + Sync {
         Ok(())
     }
 
+    fn write_state_version(&self, key: &str, version: &StateVersion) -> StorageResult<()>;
+
+    fn read_state_version(&self, key: &str) -> StorageResult<StateVersion>;
+
     // ── Invitations ─────────────────────────────────────────────────────
 
     /// Store an invitation.
@@ -1241,6 +1251,12 @@ pub trait BlockStore: Send + Sync {
 /// All methods delegate to the inner `T`.  Because `MemoryStore` uses interior
 /// mutability (`Mutex`), `&self` is sufficient for writes.
 impl<T: BlockStore> BlockStore for Arc<T> {
+    fn write_state_version(&self, key: &str, version: &StateVersion) -> StorageResult<()> {
+        (**self).write_state_version(key, version)
+    }
+    fn read_state_version(&self, key: &str) -> StorageResult<StateVersion> {
+        (**self).read_state_version(key)
+    }
     fn write_block(&self, block: &Block) -> StorageResult<()> {
         (**self).write_block(block)
     }

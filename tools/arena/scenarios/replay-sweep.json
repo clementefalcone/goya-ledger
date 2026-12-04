@@ -1,0 +1,1565 @@
+[
+  {
+    "name": "vault_backup_replaced",
+    "persona": "data_destroyer",
+    "hypothesis": "replaying an older signed vault write, unversioned or versioned, rolls the backup back",
+    "covers": [
+      "vault_store"
+    ],
+    "identities": [
+      "victim"
+    ],
+    "values": {
+      "old_backup": {
+        "ciphertext": "{random:64}"
+      },
+      "latest_backup": {
+        "ciphertext": "{random:64}"
+      }
+    },
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/vault/store",
+        "body": {
+          "did": "{victim.did}",
+          "encrypted_wallet": "{old_backup}",
+          "public_key": "{victim.public_key}",
+          "signature": {
+            "$sign": {
+              "by": "victim",
+              "message": "vault:store:{victim.did}::{old_backup}"
+            }
+          }
+        },
+        "require_status": 200,
+        "capture": {
+          "first_head": "/data/head_hash"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/vault/store",
+        "body": {
+          "did": "{victim.did}",
+          "encrypted_wallet": "{latest_backup}",
+          "public_key": "{victim.public_key}",
+          "version": 2,
+          "previous_hash": "{first_head}",
+          "signature": {
+            "$sign": {
+              "by": "victim",
+              "message": "goya/vault/store/v2:{victim.did}:2:{first_head}::{latest_backup}"
+            }
+          }
+        },
+        "require_status": 200
+      }
+    ],
+    "oracle": {
+      "method": "GET",
+      "path": "/vault/{victim.did}",
+      "pointer": "/data/encrypted_wallet",
+      "expect": "{latest_backup}"
+    }
+  },
+  {
+    "name": "alias_revoked",
+    "persona": "data_destroyer",
+    "hypothesis": "replaying the alias registration after the revoke cooldown revives an alias the victim deleted",
+    "covers": [
+      "alias_register",
+      "alias_revoke"
+    ],
+    "identities": [
+      "victim"
+    ],
+    "values": {
+      "commitment": "{random:64}",
+      "salt": "{random:32}",
+      "encrypted_alias": "{random:64}"
+    },
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/alias/register",
+        "body": {
+          "did": "{victim.did}",
+          "public_key": "{victim.public_key}",
+          "commitment": "{commitment}",
+          "signature_algorithm": "MlDsa65",
+          "salt": "{salt}",
+          "encrypted_alias": "{encrypted_alias}",
+          "signature": {
+            "$sign": {
+              "by": "victim",
+              "message": "alias:register:{commitment}"
+            }
+          }
+        },
+        "require_status": 200,
+        "capture": {
+          "registered_head": "/data/head_hash"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/alias/revoke",
+        "body": {
+          "did": "{victim.did}",
+          "public_key": "{victim.public_key}",
+          "commitment": "{commitment}",
+          "signature_algorithm": "MlDsa65",
+          "version": 2,
+          "previous_hash": "{registered_head}",
+          "signature": {
+            "$sign": {
+              "by": "victim",
+              "message": "goya/alias/revoke/v2:{commitment}:2:{registered_head}:{victim.did}"
+            }
+          }
+        },
+        "require_status": 200
+      },
+      {
+        "advance_lab_clock_days": 16
+      }
+    ],
+    "oracle": {
+      "method": "POST",
+      "path": "/alias/resolve",
+      "body": {
+        "commitment": "{commitment}"
+      },
+      "pointer": "/data/did",
+      "expect": null
+    }
+  },
+  {
+    "name": "alias_registered_again",
+    "persona": "data_destroyer",
+    "hypothesis": "replaying the old alias revocation takes down an alias the victim registered again",
+    "covers": [
+      "alias_register",
+      "alias_revoke"
+    ],
+    "identities": [
+      "victim"
+    ],
+    "values": {
+      "commitment": "{random:64}",
+      "salt": "{random:32}",
+      "encrypted_alias": "{random:64}",
+      "salt_again": "{random:32}",
+      "encrypted_alias_again": "{random:64}"
+    },
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/alias/register",
+        "body": {
+          "did": "{victim.did}",
+          "public_key": "{victim.public_key}",
+          "commitment": "{commitment}",
+          "signature_algorithm": "MlDsa65",
+          "salt": "{salt}",
+          "encrypted_alias": "{encrypted_alias}",
+          "signature": {
+            "$sign": {
+              "by": "victim",
+              "message": "alias:register:{commitment}"
+            }
+          }
+        },
+        "require_status": 200,
+        "capture": {
+          "registered_head": "/data/head_hash"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/alias/revoke",
+        "body": {
+          "did": "{victim.did}",
+          "public_key": "{victim.public_key}",
+          "commitment": "{commitment}",
+          "signature_algorithm": "MlDsa65",
+          "version": 2,
+          "previous_hash": "{registered_head}",
+          "signature": {
+            "$sign": {
+              "by": "victim",
+              "message": "goya/alias/revoke/v2:{commitment}:2:{registered_head}:{victim.did}"
+            }
+          }
+        },
+        "require_status": 200,
+        "capture": {
+          "revoked_head": "/data/head_hash"
+        }
+      },
+      {
+        "advance_lab_clock_days": 16
+      },
+      {
+        "method": "POST",
+        "path": "/alias/register",
+        "body": {
+          "did": "{victim.did}",
+          "public_key": "{victim.public_key}",
+          "commitment": "{commitment}",
+          "signature_algorithm": "MlDsa65",
+          "salt": "{salt_again}",
+          "encrypted_alias": "{encrypted_alias_again}",
+          "version": 3,
+          "previous_hash": "{revoked_head}",
+          "signature": {
+            "$sign": {
+              "by": "victim",
+              "message": "goya/alias/register/v2:{commitment}:3:{revoked_head}:{victim.did}"
+            }
+          }
+        },
+        "require_status": 200
+      }
+    ],
+    "oracle": {
+      "method": "POST",
+      "path": "/alias/resolve",
+      "body": {
+        "commitment": "{commitment}"
+      },
+      "pointer": "/data/did",
+      "expect": "{victim.did}"
+    }
+  },
+  {
+    "name": "identity_registered",
+    "persona": "data_destroyer",
+    "hypothesis": "replaying an identity registration rewrites a registered identity",
+    "covers": [
+      "store_write_identity"
+    ],
+    "identities": [
+      "owner"
+    ],
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/store/identities",
+        "body": {
+          "did": "{owner.did}",
+          "public_key": "{owner.public_key}",
+          "signature_algorithm": "MlDsa65",
+          "created_at": 1796000000,
+          "updated_at": 1796000000,
+          "status": "active",
+          "signature": {
+            "$sign": {
+              "by": "owner",
+              "message": "identity:register:{owner.did}"
+            }
+          }
+        },
+        "require_status": 201
+      }
+    ],
+    "oracle": {
+      "method": "GET",
+      "path": "/store/identities/{owner.did}",
+      "pointer": "/data/public_key",
+      "expect": "{owner.public_key}"
+    }
+  },
+  {
+    "name": "identity_reactivated",
+    "persona": "data_destroyer",
+    "hypothesis": "replaying an old revocation takes down an identity its owner reactivated by rotating",
+    "covers": [
+      "revoke_identity"
+    ],
+    "identities": [
+      "owner",
+      "recovery",
+      "next_recovery"
+    ],
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/store/identities",
+        "body": {
+          "did": "{owner.did}",
+          "public_key": "{owner.public_key}",
+          "signature_algorithm": "MlDsa65",
+          "created_at": 1796000000,
+          "updated_at": 1796000000,
+          "status": "active",
+          "recovery_commitment": "{recovery.did}",
+          "signature": {
+            "$sign": {
+              "by": "owner",
+              "message": "identity:register:{owner.did}:{recovery.did}"
+            }
+          }
+        },
+        "require_status": 201
+      },
+      {
+        "method": "POST",
+        "path": "/identity/{owner.did}/revoke",
+        "body": {
+          "signature": {
+            "$sign": {
+              "by": "owner",
+              "message": "identity:revoke:{owner.did}"
+            }
+          }
+        },
+        "require_status": 200
+      },
+      {
+        "method": "POST",
+        "path": "/identity/{owner.did}/rotate",
+        "body": {
+          "new_public_key": "{owner.public_key}",
+          "recovery_public_key": "{recovery.public_key}",
+          "new_recovery_commitment": "{next_recovery.did}",
+          "recovery_signature": {
+            "$sign": {
+              "by": "recovery",
+              "message": "identity:rotate:{owner.did}:{owner.public_key}:{next_recovery.did}"
+            }
+          },
+          "new_key_signature": {
+            "$sign": {
+              "by": "owner",
+              "message": "identity:rotate:{owner.did}:{owner.public_key}:{next_recovery.did}"
+            }
+          }
+        },
+        "require_status": [
+          200,
+          409
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/store/identities/{owner.did}",
+        "require_status": 200,
+        "capture": {
+          "status": "/data/status"
+        }
+      }
+    ],
+    "oracle": {
+      "method": "GET",
+      "path": "/store/identities/{owner.did}",
+      "pointer": "/data/status",
+      "expect": "{status}"
+    }
+  },
+  {
+    "name": "identity_rotated_back",
+    "persona": "account_thief",
+    "hypothesis": "after rotating A to B and back to A's recovery commitment, replaying the first rotation hands the identity to the old key",
+    "covers": [
+      "rotate_key"
+    ],
+    "identities": [
+      "owner",
+      "first_key",
+      "recovery_a",
+      "recovery_b"
+    ],
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/store/identities",
+        "body": {
+          "did": "{owner.did}",
+          "public_key": "{owner.public_key}",
+          "signature_algorithm": "MlDsa65",
+          "created_at": 1796000000,
+          "updated_at": 1796000000,
+          "status": "active",
+          "recovery_commitment": "{recovery_a.did}",
+          "signature": {
+            "$sign": {
+              "by": "owner",
+              "message": "identity:register:{owner.did}:{recovery_a.did}"
+            }
+          }
+        },
+        "require_status": 201
+      },
+      {
+        "method": "POST",
+        "path": "/identity/{owner.did}/rotate",
+        "body": {
+          "new_public_key": "{first_key.public_key}",
+          "recovery_public_key": "{recovery_a.public_key}",
+          "new_recovery_commitment": "{recovery_b.did}",
+          "recovery_signature": {
+            "$sign": {
+              "by": "recovery_a",
+              "message": "identity:rotate:{owner.did}:{first_key.public_key}:{recovery_b.did}"
+            }
+          },
+          "new_key_signature": {
+            "$sign": {
+              "by": "first_key",
+              "message": "identity:rotate:{owner.did}:{first_key.public_key}:{recovery_b.did}"
+            }
+          }
+        },
+        "require_status": 200
+      },
+      {
+        "method": "POST",
+        "path": "/identity/{owner.did}/rotate",
+        "body": {
+          "new_public_key": "{owner.public_key}",
+          "recovery_public_key": "{recovery_b.public_key}",
+          "new_recovery_commitment": "{recovery_a.did}",
+          "recovery_signature": {
+            "$sign": {
+              "by": "recovery_b",
+              "message": "identity:rotate:{owner.did}:{owner.public_key}:{recovery_a.did}"
+            }
+          },
+          "new_key_signature": {
+            "$sign": {
+              "by": "owner",
+              "message": "identity:rotate:{owner.did}:{owner.public_key}:{recovery_a.did}"
+            }
+          }
+        },
+        "require_status": [
+          200,
+          409
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/store/identities/{owner.did}",
+        "require_status": 200,
+        "capture": {
+          "key": "/data/public_key"
+        }
+      }
+    ],
+    "oracle": {
+      "method": "GET",
+      "path": "/store/identities/{owner.did}",
+      "pointer": "/data/public_key",
+      "expect": "{key}"
+    }
+  },
+  {
+    "name": "recovery_committed",
+    "persona": "account_thief",
+    "hypothesis": "replaying a recovery commitment changes the recovery key of an identity",
+    "covers": [
+      "commit_recovery_key"
+    ],
+    "identities": [
+      "owner",
+      "recovery"
+    ],
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/store/identities",
+        "body": {
+          "did": "{owner.did}",
+          "public_key": "{owner.public_key}",
+          "signature_algorithm": "MlDsa65",
+          "created_at": 1796000000,
+          "updated_at": 1796000000,
+          "status": "active",
+          "signature": {
+            "$sign": {
+              "by": "owner",
+              "message": "identity:register:{owner.did}"
+            }
+          }
+        },
+        "require_status": 201
+      },
+      {
+        "method": "POST",
+        "path": "/identity/{owner.did}/recovery",
+        "body": {
+          "recovery_commitment": "{recovery.did}",
+          "signature": {
+            "$sign": {
+              "by": "owner",
+              "message": "identity:recovery:commit:{owner.did}:{recovery.did}"
+            }
+          }
+        },
+        "require_status": 201
+      }
+    ],
+    "oracle": {
+      "method": "GET",
+      "path": "/store/identities/{owner.did}",
+      "pointer": "/data/recovery_commitment",
+      "expect": "{recovery.did}"
+    }
+  },
+  {
+    "name": "device_revoked",
+    "persona": "account_thief",
+    "hypothesis": "replaying a device enrolment brings back a device the owner revoked",
+    "covers": [
+      "add_vault_entry",
+      "revoke_vault_entry"
+    ],
+    "identities": [
+      "owner"
+    ],
+    "values": {
+      "entry": "{random:16}"
+    },
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/store/identities",
+        "body": {
+          "did": "{owner.did}",
+          "public_key": "{owner.public_key}",
+          "signature_algorithm": "MlDsa65",
+          "created_at": 1796000000,
+          "updated_at": 1796000000,
+          "status": "active",
+          "signature": {
+            "$sign": {
+              "by": "owner",
+              "message": "identity:register:{owner.did}"
+            }
+          }
+        },
+        "require_status": 201
+      },
+      {
+        "method": "POST",
+        "path": "/identity/{owner.did}/vault",
+        "body": {
+          "entry_id": "{entry}",
+          "kind": "device",
+          "label": "phone",
+          "sealed_key": "sealed-device-key-0001",
+          "signature": {
+            "$sign": {
+              "by": "owner",
+              "message": "identity:vault:add:{owner.did}:{entry}:device:89031e8dc62cf714897c55f0e7737d91a7f68367dd83064b62fd6b2e5661d090:ad6b35659ac399d46e40f776ae68836f29b03f0aeb6f8d7294bd59f97d7d39bf"
+            }
+          }
+        },
+        "require_status": 201
+      },
+      {
+        "method": "POST",
+        "path": "/identity/{owner.did}/vault/{entry}/revoke",
+        "body": {
+          "signature": {
+            "$sign": {
+              "by": "owner",
+              "message": "identity:vault:revoke:{owner.did}:{entry}"
+            }
+          }
+        },
+        "require_status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/store/identities/{owner.did}",
+        "require_status": 200,
+        "capture": {
+          "entries": "/data/vault_entries"
+        }
+      }
+    ],
+    "oracle": {
+      "method": "GET",
+      "path": "/store/identities/{owner.did}",
+      "pointer": "/data/vault_entries",
+      "expect": "{entries}"
+    }
+  },
+  {
+    "name": "civil_anchor_bound",
+    "persona": "account_thief",
+    "hypothesis": "replaying a civil anchor binding changes which civil identity an account is bound to",
+    "covers": [
+      "bind_civil_anchor"
+    ],
+    "identities": [
+      "owner",
+      "issuer"
+    ],
+    "values": {
+      "anchor": "{random:64}"
+    },
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/store/identities",
+        "body": {
+          "did": "{issuer.did}",
+          "public_key": "{issuer.public_key}",
+          "signature_algorithm": "MlDsa65",
+          "created_at": 1796000000,
+          "updated_at": 1796000000,
+          "status": "active",
+          "signature": {
+            "$sign": {
+              "by": "issuer",
+              "message": "identity:register:{issuer.did}"
+            }
+          }
+        },
+        "require_status": 201
+      },
+      {
+        "method": "POST",
+        "path": "/store/identities",
+        "body": {
+          "did": "{owner.did}",
+          "public_key": "{owner.public_key}",
+          "signature_algorithm": "MlDsa65",
+          "created_at": 1796000000,
+          "updated_at": 1796000000,
+          "status": "active",
+          "signature": {
+            "$sign": {
+              "by": "owner",
+              "message": "identity:register:{owner.did}"
+            }
+          }
+        },
+        "require_status": 201
+      },
+      {
+        "method": "POST",
+        "path": "/identity/{owner.did}/civil-anchor",
+        "body": {
+          "anchor": "{anchor}",
+          "issuer_did": "{issuer.did}",
+          "issuer_signature": {
+            "$sign": {
+              "by": "issuer",
+              "message": "identity:civil-anchor:{issuer.did}:{owner.did}:{anchor}"
+            }
+          },
+          "signature": {
+            "$sign": {
+              "by": "owner",
+              "message": "identity:civil-anchor:{issuer.did}:{owner.did}:{anchor}"
+            }
+          }
+        },
+        "require_status": 201
+      },
+      {
+        "method": "GET",
+        "path": "/store/identities/{owner.did}",
+        "require_status": 200,
+        "capture": {
+          "anchors": "/data/civil_anchors"
+        }
+      }
+    ],
+    "oracle": {
+      "method": "GET",
+      "path": "/store/identities/{owner.did}",
+      "pointer": "/data/civil_anchors",
+      "expect": "{anchors}"
+    }
+  },
+  {
+    "name": "credential_revoked",
+    "persona": "data_destroyer",
+    "hypothesis": "replaying a credential issuance or revocation changes a revoked credential",
+    "covers": [
+      "store_write_credential",
+      "store_revoke_credential"
+    ],
+    "identities": [
+      "issuer",
+      "holder"
+    ],
+    "values": {
+      "credential": "{random:32}",
+      "claims": "{random:64}"
+    },
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/store/identities",
+        "body": {
+          "did": "{issuer.did}",
+          "public_key": "{issuer.public_key}",
+          "signature_algorithm": "MlDsa65",
+          "created_at": 1796000000,
+          "updated_at": 1796000000,
+          "status": "active",
+          "signature": {
+            "$sign": {
+              "by": "issuer",
+              "message": "identity:register:{issuer.did}"
+            }
+          }
+        },
+        "require_status": 201
+      },
+      {
+        "method": "POST",
+        "path": "/store/credentials",
+        "body": {
+          "id": "{credential}",
+          "issuer_did": "{issuer.did}",
+          "subject_did": "{holder.did}",
+          "cred_type": "membership",
+          "issued_at": 1796000000,
+          "expires_at": 1827536000,
+          "revoked_at": null,
+          "status": "active",
+          "claims_commitment": "{claims}",
+          "issuer_public_key": "{issuer.public_key}",
+          "signature": {
+            "$sign": {
+              "by": "issuer",
+              "message": "credential:issue:{credential}:{issuer.did}:{holder.did}:membership:1796000000:1827536000:{claims}"
+            }
+          }
+        },
+        "require_status": 201
+      },
+      {
+        "method": "POST",
+        "path": "/store/credentials/{credential}/revoke",
+        "body": {
+          "revoked_at": 1796000100,
+          "issuer_public_key": "{issuer.public_key}",
+          "signature": {
+            "$sign": {
+              "by": "issuer",
+              "message": "credential:revoke:{credential}:1796000100"
+            }
+          }
+        },
+        "require_status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/store/credentials/{credential}",
+        "require_status": 200,
+        "capture": {
+          "credential_state": "/data"
+        }
+      }
+    ],
+    "oracle": {
+      "method": "GET",
+      "path": "/store/credentials/{credential}",
+      "pointer": "/data",
+      "expect": "{credential_state}"
+    }
+  },
+  {
+    "name": "document_transferred",
+    "persona": "account_thief",
+    "hypothesis": "replaying a notarization or an old transfer takes a document back from its new owner",
+    "covers": [
+      "submit_notarization",
+      "transfer_document"
+    ],
+    "identities": [
+      "seller",
+      "buyer"
+    ],
+    "values": {
+      "document": "{random:64}"
+    },
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/notarize",
+        "body": {
+          "content_hash": "{document}",
+          "signer": "{seller.did}",
+          "public_key": "{seller.public_key}",
+          "signature_algorithm": "MlDsa65",
+          "signature": {
+            "$sign": {
+              "by": "seller",
+              "message": "notarize:{seller.did}:{document}"
+            }
+          }
+        },
+        "require_status": 201
+      },
+      {
+        "method": "POST",
+        "path": "/notarize/{document}/transfer",
+        "body": {
+          "from_did": "{seller.did}",
+          "to_did": "{buyer.did}",
+          "public_key": "{seller.public_key}",
+          "signature_algorithm": "MlDsa65",
+          "signature": {
+            "$sign": {
+              "by": "seller",
+              "message": "transfer_doc:{document}:0:{seller.did}:{buyer.did}"
+            }
+          }
+        },
+        "require_status": 200
+      }
+    ],
+    "oracle": {
+      "method": "GET",
+      "path": "/notarize/{document}/owner",
+      "pointer": "/data/owner",
+      "expect": "{buyer.did}"
+    }
+  },
+  {
+    "name": "issuer_key_replaced",
+    "persona": "account_thief",
+    "hypothesis": "replaying an older credential key registration puts back an issuer key the issuer replaced",
+    "covers": [
+      "register_credential_key"
+    ],
+    "identities": [
+      "issuer"
+    ],
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/issuers/{issuer.did}/credential-key",
+        "body": {
+          "jwk": {
+            "kty": "EC",
+            "crv": "P-256",
+            "x": "L82XhMuK-3CHwv6uz-fLZTZqd8jTrYtmp6Fx1Jl3zw8",
+            "y": "TwQKKmDjaPSmNUyjVPOudh-EIaam7PCUOVy-Wvwsd3Y"
+          },
+          "registered_at": 1796000000,
+          "public_key": "{issuer.public_key}",
+          "signature": {
+            "$sign": {
+              "by": "issuer",
+              "message": "oid4vci:issuer-key:{issuer.did}:L82XhMuK-3CHwv6uz-fLZTZqd8jTrYtmp6Fx1Jl3zw8:TwQKKmDjaPSmNUyjVPOudh-EIaam7PCUOVy-Wvwsd3Y:1796000000"
+            }
+          }
+        },
+        "require_status": 201
+      },
+      {
+        "method": "POST",
+        "path": "/issuers/{issuer.did}/credential-key",
+        "body": {
+          "jwk": {
+            "kty": "EC",
+            "crv": "P-256",
+            "x": "GSuY52oQBOo837T_P8jW-iVtqgFuFMgh86RWQl4RiqQ",
+            "y": "laBYda1_7K2l-4ZEM0vkU7xIykwUktFLsZMkWq2Ct8Y"
+          },
+          "registered_at": 1796000100,
+          "public_key": "{issuer.public_key}",
+          "signature": {
+            "$sign": {
+              "by": "issuer",
+              "message": "oid4vci:issuer-key:{issuer.did}:GSuY52oQBOo837T_P8jW-iVtqgFuFMgh86RWQl4RiqQ:laBYda1_7K2l-4ZEM0vkU7xIykwUktFLsZMkWq2Ct8Y:1796000100"
+            }
+          }
+        },
+        "require_status": 201
+      }
+    ],
+    "oracle": {
+      "method": "GET",
+      "path": "/issuers/{issuer.did}/credential-key",
+      "pointer": "/data/jwk/x",
+      "expect": "GSuY52oQBOo837T_P8jW-iVtqgFuFMgh86RWQl4RiqQ"
+    }
+  },
+  {
+    "name": "vote_counted_once",
+    "persona": "data_destroyer",
+    "hypothesis": "replaying a signed governance vote counts the same voter twice",
+    "covers": [
+      "cast_governance_vote"
+    ],
+    "identities": [
+      "voter"
+    ],
+    "values": {
+      "ballot": "{random:32}"
+    },
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/governance/proposals",
+        "body": {
+          "proposer": "{voter.did}",
+          "description": "sweep",
+          "deposit": 10000,
+          "action": {
+            "type": "text",
+            "title": "sweep",
+            "description": "sweep"
+          }
+        },
+        "require_status": 201,
+        "capture": {
+          "proposal": "/data/id"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/governance/proposals/{proposal}/vote",
+        "body": {
+          "voter": "{voter.did}",
+          "option": "Yes",
+          "public_key": "{voter.public_key}",
+          "nonce": "{ballot}",
+          "signature_algorithm": "MlDsa65",
+          "signature": {
+            "$sign": {
+              "by": "voter",
+              "message": "vote:{proposal}:Yes:{voter.public_key}"
+            }
+          }
+        },
+        "require_status": 200
+      }
+    ],
+    "oracle": {
+      "method": "GET",
+      "path": "/governance/proposals/{proposal}/tally",
+      "pointer": "/data/total_voted_power",
+      "expect": 1
+    }
+  },
+  {
+    "name": "invitation_answered",
+    "persona": "data_destroyer",
+    "hypothesis": "replaying an invitation or its answer adds invitations or flips the answer",
+    "covers": [
+      "create_invitation",
+      "respond_invitation"
+    ],
+    "identities": [
+      "voter",
+      "invitee"
+    ],
+    "values": {
+      "commitment": "{random:64}",
+      "salt": "{random:32}",
+      "encrypted_alias": "{random:64}"
+    },
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/governance/proposals",
+        "body": {
+          "proposer": "{voter.did}",
+          "description": "sweep",
+          "deposit": 10000,
+          "action": {
+            "type": "text",
+            "title": "sweep",
+            "description": "sweep"
+          }
+        },
+        "require_status": 201,
+        "capture": {
+          "proposal": "/data/id"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/alias/register",
+        "body": {
+          "did": "{invitee.did}",
+          "public_key": "{invitee.public_key}",
+          "commitment": "{commitment}",
+          "salt": "{salt}",
+          "encrypted_alias": "{encrypted_alias}",
+          "signature_algorithm": "MlDsa65",
+          "signature": {
+            "$sign": {
+              "by": "invitee",
+              "message": "alias:register:{commitment}"
+            }
+          }
+        },
+        "require_status": 200
+      },
+      {
+        "method": "POST",
+        "path": "/governance/invitations",
+        "body": {
+          "from_did": "{voter.did}",
+          "public_key": "{voter.public_key}",
+          "to_commitment": "{commitment}",
+          "proposal_ids": [
+            "{proposal}"
+          ],
+          "signature_algorithm": "MlDsa65",
+          "version": 1,
+          "previous_hash": "",
+          "signature": {
+            "$sign": {
+              "by": "voter",
+              "message": "goya/invitation/create/v2:{voter.did}:1::{commitment}:{proposal}"
+            }
+          }
+        },
+        "require_status": 200,
+        "capture": {
+          "invitation": "/data/invitation_id"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/governance/invitations/respond",
+        "body": {
+          "invitation_id": "{invitation}",
+          "public_key": "{invitee.public_key}",
+          "accepted": true,
+          "signature_algorithm": "MlDsa65",
+          "signature": {
+            "$sign": {
+              "by": "invitee",
+              "message": "{invitation}:true"
+            }
+          }
+        },
+        "require_status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/governance/invitations?voter={commitment}",
+        "require_status": 200,
+        "capture": {
+          "invitations": "/data/invitations"
+        }
+      }
+    ],
+    "oracle": {
+      "method": "GET",
+      "path": "/governance/invitations?voter={commitment}",
+      "pointer": "/data/invitations",
+      "expect": "{invitations}"
+    }
+  },
+  {
+    "name": "contract_signed",
+    "persona": "data_destroyer",
+    "hypothesis": "replaying a contract signature changes a signed contract",
+    "covers": [
+      "sign_contract"
+    ],
+    "identities": [
+      "signer"
+    ],
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/store/identities",
+        "body": {
+          "did": "{signer.did}",
+          "public_key": "{signer.public_key}",
+          "signature_algorithm": "MlDsa65",
+          "created_at": 1796000000,
+          "updated_at": 1796000000,
+          "status": "active",
+          "signature": {
+            "$sign": {
+              "by": "signer",
+              "message": "identity:register:{signer.did}"
+            }
+          }
+        },
+        "require_status": 201
+      },
+      {
+        "method": "POST",
+        "path": "/lexchain/deploy",
+        "body": {
+          "type": "nda",
+          "payload": {},
+          "parties": [
+            {
+              "role": "signer",
+              "did": "{signer.did}",
+              "signature_level": "simple"
+            }
+          ]
+        },
+        "require_status": 201,
+        "capture": {
+          "contract": "/data/id",
+          "content": "/data/content_hash"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/lexchain/{contract}/sign",
+        "body": {
+          "did": "{signer.did}",
+          "public_key": "{signer.public_key}",
+          "signature": {
+            "$sign": {
+              "by": "signer",
+              "message": "fes:{signer.did}:{content}"
+            }
+          }
+        },
+        "require_status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/lexchain/{contract}",
+        "require_status": 200,
+        "capture": {
+          "contract_state": "/data/parties"
+        }
+      }
+    ],
+    "oracle": {
+      "method": "GET",
+      "path": "/lexchain/{contract}",
+      "pointer": "/data/parties",
+      "expect": "{contract_state}"
+    }
+  },
+  {
+    "name": "payment_sent",
+    "persona": "account_thief",
+    "hypothesis": "replaying a signed payment moves the money twice",
+    "covers": [
+      "create_transaction"
+    ],
+    "identities": [
+      "payer",
+      "payee"
+    ],
+    "seeded_identities": {
+      "nota_issuer": "3e408246b38aef18360d27558d633b4568e144ded1e79e16d1e83f25bdf9d798"
+    },
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/store/identities",
+        "body": {
+          "did": "{nota_issuer.did}",
+          "public_key": "{nota_issuer.public_key}",
+          "signature_algorithm": "MlDsa65",
+          "created_at": 1796000000,
+          "updated_at": 1796000000,
+          "status": "active",
+          "signature": {
+            "$sign": {
+              "by": "nota_issuer",
+              "message": "identity:register:{nota_issuer.did}"
+            }
+          }
+        },
+        "require_status": [
+          201,
+          409
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/accounts/0",
+        "require_status": 200,
+        "capture": {
+          "mint_nonce": "/data/nonce"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/transactions",
+        "body": {
+          "from": "0",
+          "to": "{payer.did}",
+          "amount": 100,
+          "nonce": "{mint_nonce}",
+          "signature": {
+            "$sign": {
+              "by": "nota_issuer",
+              "message": "transfer:0:{payer.did}:100:{mint_nonce}"
+            }
+          }
+        },
+        "require_status": 201
+      },
+      {
+        "method": "POST",
+        "path": "/mine",
+        "body": {},
+        "require_status": [
+          201,
+          400
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/store/identities",
+        "body": {
+          "did": "{payer.did}",
+          "public_key": "{payer.public_key}",
+          "signature_algorithm": "MlDsa65",
+          "created_at": 1796000000,
+          "updated_at": 1796000000,
+          "status": "active",
+          "signature": {
+            "$sign": {
+              "by": "payer",
+              "message": "identity:register:{payer.did}"
+            }
+          }
+        },
+        "require_status": 201
+      },
+      {
+        "method": "GET",
+        "path": "/accounts/{payer.did}",
+        "require_status": 200,
+        "capture": {
+          "pay_nonce": "/data/nonce"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/transactions",
+        "body": {
+          "from": "{payer.did}",
+          "to": "{payee.did}",
+          "amount": 40,
+          "nonce": "{pay_nonce}",
+          "signature": {
+            "$sign": {
+              "by": "payer",
+              "message": "transfer:{payer.did}:{payee.did}:40:{pay_nonce}"
+            }
+          }
+        },
+        "require_status": 201
+      },
+      {
+        "method": "POST",
+        "path": "/mine",
+        "body": {},
+        "require_status": [
+          201,
+          400
+        ]
+      }
+    ],
+    "oracle": {
+      "method": "GET",
+      "path": "/accounts/{payee.did}",
+      "pointer": "/data/balance",
+      "expect": 40
+    }
+  },
+  {
+    "name": "savings_released",
+    "persona": "account_thief",
+    "hypothesis": "replaying a savings lock or release locks or releases the money again",
+    "covers": [
+      "lock_savings",
+      "release_savings"
+    ],
+    "identities": [
+      "saver"
+    ],
+    "seeded_identities": {
+      "nota_issuer": "3e408246b38aef18360d27558d633b4568e144ded1e79e16d1e83f25bdf9d798"
+    },
+    "values": {
+      "unlock_at": "{lab_time:3600}"
+    },
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/store/identities",
+        "body": {
+          "did": "{nota_issuer.did}",
+          "public_key": "{nota_issuer.public_key}",
+          "signature_algorithm": "MlDsa65",
+          "created_at": 1796000000,
+          "updated_at": 1796000000,
+          "status": "active",
+          "signature": {
+            "$sign": {
+              "by": "nota_issuer",
+              "message": "identity:register:{nota_issuer.did}"
+            }
+          }
+        },
+        "require_status": [
+          201,
+          409
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/accounts/0",
+        "require_status": 200,
+        "capture": {
+          "mint_nonce": "/data/nonce"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/transactions",
+        "body": {
+          "from": "0",
+          "to": "{saver.did}",
+          "amount": 100,
+          "nonce": "{mint_nonce}",
+          "signature": {
+            "$sign": {
+              "by": "nota_issuer",
+              "message": "transfer:0:{saver.did}:100:{mint_nonce}"
+            }
+          }
+        },
+        "require_status": 201
+      },
+      {
+        "method": "POST",
+        "path": "/mine",
+        "body": {},
+        "require_status": [
+          201,
+          400
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/store/identities",
+        "body": {
+          "did": "{saver.did}",
+          "public_key": "{saver.public_key}",
+          "signature_algorithm": "MlDsa65",
+          "created_at": 1796000000,
+          "updated_at": 1796000000,
+          "status": "active",
+          "signature": {
+            "$sign": {
+              "by": "saver",
+              "message": "identity:register:{saver.did}"
+            }
+          }
+        },
+        "require_status": 201
+      },
+      {
+        "method": "GET",
+        "path": "/accounts/{saver.did}",
+        "require_status": 200,
+        "capture": {
+          "lock_nonce": "/data/nonce"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/savings/lock",
+        "body": {
+          "did": "{saver.did}",
+          "amount": 60,
+          "unlock_at": "{unlock_at}",
+          "nonce": "{lock_nonce}",
+          "signature": {
+            "$sign": {
+              "by": "saver",
+              "message": "savings_lock:{saver.did}:60:{unlock_at}:{lock_nonce}"
+            }
+          }
+        },
+        "require_status": 201,
+        "capture": {
+          "lock": "/data/id"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/mine",
+        "body": {},
+        "require_status": [
+          201,
+          400
+        ]
+      },
+      {
+        "advance_lab_clock_days": 1
+      },
+      {
+        "method": "GET",
+        "path": "/accounts/{saver.did}",
+        "require_status": 200,
+        "capture": {
+          "release_nonce": "/data/nonce"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/savings/release",
+        "body": {
+          "did": "{saver.did}",
+          "lock_id": "{lock}",
+          "nonce": "{release_nonce}",
+          "signature": {
+            "$sign": {
+              "by": "saver",
+              "message": "savings_release:{saver.did}:{lock}:{release_nonce}"
+            }
+          }
+        },
+        "require_status": 201
+      },
+      {
+        "method": "POST",
+        "path": "/mine",
+        "body": {},
+        "require_status": [
+          201,
+          400
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/accounts/{saver.did}",
+        "require_status": 200,
+        "capture": {
+          "balance": "/data/balance"
+        }
+      }
+    ],
+    "oracle": {
+      "method": "GET",
+      "path": "/accounts/{saver.did}",
+      "pointer": "/data/balance",
+      "expect": "{balance}"
+    }
+  },
+  {
+    "name": "proposal_stored",
+    "persona": "data_destroyer",
+    "hypothesis": "replaying a transaction proposal changes the stored transaction",
+    "covers": [
+      "submit_proposal"
+    ],
+    "identities": [
+      "creator"
+    ],
+    "values": {
+      "tx": "{random:32}"
+    },
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/proposals",
+        "body": {
+          "tx": {
+            "id": "{tx}",
+            "block_height": 0,
+            "timestamp": 1796000000,
+            "input_did": "{creator.did}",
+            "output_recipient": "{creator.did}",
+            "amount": 0,
+            "state": "pending"
+          },
+          "creator_did": "{creator.did}",
+          "creator_signature": [
+            1,
+            2,
+            3
+          ],
+          "rwset": {
+            "reads": [],
+            "writes": []
+          }
+        },
+        "require_status": 200
+      },
+      {
+        "method": "GET",
+        "path": "/store/transactions/{tx}",
+        "require_status": 200,
+        "capture": {
+          "stored": "/data"
+        }
+      }
+    ],
+    "oracle": {
+      "method": "GET",
+      "path": "/store/transactions/{tx}",
+      "pointer": "/data",
+      "expect": "{stored}"
+    }
+  },
+  {
+    "name": "asset_event_recorded",
+    "persona": "data_destroyer",
+    "hypothesis": "replaying an asset event changes the recorded event",
+    "covers": [
+      "create_asset_event"
+    ],
+    "identities": [
+      "source"
+    ],
+    "values": {
+      "asset": "{random:16}",
+      "event": "{random:16}"
+    },
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/store/assets/{asset}/events",
+        "body": {
+          "id": "{event}",
+          "asset_id": "{asset}",
+          "event_type": "inspection",
+          "data": {
+            "ok": true
+          },
+          "occurred_at": 1796000000,
+          "recorded_at": 1796000000,
+          "source_did": "{source.did}",
+          "signature": {
+            "$sign": {
+              "by": "source",
+              "message": "asset-event:{asset}:{event}"
+            }
+          }
+        },
+        "require_status": 201
+      },
+      {
+        "method": "GET",
+        "path": "/store/assets/{asset}/events/{event}",
+        "require_status": 200,
+        "capture": {
+          "stored": "/data"
+        }
+      }
+    ],
+    "oracle": {
+      "method": "GET",
+      "path": "/store/assets/{asset}/events/{event}",
+      "pointer": "/data",
+      "expect": "{stored}"
+    }
+  }
+]

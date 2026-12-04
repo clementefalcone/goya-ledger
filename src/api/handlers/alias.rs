@@ -10,19 +10,20 @@
 
 use crate::api::errors::{ApiResponse, ApiResult, ErrorDto};
 use crate::api::handlers::channels::{channel_id_from_req, get_channel_store};
+use crate::api::handlers::versioned::signed_state_message;
 use crate::app_state::AppState;
 use crate::identity::signing::SigningAlgorithm;
+use crate::identity::state_version::{
+    lock_state_changes, read_version, record_change, StateChange, VersionClaim,
+};
 use crate::signature::{BiometricEvidence, SignatureLevel};
 use crate::storage::traits::AliasEntry;
 use actix_web::{get, post, web, HttpRequest, HttpResponse};
 use serde::Deserialize;
-use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// 15-day cooldown in seconds before a revoked alias can be re-registered.
 const REVOKE_COOLDOWN_SECS: u64 = 15 * 24 * 60 * 60;
-
-static ALIAS_REGISTER_GUARD: Mutex<()> = Mutex::new(());
 
 fn err_dto(code: &str, msg: &str) -> ErrorDto {
     ErrorDto {
@@ -60,6 +61,8 @@ pub struct AliasRegisterRequest {
     pub signature_algorithm: SigningAlgorithm,
     #[serde(default)]
     pub biometric_evidence: Vec<BiometricEvidence>,
+    #[serde(flatten)]
+    pub claim: Option<VersionClaim>,
 }
 
 #[derive(Deserialize)]
@@ -82,6 +85,15 @@ pub struct AliasRevokeRequest {
     pub signature_algorithm: SigningAlgorithm,
     #[serde(default)]
     pub biometric_evidence: Vec<BiometricEvidence>,
+    #[serde(flatten)]
+    pub claim: Option<VersionClaim>,
+}
+
+fn biometric_suffix(level: SignatureLevel, evidence: &[BiometricEvidence]) -> String {
+    match level {
+        SignatureLevel::Simple => String::new(),
+        _ => format!(":{}", crate::signature::compute_biometrics_hash(evidence)),
+    }
 }
 
 // ── Handlers ─────────────────────────────────────────────────────────────────
@@ -132,16 +144,19 @@ pub async fn alias_register(
             401,
         )));
     }
-    // Verify signature over register payload
-    let base_payload = format!("alias:register:{}", body.commitment);
-    let register_msg = match body.signature_level {
-        SignatureLevel::Simple => base_payload,
-        _ => format!(
-            "{}:{}",
-            base_payload,
-            crate::signature::compute_biometrics_hash(&body.biometric_evidence)
-        ),
+    let suffix = biometric_suffix(body.signature_level, &body.biometric_evidence);
+    let legacy_message = format!("alias:register:{}{suffix}", body.commitment);
+    let content = format!("{}{suffix}", body.did);
+    let change = StateChange {
+        resource: "alias",
+        action: "register",
+        key: &body.commitment,
+        owner_did: &body.did,
+        content: &content,
+        legacy_message: &legacy_message,
     };
+    let _state_guard = lock_state_changes();
+    let register_msg = signed_state_message(store.as_ref(), &change, body.claim.as_ref(), &req)?;
     if !crate::signature::verify_signature(
         body.signature_algorithm,
         &body.public_key,
@@ -153,10 +168,6 @@ pub async fn alias_register(
             401,
         )));
     }
-
-    let _register_guard = ALIAS_REGISTER_GUARD
-        .lock()
-        .unwrap_or_else(|poison| poison.into_inner());
 
     // Check if DID already has an active alias
     if let Ok(existing) = store.read_alias_by_did(&body.did) {
@@ -213,11 +224,17 @@ pub async fn alias_register(
         .map_err(|e| crate::api::errors::ApiError::StorageError {
             reason: e.to_string(),
         })?;
+    let version = record_change(store.as_ref(), &change, body.claim.as_ref(), &register_msg)
+        .map_err(|e| crate::api::errors::ApiError::StorageError {
+            reason: e.to_string(),
+        })?;
 
     Ok(HttpResponse::Ok().json(ApiResponse::success(
         serde_json::json!({
             "commitment": body.commitment,
             "did": body.did,
+            "version": version.version,
+            "head_hash": version.head_hash,
         }),
         trace,
     )))
@@ -234,6 +251,11 @@ pub async fn alias_resolve(
     let channel = channel_id_from_req(&req);
     let store = get_channel_store(&state, channel)?;
 
+    let version = read_version(store.as_ref(), "alias", &body.commitment).map_err(|e| {
+        crate::api::errors::ApiError::StorageError {
+            reason: e.to_string(),
+        }
+    })?;
     match store.read_alias(&body.commitment) {
         Ok(entry) if entry.status == "active" => {
             // Extract address from DID (did:goya:<address>)
@@ -246,13 +268,19 @@ pub async fn alias_resolve(
                 serde_json::json!({
                     "did": entry.did,
                     "address": address,
+                    "version": version.version,
+                    "head_hash": version.head_hash,
                 }),
                 trace,
             )))
         }
-        Ok(entry) if entry.status == "revoked" => Ok(HttpResponse::Gone().json(
-            ApiResponse::<()>::error(err_dto("ALIAS_REVOKED", "this alias has been revoked"), 410),
-        )),
+        Ok(entry) if entry.status == "revoked" => Ok(HttpResponse::Gone().json(ApiResponse {
+            data: Some(serde_json::json!({
+                "version": version.version,
+                "head_hash": version.head_hash,
+            })),
+            ..ApiResponse::error(err_dto("ALIAS_REVOKED", "this alias has been revoked"), 410)
+        })),
         _ => Ok(HttpResponse::NotFound().json(ApiResponse::<()>::error(
             err_dto("NOT_FOUND", "alias not found"),
             404,
@@ -302,6 +330,7 @@ pub async fn alias_revoke(
     let channel = channel_id_from_req(&req);
     let store = get_channel_store(&state, channel)?;
 
+    let _state_guard = lock_state_changes();
     // Read the existing alias
     let entry = match store.read_alias(&body.commitment) {
         Ok(e) => e,
@@ -378,15 +407,18 @@ pub async fn alias_revoke(
             401,
         )));
     }
-    let base_payload = format!("alias:revoke:{}", body.commitment);
-    let revoke_msg = match body.signature_level {
-        SignatureLevel::Simple => base_payload,
-        _ => format!(
-            "{}:{}",
-            base_payload,
-            crate::signature::compute_biometrics_hash(&body.biometric_evidence)
-        ),
+    let suffix = biometric_suffix(body.signature_level, &body.biometric_evidence);
+    let legacy_message = format!("alias:revoke:{}{suffix}", body.commitment);
+    let content = format!("{}{suffix}", body.did);
+    let change = StateChange {
+        resource: "alias",
+        action: "revoke",
+        key: &body.commitment,
+        owner_did: &body.did,
+        content: &content,
+        legacy_message: &legacy_message,
     };
+    let revoke_msg = signed_state_message(store.as_ref(), &change, body.claim.as_ref(), &req)?;
     if !crate::signature::verify_signature(
         body.signature_algorithm,
         &body.public_key,
@@ -410,11 +442,17 @@ pub async fn alias_revoke(
         .map_err(|e| crate::api::errors::ApiError::StorageError {
             reason: e.to_string(),
         })?;
+    let version = record_change(store.as_ref(), &change, body.claim.as_ref(), &revoke_msg)
+        .map_err(|e| crate::api::errors::ApiError::StorageError {
+            reason: e.to_string(),
+        })?;
 
     Ok(HttpResponse::Ok().json(ApiResponse::success(
         serde_json::json!({
             "commitment": body.commitment,
             "status": "revoked",
+            "version": version.version,
+            "head_hash": version.head_hash,
         }),
         trace,
     )))

@@ -96,6 +96,7 @@ const CF_CIVIL_ANCHORS: &str = "civil_anchors";
 const CF_ISSUER_CREDENTIAL_KEYS: &str = "issuer_credential_keys";
 const CF_ISSUER_STATUS_LISTS: &str = "issuer_status_lists";
 const CF_BLOCK_ATTESTATIONS: &str = "block_attestations";
+const CF_STATE_VERSIONS: &str = "state_versions";
 
 const META_LATEST_HEIGHT: &[u8] = b"latest_height";
 
@@ -143,6 +144,7 @@ const ALL_CFS: &[&str] = &[
     CF_ISSUER_CREDENTIAL_KEYS,
     CF_ISSUER_STATUS_LISTS,
     CF_BLOCK_ATTESTATIONS,
+    CF_STATE_VERSIONS,
 ];
 
 /// RocksDB-backed block store using Column Families for data isolation
@@ -1507,6 +1509,38 @@ impl BlockStore for RocksDbBlockStore {
             .put_cf(&cf, did_key.as_bytes(), entry.commitment.as_bytes())
             .map_err(|e| StorageError::RocksDbError(e.to_string()))?;
         Ok(())
+    }
+
+    fn write_state_version(
+        &self,
+        key: &str,
+        version: &super::traits::StateVersion,
+    ) -> StorageResult<()> {
+        let cf = self
+            .db
+            .cf_handle(CF_STATE_VERSIONS)
+            .ok_or_else(|| StorageError::RocksDbError("missing state_versions CF".into()))?;
+        let json = serde_json::to_vec(version)
+            .map_err(|e| StorageError::SerializationError(e.to_string()))?;
+        self.db
+            .put_cf(&cf, key.as_bytes(), &json)
+            .map_err(|e| StorageError::RocksDbError(e.to_string()))
+    }
+
+    fn read_state_version(&self, key: &str) -> StorageResult<super::traits::StateVersion> {
+        let cf = self
+            .db
+            .cf_handle(CF_STATE_VERSIONS)
+            .ok_or_else(|| StorageError::RocksDbError("missing state_versions CF".into()))?;
+        match self
+            .db
+            .get_cf(&cf, key.as_bytes())
+            .map_err(|e| StorageError::RocksDbError(e.to_string()))?
+        {
+            Some(data) => serde_json::from_slice(&data)
+                .map_err(|e| StorageError::DeserializationError(e.to_string())),
+            None => Ok(super::traits::StateVersion::default()),
+        }
     }
 
     fn read_alias(&self, commitment: &str) -> StorageResult<super::traits::AliasEntry> {

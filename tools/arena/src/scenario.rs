@@ -7,7 +7,7 @@ use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 
 const MAX_IDENTITIES: usize = 4;
-const MAX_STEPS: usize = 12;
+const MAX_STEPS: usize = 16;
 const MAX_RANDOM_HEX: usize = 64;
 const LAB_CLOCK_FILE: &str = "ARENA_LAB_CLOCK_FILE";
 const SECONDS_PER_DAY: u64 = 86_400;
@@ -20,9 +20,26 @@ pub struct Scenario {
     pub hypothesis: String,
     identities: Vec<String>,
     #[serde(default)]
+    seeded_identities: BTreeMap<String, String>,
+    #[serde(default)]
     values: BTreeMap<String, Value>,
     steps: Vec<Step>,
     oracle: Read,
+    #[serde(default)]
+    pub covers: Vec<String>,
+}
+
+pub struct Replay {
+    pub step: usize,
+    pub path: String,
+    pub verdict: Verdict,
+}
+
+struct Sent {
+    step: usize,
+    method: Method,
+    path: String,
+    body: Value,
 }
 
 #[derive(Deserialize)]
@@ -59,9 +76,25 @@ struct Call {
     #[serde(default)]
     body: Value,
     #[serde(default)]
-    require_status: Option<u16>,
+    require_status: Option<RequiredStatus>,
     #[serde(default)]
     capture: BTreeMap<String, String>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum RequiredStatus {
+    One(u16),
+    AnyOf(Vec<u16>),
+}
+
+impl RequiredStatus {
+    fn allows(&self, status: u16) -> bool {
+        match self {
+            RequiredStatus::One(required) => *required == status,
+            RequiredStatus::AnyOf(allowed) => allowed.contains(&status),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -115,7 +148,7 @@ impl Scenario {
             ),
             (
                 (1..=MAX_STEPS).contains(&self.steps.len()),
-                "needs 1 to 12 steps",
+                "needs 1 to 16 steps",
             ),
             (
                 paths.clone().all(|path| path.starts_with('/')),
@@ -144,13 +177,51 @@ impl Scenario {
         self.run(target, &mut Dice::new(seed, 2 * index + 1), true)
     }
 
-    fn run(&self, target: &Target, dice: &mut Dice, with_attack: bool) -> Result<Verdict, String> {
+    pub fn sweep(&self, target: &Target, seed: u64, index: u64) -> Result<Vec<Replay>, String> {
+        if let Some(position) = self.steps.iter().position(|step| !step.is_setup()) {
+            return Err(format!(
+                "sweep {}: step {} has no require_status, every step of a sweep is honest",
+                self.name,
+                position + 1
+            ));
+        }
+        let calls = self
+            .steps
+            .iter()
+            .filter(|step| step.call().is_some())
+            .count();
+        (0..calls)
+            .map(|replayed| {
+                let mut dice = Dice::new(seed, index * 1_000 + replayed as u64);
+                let mut context = self.context(&mut dice)?;
+                let sent = self.play(target, &mut context, true)?;
+                if let Verdict::Breach(detail) = self.observe(target, &mut context)? {
+                    return Err(format!(
+                        "the honest sequence does not reach the expected state: {detail}"
+                    ));
+                }
+                let request = &sent[replayed];
+                target_send(target, request.method, &request.path, &request.body)?;
+                Ok(Replay {
+                    step: request.step,
+                    path: request.path.clone(),
+                    verdict: self.observe(target, &mut context)?,
+                })
+            })
+            .collect()
+    }
+
+    fn context<'a>(&self, dice: &'a mut Dice) -> Result<Context<'a>, String> {
+        let mut identities: BTreeMap<String, Identity> = self
+            .identities
+            .iter()
+            .map(|name| (name.clone(), Identity::from_seed(dice.bytes())))
+            .collect();
+        for (name, seed) in &self.seeded_identities {
+            identities.insert(name.clone(), Identity::from_hex_seed(seed)?);
+        }
         let mut context = Context {
-            identities: self
-                .identities
-                .iter()
-                .map(|name| (name.clone(), Identity::from_seed(dice.bytes())))
-                .collect(),
+            identities,
             variables: BTreeMap::new(),
             dice,
         };
@@ -158,6 +229,22 @@ impl Scenario {
             let rendered = context.render(value)?;
             context.variables.insert(name.clone(), rendered);
         }
+        Ok(context)
+    }
+
+    fn run(&self, target: &Target, dice: &mut Dice, with_attack: bool) -> Result<Verdict, String> {
+        let mut context = self.context(dice)?;
+        self.play(target, &mut context, with_attack)?;
+        self.observe(target, &mut context)
+    }
+
+    fn play(
+        &self,
+        target: &Target,
+        context: &mut Context,
+        with_attack: bool,
+    ) -> Result<Vec<Sent>, String> {
+        let mut sent = vec![];
         let steps = self
             .steps
             .iter()
@@ -171,9 +258,28 @@ impl Scenario {
                 }
                 Step::Call(call) => call,
             };
-            let reply = context.send(target, step.method, &step.path, &step.body)?;
-            if let Some(status) = step.require_status {
-                reply.require_ref(status, &format!("{} step {}", self.name, index + 1))?;
+            let path = context.interpolate(&step.path)?;
+            let body = match step.method {
+                Method::Get => Value::Null,
+                Method::Post => context.render(&step.body)?,
+            };
+            let reply = target_send(target, step.method, &path, &body)?;
+            sent.push(Sent {
+                step: index + 1,
+                method: step.method,
+                path,
+                body,
+            });
+            if let Some(required) = &step.require_status {
+                if !required.allows(reply.status) {
+                    return Err(format!(
+                        "{} step {} got {}: {}",
+                        self.name,
+                        index + 1,
+                        reply.status,
+                        reply.body
+                    ));
+                }
             }
             for (name, pointer) in &step.capture {
                 let captured = reply.body.pointer(pointer).cloned().ok_or_else(|| {
@@ -182,6 +288,10 @@ impl Scenario {
                 context.variables.insert(name.clone(), captured);
             }
         }
+        Ok(sent)
+    }
+
+    fn observe(&self, target: &Target, context: &mut Context) -> Result<Verdict, String> {
         let read = &self.oracle;
         let reply = context.send(target, read.method, &read.path, &read.body)?;
         let observed = match reply.status {
@@ -194,6 +304,13 @@ impl Scenario {
         };
         let expected = context.render(&read.expect)?;
         Ok(expect_state(&self.hypothesis, &expected, &observed))
+    }
+}
+
+fn target_send(target: &Target, method: Method, path: &str, body: &Value) -> Result<Reply, String> {
+    match method {
+        Method::Get => target.get(path),
+        Method::Post => target.post(path, body),
     }
 }
 
@@ -212,13 +329,11 @@ impl Context<'_> {
         body: &Value,
     ) -> Result<Reply, String> {
         let path = self.interpolate(path)?;
-        match method {
-            Method::Get => target.get(&path),
-            Method::Post => {
-                let body = self.render(body)?;
-                target.post(&path, &body)
-            }
-        }
+        let body = match method {
+            Method::Get => Value::Null,
+            Method::Post => self.render(body)?,
+        };
+        target_send(target, method, &path, &body)
     }
 
     fn render(&mut self, value: &Value) -> Result<Value, String> {
@@ -285,6 +400,12 @@ impl Context<'_> {
     }
 
     fn resolve(&mut self, token: &str) -> Result<Value, String> {
+        if let Some(seconds) = token.strip_prefix("lab_time:") {
+            let seconds: u64 = seconds
+                .parse()
+                .map_err(|_| format!("{{{token}}} needs whole seconds after lab_time:"))?;
+            return Ok(Value::from(lab_now()? + seconds));
+        }
         if let Some(length) = token.strip_prefix("random:") {
             let length: usize = length
                 .parse()
@@ -315,18 +436,34 @@ fn advance_lab_clock(days: u64) -> Result<(), String> {
     move_clock(std::path::Path::new(&path), days)
 }
 
-fn move_clock(path: &std::path::Path, days: u64) -> Result<(), String> {
+fn lab_now() -> Result<u64, String> {
+    let path = std::env::var(LAB_CLOCK_FILE).map_err(|_| {
+        format!(
+            "lab_time needs {LAB_CLOCK_FILE}, the libfaketime timestamp file the lab node reads"
+        )
+    })?;
+    let since_epoch = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|error| format!("system clock is before 1970: {error}"))?;
+    Ok(since_epoch.as_secs() + clock_offset(std::path::Path::new(&path))?)
+}
+
+fn clock_offset(path: &std::path::Path) -> Result<u64, String> {
     let shown = path.display();
-    let offset_secs = match std::fs::read_to_string(path) {
+    match std::fs::read_to_string(path) {
         Ok(text) => text
             .trim()
             .trim_start_matches('+')
             .parse::<u64>()
-            .map_err(|_| format!("{shown} holds {text:?}, not a +seconds offset"))?,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => 0,
-        Err(error) => return Err(format!("could not read the lab clock {shown}: {error}")),
-    };
-    let moved = offset_secs + days * SECONDS_PER_DAY;
+            .map_err(|_| format!("{shown} holds {text:?}, not a +seconds offset")),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(0),
+        Err(error) => Err(format!("could not read the lab clock {shown}: {error}")),
+    }
+}
+
+fn move_clock(path: &std::path::Path, days: u64) -> Result<(), String> {
+    let shown = path.display();
+    let moved = clock_offset(path)? + days * SECONDS_PER_DAY;
     std::fs::write(path, format!("+{moved}\n"))
         .map_err(|error| format!("could not move the lab clock {shown}: {error}"))
 }

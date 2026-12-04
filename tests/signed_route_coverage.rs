@@ -1,0 +1,217 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+const SWEEP_TABLE: &str = "tools/arena/scenarios/replay-sweep.json";
+const ROUTE_MACROS: [&str; 4] = ["#[post(\"", "#[put(\"", "#[delete(\"", "#[patch(\""];
+
+const UNSWEPT_SIGNED_HANDLERS: [(&str, &str); 8] = [
+    (
+        "verify_signature",
+        "answers whether a signature verifies, stores nothing",
+    ),
+    (
+        "verify_subject_signature",
+        "answers whether a pairwise signature verifies, stores nothing",
+    ),
+    (
+        "verify_timestamp",
+        "answers whether a timestamp token verifies, stores nothing",
+    ),
+    (
+        "auth_verify",
+        "returns a stateless session token; the single-use challenge is removed before the signature is checked",
+    ),
+    (
+        "credential_offer_endpoint",
+        "open finding: offers live in memory with no read route, so a replay inside the 300 s window cannot be observed",
+    ),
+    (
+        "submit_inference",
+        "open finding: needs a staked oracle and staking has no HTTP route, so a lab node cannot reach it",
+    ),
+    (
+        "submit_proven",
+        "open finding: needs a staked oracle and staking has no HTTP route, so a lab node cannot reach it",
+    ),
+    (
+        "challenge_inference",
+        "open finding: needs a staked challenger and staking has no HTTP route, so a lab node cannot reach it",
+    ),
+];
+
+fn rust_files(dir: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(dir)
+        .unwrap_or_else(|e| panic!("reading {}: {e}", dir.display()))
+        .flat_map(|entry| {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                rust_files(&path)
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                vec![path]
+            } else {
+                vec![]
+            }
+        })
+        .collect()
+}
+
+fn last_segment(type_path: &str) -> String {
+    let name = type_path.split('<').next().unwrap_or(type_path);
+    name.rsplit("::").next().unwrap_or(name).trim().to_string()
+}
+
+struct StructFields {
+    has_signature: bool,
+    flattened: Vec<String>,
+}
+
+fn parse_structs(source: &str) -> BTreeMap<String, StructFields> {
+    let mut structs = BTreeMap::new();
+    let mut rest = source;
+    while let Some(start) = rest.find("struct ") {
+        let after = &rest[start + "struct ".len()..];
+        let name: String = after
+            .chars()
+            .take_while(|c| c.is_alphanumeric() || *c == '_')
+            .collect();
+        let Some(open) = after.find(['{', ';', '(']) else {
+            break;
+        };
+        rest = &after[open + 1..];
+        if after.as_bytes()[open] != b'{' || name.is_empty() {
+            continue;
+        }
+        let body = &rest[..rest.find("\n}").unwrap_or(rest.len())];
+        let mut fields = StructFields {
+            has_signature: false,
+            flattened: vec![],
+        };
+        let mut is_flattened = false;
+        for line in body.lines().map(str::trim) {
+            if line.starts_with("#[serde(") && line.contains("flatten") {
+                is_flattened = true;
+                continue;
+            }
+            let Some((field, field_type)) = line.trim_start_matches("pub ").split_once(':') else {
+                continue;
+            };
+            let field = field.trim();
+            if field == "signature" || field.ends_with("_signature") {
+                fields.has_signature = true;
+            }
+            if is_flattened {
+                fields
+                    .flattened
+                    .push(last_segment(field_type.trim_end_matches(',')));
+            }
+            is_flattened = false;
+        }
+        structs.insert(name, fields);
+    }
+    structs
+}
+
+fn signed_types(structs: &BTreeMap<String, StructFields>) -> BTreeSet<String> {
+    let mut signed: BTreeSet<String> = structs
+        .iter()
+        .filter(|(_, fields)| fields.has_signature)
+        .map(|(name, _)| name.clone())
+        .collect();
+    loop {
+        let grown: BTreeSet<String> = structs
+            .iter()
+            .filter(|(_, fields)| fields.flattened.iter().any(|inner| signed.contains(inner)))
+            .map(|(name, _)| name.clone())
+            .collect();
+        let before = signed.len();
+        signed.extend(grown);
+        if signed.len() == before {
+            return signed;
+        }
+    }
+}
+
+fn signed_handlers(source: &str, signed: &BTreeSet<String>) -> Vec<String> {
+    let mut handlers = vec![];
+    let mut rest = source;
+    while let Some(start) = ROUTE_MACROS.iter().filter_map(|m| rest.find(m)).min() {
+        rest = &rest[start + 2..];
+        let Some(fn_at) = rest.find("fn ") else {
+            break;
+        };
+        let after = &rest[fn_at + 3..];
+        let name: String = after
+            .chars()
+            .take_while(|c| c.is_alphanumeric() || *c == '_')
+            .collect();
+        let params = &after[..after.find('{').unwrap_or(after.len())];
+        let is_signed = params.split("web::Json<").skip(1).any(|body_type| {
+            let inner = &body_type[..body_type.find('>').unwrap_or(body_type.len())];
+            signed.contains(&last_segment(inner))
+        });
+        if is_signed {
+            handlers.push(name);
+        }
+    }
+    handlers
+}
+
+fn swept_handlers(root: &Path) -> BTreeSet<String> {
+    let path = root.join(SWEEP_TABLE);
+    let text = std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("reading {}: {e}", path.display()));
+    let table: serde_json::Value = serde_json::from_str(&text)
+        .unwrap_or_else(|e| panic!("{} is not JSON: {e}", path.display()));
+    table
+        .as_array()
+        .unwrap_or_else(|| panic!("{} must be a list of sweeps", path.display()))
+        .iter()
+        .flat_map(|sweep| sweep["covers"].as_array().cloned().unwrap_or_default())
+        .filter_map(|handler| handler.as_str().map(str::to_string))
+        .collect()
+}
+
+#[test]
+fn every_signed_route_is_swept_for_replay_or_has_a_stated_reason() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let sources: Vec<String> = rust_files(&root.join("src"))
+        .iter()
+        .map(|path| std::fs::read_to_string(path).unwrap())
+        .collect();
+    let structs: BTreeMap<String, StructFields> = sources
+        .iter()
+        .flat_map(|source| parse_structs(source))
+        .collect();
+    let signed = signed_types(&structs);
+    let handlers: BTreeSet<String> = sources
+        .iter()
+        .flat_map(|source| signed_handlers(source, &signed))
+        .collect();
+    assert!(
+        handlers.contains("vault_store") && handlers.contains("store_write_credential"),
+        "the scan stopped finding known signed routes: {handlers:?}"
+    );
+
+    let swept = swept_handlers(root);
+    let unswept: BTreeSet<String> = UNSWEPT_SIGNED_HANDLERS
+        .iter()
+        .map(|(handler, _)| handler.to_string())
+        .collect();
+    let unprotected: Vec<&String> = handlers
+        .iter()
+        .filter(|handler| !swept.contains(*handler) && !unswept.contains(*handler))
+        .collect();
+    let stale: Vec<&String> = swept
+        .iter()
+        .chain(&unswept)
+        .filter(|handler| !handlers.contains(*handler))
+        .collect();
+    assert!(
+        unprotected.is_empty(),
+        "signed routes without a replay sweep in {SWEEP_TABLE}: {unprotected:?}"
+    );
+    assert!(
+        stale.is_empty(),
+        "{SWEEP_TABLE} or UNSWEPT_SIGNED_HANDLERS name handlers that no longer take a signed body: {stale:?}"
+    );
+}

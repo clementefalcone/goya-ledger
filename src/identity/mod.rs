@@ -18,6 +18,7 @@ pub mod reader_login;
 pub mod recovery_commitment;
 pub mod sd_jwt;
 pub mod signing;
+pub mod state_version;
 pub mod status_lists;
 pub mod vault_entries;
 pub mod zkp;

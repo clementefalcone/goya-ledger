@@ -7,7 +7,8 @@ use super::errors::{StorageError, StorageResult};
 use super::traits::{
     Acta, AliasEntry, Assembly, Block, BlockAttestation, BlockStore, ClaimStatus, Credential,
     IdentityRecord, InferenceChallenge, InferenceClaim, Invitation, IssuerCredentialKey,
-    IssuerStatusList, NotarizationEntry, OwnershipTransfer, Scope, Session, Transaction,
+    IssuerStatusList, NotarizationEntry, OwnershipTransfer, Scope, Session, StateVersion,
+    Transaction,
 };
 use crate::registry::compliance::{ComplianceResult, ComplianceRule};
 use crate::registry::tokenization::AssetToken;
@@ -64,6 +65,7 @@ pub struct MemoryStore {
     /// LexChain contracts: id → LexContract
     lexcontracts: Mutex<HashMap<String, crate::lexchain::types::LexContract>>,
     block_attestations: Mutex<HashMap<(u64, String), BlockAttestation>>,
+    state_versions: Mutex<HashMap<String, StateVersion>>,
 }
 
 impl MemoryStore {
@@ -98,6 +100,7 @@ impl MemoryStore {
             ownership_transfers: Mutex::new(HashMap::new()),
             lexcontracts: Mutex::new(HashMap::new()),
             block_attestations: Mutex::new(HashMap::new()),
+            state_versions: Mutex::new(HashMap::new()),
         }
     }
 }
@@ -708,6 +711,24 @@ impl BlockStore for MemoryStore {
             .unwrap_or_else(|e| e.into_inner())
             .insert(entry.commitment.clone(), entry.clone());
         Ok(())
+    }
+
+    fn write_state_version(&self, key: &str, version: &StateVersion) -> StorageResult<()> {
+        self.state_versions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(key.to_string(), version.clone());
+        Ok(())
+    }
+
+    fn read_state_version(&self, key: &str) -> StorageResult<StateVersion> {
+        Ok(self
+            .state_versions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(key)
+            .cloned()
+            .unwrap_or_default())
     }
 
     fn read_alias(&self, commitment: &str) -> StorageResult<AliasEntry> {
