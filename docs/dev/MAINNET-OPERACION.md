@@ -31,6 +31,7 @@ Un solo binario (`rust-bc`, x86_64) se compila en la VPS. Provisión y operació
 | Qué | Frecuencia | Dónde | Cifrado |
 |---|---|---|---|
 | Ledger de v1 (RocksDB y checkpoints) | Diario 03:20 UTC | S3 `ledger/v1-*` | age ML-KEM-768 + X25519 |
+| Ledger de v0 (RocksDB y checkpoints; incluye bóveda y alias, que solo viven en v0) | Diario 03:50 UTC, desfasado de v1 para no detener dos validadores a la vez | S3 `ledger/v0-*` | age ML-KEM-768 + X25519 |
 | Claves ML-DSA y SLH-DSA de v0–v3 | En cada `validators.sh ops` | S3 `keys/vN-*` | age ML-KEM-768 + X25519 |
 | Secreto de recuperación de bóveda | Al cambiar | S3 `keys/vault-recovery-secret.age` | age ML-KEM-768 + X25519 |
 

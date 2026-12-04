@@ -299,7 +299,13 @@ ops() {
     ensure_node_credentials "$id" "$(host_of "$id")"
     install_ops "$id" "$(host_of "$id")" /var/lib/goya goya
   done
-  "${SSH[@]}" "$(host_of v1)" "printf 'PATH=/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin\n20 3 * * * root /usr/local/bin/goya-backup\n' | sudo tee /etc/cron.d/goya-backup >/dev/null"
+  schedule_backup "$(host_of v1)" 20
+  schedule_backup "$VPS_HOST" 50
+}
+
+schedule_backup() {
+  local host=$1 minute=$2
+  "${SSH[@]}" "$host" "printf 'PATH=/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin\n$minute 3 * * * root /usr/local/bin/goya-backup\n' | sudo tee /etc/cron.d/goya-backup >/dev/null"
 }
 
 provision() {
