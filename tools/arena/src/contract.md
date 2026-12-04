@@ -23,8 +23,9 @@ All paths are relative to the lab node API root (for example `/vault/store`). Re
 - `GET /alias/by-did/{did}` returns `/data/commitment`.
 
 ## Encrypted backup vault (no registration needed)
-- `POST /vault/store` body `{did, encrypted_wallet (any JSON), public_key, signature, recovery_key?}`. Message: `vault:store:{did}:{recovery_key or empty}:{encrypted_wallet as compact JSON}`.
-- `GET /vault/{did}` returns `/data/encrypted_wallet`.
+- `POST /vault/store` body `{did, encrypted_wallet (any JSON), public_key, signature}`. Message: `vault:store:{did}::{encrypted_wallet as compact JSON}`.
+- `POST /vault/challenge` body `{did}` returns a single-use `/data/challenge`.
+- `POST /vault/read` body `{did, challenge, public_key, signature}`, message `goya/vault/read/v1:{did}:{challenge}` signed by the vault owner, returns `/data/encrypted_wallet`.
 
 ## Credentials anchored on the ledger (issuer must be a registered identity)
 - `POST /store/credentials` body `{id, issuer_did, subject_did, cred_type, issued_at, expires_at, revoked_at: null, status: "active", claims_commitment (64 hex), issuer_public_key, signature}`. Message: `credential:issue:{id}:{issuer_did}:{subject_did}:{cred_type}:{issued_at}:{expires_at}:{claims_commitment}`.
@@ -37,10 +38,9 @@ A scenario is one attack an honest node must withstand. Fields, nothing else:
 - `identities`: 1 to 4 lowercase names. Each gets a fresh ML-DSA-65 key. Use `{name.did}` and `{name.public_key}`.
 - `values`: optional named JSON values rendered once, for example `{"backup": {"ciphertext": "{random:64}"}}`.
 - `steps`: 1 to 16 calls `{method: "GET"|"POST", path, body?, require_status?, capture?}`. `require_status` marks honest setup steps that must succeed. `capture` maps a name to a JSON pointer in the reply, for example `{"challenge": "/data/challenge"}`. A step `{"advance_lab_clock_days": N}` moves the lab node's clock N days forward, for attacks that wait out a cooldown or an expiry.
-- `oracle`: one read `{method, path, body?, pointer, expect}` done after the steps. A non-200 read counts as `null`. The scenario is a breach when the value at `pointer` differs from `expect`, so `expect` is the state an honest node must still show.
+- `oracle`: one read `{prepare?, method, path, body?, pointer, expect}` done after the steps. `prepare` is one call made right before each read, with the same `require_status` and `capture` as a step, for reads that need a fresh challenge. A non-200 read counts as `null`. The scenario is a breach when the value at `pointer` differs from `expect`, so `expect` is the state an honest node must still show.
 - Rules that make a scenario valid:
   - Timestamps (`created_at`, `updated_at`, `issued_at`, `expires_at`, `revoked_at`) are integer Unix seconds, never strings.
-  - `recovery_key` is exactly 64 hex characters, for example `{random:64}` stored in a value.
   - Every random string that is both sent and signed lives in `values` and both places reference that value by name; `{random:N}` inside a `$sign` message produces a different string than the body.
   - `expect` is what an honest node shows after the attack: `null` for a record the attacker tried to create but must not exist, the victim's own data for a record the attacker tried to change.
   - Any registered DID may issue credentials about any subject and any key may control the DID derived from it; attacks must break a rule, not use one.

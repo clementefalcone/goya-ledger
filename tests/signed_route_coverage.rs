@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 const SWEEP_TABLE: &str = "tools/arena/scenarios/replay-sweep.json";
 const ROUTE_MACROS: [&str; 4] = ["#[post(\"", "#[put(\"", "#[delete(\"", "#[patch(\""];
 
-const UNSWEPT_SIGNED_HANDLERS: [(&str, &str); 8] = [
+const UNSWEPT_SIGNED_HANDLERS: [(&str, &str); 9] = [
     (
         "verify_signature",
         "answers whether a signature verifies, stores nothing",
@@ -16,6 +16,10 @@ const UNSWEPT_SIGNED_HANDLERS: [(&str, &str); 8] = [
     (
         "verify_timestamp",
         "answers whether a timestamp token verifies, stores nothing",
+    ),
+    (
+        "vault_read",
+        "reads only; the single-use challenge is removed before the signature is checked",
     ),
     (
         "auth_verify",

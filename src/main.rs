@@ -912,15 +912,10 @@ async fn async_main_inner() -> std::io::Result<()> {
             transaction::mempool::TransactionPool::new(),
         )),
         block_wake: Arc::new(tokio::sync::Notify::new()),
-        vault_recovery_secret: std::env::var("VAULT_RECOVERY_SECRET")
-            .ok()
-            .filter(|s| !s.is_empty())
-            .map(|s| hex::decode(s.as_str()).unwrap_or_else(|_| s.into_bytes())),
         pairwise_secret: std::env::var("PAIRWISE_SECRET")
             .ok()
             .filter(|s| !s.is_empty())
             .map(|s| crate::identity::pairwise::parse_secret(&s).unwrap_or_else(|e| panic!("{e}"))),
-        vault_rate_limiter: Arc::new(crate::api::handlers::vault::RecoveryRateLimiter::new()),
         bridge_engine: Arc::new(crate::bridge::protocol::BridgeEngine::new()),
         proof_verifier: Arc::new(inference::proof::MultiVerifier::new()),
         tsa_provider: {
@@ -978,18 +973,6 @@ async fn async_main_inner() -> std::io::Result<()> {
         ),
     };
     log::info!("LexChain engine initialized");
-
-    // Log vault recovery secret fingerprint for rotation verification.
-    app_state.vault_recovery_secret.as_ref().inspect(|secret| {
-        pqc_crypto_module::api::sha3_256(secret)
-            .inspect(|hash| {
-                log::info!(
-                    "Vault recovery secret fingerprint: {}...",
-                    &hash.to_hex()[..16]
-                );
-            })
-            .ok();
-    });
 
     // Telemetry adapter: polls external APIs and ingests into Asset Registry.
     // Activated by TELEMETRY_SOURCE_URL env var.

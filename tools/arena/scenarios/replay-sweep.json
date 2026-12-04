@@ -49,7 +49,7 @@
           "signature": {
             "$sign": {
               "by": "victim",
-              "message": "goya/vault/store/v2:{victim.did}:2:{first_head}::{latest_backup}"
+              "message": "goya/vault/store/v2:{victim.did}:2:{first_head}:{latest_backup}"
             }
           }
         },
@@ -57,8 +57,30 @@
       }
     ],
     "oracle": {
-      "method": "GET",
-      "path": "/vault/{victim.did}",
+      "prepare": {
+        "method": "POST",
+        "path": "/vault/challenge",
+        "body": {
+          "did": "{victim.did}"
+        },
+        "require_status": 200,
+        "capture": {
+          "challenge": "/data/challenge"
+        }
+      },
+      "method": "POST",
+      "path": "/vault/read",
+      "body": {
+        "did": "{victim.did}",
+        "challenge": "{challenge}",
+        "public_key": "{victim.public_key}",
+        "signature": {
+          "$sign": {
+            "by": "victim",
+            "message": "goya/vault/read/v1:{victim.did}:{challenge}"
+          }
+        }
+      },
       "pointer": "/data/encrypted_wallet",
       "expect": "{latest_backup}"
     }

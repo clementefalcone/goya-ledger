@@ -231,8 +231,8 @@ impl ApiRoutes {
             .service(interop::export_governance_jsonld);
         // Vault (encrypted wallet backup + recovery)
         cfg.service(vault::vault_store)
-            .service(vault::vault_get)
-            .service(vault::vault_recover);
+            .service(vault::vault_challenge)
+            .service(vault::vault_read);
         // Bridge (cross-chain transfers)
         cfg.service(bridge::initiate_transfer)
             .service(bridge::process_inbound)

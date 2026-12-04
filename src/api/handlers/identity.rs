@@ -468,7 +468,6 @@ static AUTH_CHALLENGES: std::sync::LazyLock<Mutex<HashMap<String, AuthChallenge>
 
 struct AuthChallenge {
     did: String,
-    nonce: String,
     expires_at: u64,
 }
 
@@ -506,7 +505,30 @@ struct AuthenticateResponse {
     session_expires_at: Option<u64>,
 }
 
-const CHALLENGE_TTL_SECS: u64 = 300;
+pub(crate) const CHALLENGE_TTL_SECS: u64 = 300;
+
+pub(crate) fn issue_challenge(did: &str) -> String {
+    let nonce = uuid::Uuid::new_v4().to_string();
+    let now = now_secs();
+    let mut challenges = AUTH_CHALLENGES.lock().unwrap_or_else(|e| e.into_inner());
+    challenges.retain(|_, challenge| challenge.expires_at > now);
+    challenges.insert(
+        nonce.clone(),
+        AuthChallenge {
+            did: did.to_string(),
+            expires_at: now + CHALLENGE_TTL_SECS,
+        },
+    );
+    nonce
+}
+
+pub(crate) fn take_challenge(nonce: &str, did: &str) -> bool {
+    let challenge = AUTH_CHALLENGES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(nonce);
+    matches!(challenge, Some(c) if c.did == did && c.expires_at > now_secs())
+}
 
 fn b64url_encode(data: &[u8]) -> String {
     base64::Engine::encode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, data)
@@ -616,24 +638,9 @@ pub async fn auth_challenge(
             resource: format!("identity {}", body.did),
         })?;
 
-    let nonce = uuid::Uuid::new_v4().to_string();
-    let expires_at = now_secs() + CHALLENGE_TTL_SECS;
-
-    AUTH_CHALLENGES
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert(
-            nonce.clone(),
-            AuthChallenge {
-                did: body.did.clone(),
-                nonce: nonce.clone(),
-                expires_at,
-            },
-        );
-
     Ok(HttpResponse::Ok().json(ApiResponse::success(
         ChallengeResponse {
-            challenge: nonce,
+            challenge: issue_challenge(&body.did),
             did: body.did.clone(),
             expires_in_secs: CHALLENGE_TTL_SECS,
         },
@@ -673,24 +680,16 @@ pub async fn auth_verify(
     let channel = channel_id_from_req(&req);
     let store = get_channel_store(&state, channel)?;
 
-    let challenge = AUTH_CHALLENGES
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .remove(&body.challenge);
-
-    let challenge = match challenge {
-        Some(c) if c.did == body.did && c.expires_at > now_secs() => c,
-        _ => {
-            return Ok(HttpResponse::Unauthorized().json(ApiResponse::<()>::error(
-                ErrorDto {
-                    code: "AUTH_FAILED".into(),
-                    message: "invalid or expired challenge".into(),
-                    field: None,
-                },
-                401,
-            )));
-        }
-    };
+    if !take_challenge(&body.challenge, &body.did) {
+        return Ok(HttpResponse::Unauthorized().json(ApiResponse::<()>::error(
+            ErrorDto {
+                code: "AUTH_FAILED".into(),
+                message: "invalid or expired challenge".into(),
+                field: None,
+            },
+            401,
+        )));
+    }
 
     let identity = store
         .read_identity(&body.did)
@@ -709,12 +708,12 @@ pub async fn auth_verify(
         Some(entry_id) => crate::identity::reader_login::is_signed_by_reader(
             &identity,
             entry_id,
-            &challenge.nonce,
+            &body.challenge,
             &body.signature,
         ),
         None => operations::is_signed_by(
             &identity.public_key,
-            &login_message(&challenge.nonce, &body.device_factors),
+            &login_message(&body.challenge, &body.device_factors),
             &body.signature,
         ),
     };
@@ -836,7 +835,6 @@ mod tests {
             nonce.clone(),
             AuthChallenge {
                 did: "did:goya:abc123".into(),
-                nonce: nonce.clone(),
                 expires_at: now_secs() + 60,
             },
         );
@@ -853,7 +851,6 @@ mod tests {
             nonce.clone(),
             AuthChallenge {
                 did: "did:goya:abc123".into(),
-                nonce: nonce.clone(),
                 expires_at: 0,
             },
         );
