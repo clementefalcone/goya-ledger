@@ -26,19 +26,21 @@ const USAGE: &str = "usage:
   goya-arena repair --finding <surface/attack>
   goya-arena consensus --nodes <url>,<url>,<url>,<url> [--seed N]
   goya-arena propose  --persona <name> --out <file.json> [--count N] [--max-tokens N] [--model id]
-  goya-arena scenario --target <lab-node-api-url> --file <file.json> [--seed N]";
+  goya-arena scenario --target <lab-node-api-url> --file <file.json> [--seed N]
+  goya-arena sweep    --target <lab-node-api-url> --file <file.json> [--seed N]";
 
 type Command = fn(&[String]) -> Result<usize, String>;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let commands: [(&str, Command); 6] = [
+    let commands: [(&str, Command); 7] = [
         ("run", run),
         ("replay", replay),
         ("repair", repair),
         ("consensus", consensus),
         ("propose", propose),
         ("scenario", scenario),
+        ("sweep", sweep),
     ];
     let command = commands
         .iter()
@@ -261,6 +263,42 @@ fn scenario(args: &[String]) -> Result<usize, String> {
                 println!("BREACH  {} [{}] {detail}", scenario.name, scenario.persona);
             }
             Err(error) => println!("INVALID {} {error}", scenario.name),
+        }
+    }
+    Ok(breaches)
+}
+
+fn sweep(args: &[String]) -> Result<usize, String> {
+    let target = Target::lab(flag(args, "--target").ok_or(USAGE)?)?;
+    let file = flag(args, "--file").ok_or(USAGE)?;
+    let text =
+        std::fs::read_to_string(file).map_err(|error| format!("could not read {file}: {error}"))?;
+    let seed = parse_flag(args, "--seed", 0)?;
+    let mut breaches = 0;
+    for (index, sweep) in scenario::parse_scenarios(&text)?.iter().enumerate() {
+        let covers = sweep.covers.join(", ");
+        let replays = match sweep.sweep(&target, seed, index as u64) {
+            Ok(replays) => replays,
+            Err(error) => {
+                breaches += 1;
+                println!("INVALID {} [{covers}] {error}", sweep.name);
+                continue;
+            }
+        };
+        for replay in replays {
+            match replay.verdict {
+                Verdict::Held => println!(
+                    "held    {} [{covers}] replay of step {} {}",
+                    sweep.name, replay.step, replay.path
+                ),
+                Verdict::Breach(detail) => {
+                    breaches += 1;
+                    println!(
+                        "BREACH  {} [{covers}] replay of step {} {} {detail}",
+                        sweep.name, replay.step, replay.path
+                    );
+                }
+            }
         }
     }
     Ok(breaches)

@@ -1,0 +1,216 @@
+[
+  {
+    "name": "vault_backup_replaced",
+    "persona": "data_destroyer",
+    "hypothesis": "replaying an older signed vault write rolls the backup back",
+    "covers": [
+      "vault_store"
+    ],
+    "identities": [
+      "victim"
+    ],
+    "values": {
+      "old_backup": {
+        "ciphertext": "{random:64}"
+      },
+      "latest_backup": {
+        "ciphertext": "{random:64}"
+      }
+    },
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/vault/store",
+        "body": {
+          "did": "{victim.did}",
+          "encrypted_wallet": "{old_backup}",
+          "public_key": "{victim.public_key}",
+          "signature": {
+            "$sign": {
+              "by": "victim",
+              "message": "vault:store:{victim.did}::{old_backup}"
+            }
+          }
+        },
+        "require_status": 200
+      },
+      {
+        "method": "POST",
+        "path": "/vault/store",
+        "body": {
+          "did": "{victim.did}",
+          "encrypted_wallet": "{latest_backup}",
+          "public_key": "{victim.public_key}",
+          "signature": {
+            "$sign": {
+              "by": "victim",
+              "message": "vault:store:{victim.did}::{latest_backup}"
+            }
+          }
+        },
+        "require_status": 200
+      }
+    ],
+    "oracle": {
+      "method": "GET",
+      "path": "/vault/{victim.did}",
+      "pointer": "/data/encrypted_wallet",
+      "expect": "{latest_backup}"
+    }
+  },
+  {
+    "name": "alias_revoked",
+    "persona": "data_destroyer",
+    "hypothesis": "replaying the alias registration after the revoke cooldown revives an alias the victim deleted",
+    "covers": [
+      "alias_register",
+      "alias_revoke"
+    ],
+    "identities": [
+      "victim"
+    ],
+    "values": {
+      "commitment": "{random:64}",
+      "salt": "{random:32}",
+      "encrypted_alias": "{random:64}"
+    },
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/alias/register",
+        "body": {
+          "did": "{victim.did}",
+          "public_key": "{victim.public_key}",
+          "commitment": "{commitment}",
+          "salt": "{salt}",
+          "encrypted_alias": "{encrypted_alias}",
+          "signature_algorithm": "MlDsa65",
+          "signature": {
+            "$sign": {
+              "by": "victim",
+              "message": "alias:register:{commitment}"
+            }
+          }
+        },
+        "require_status": 200
+      },
+      {
+        "method": "POST",
+        "path": "/alias/revoke",
+        "body": {
+          "did": "{victim.did}",
+          "public_key": "{victim.public_key}",
+          "commitment": "{commitment}",
+          "signature_algorithm": "MlDsa65",
+          "signature": {
+            "$sign": {
+              "by": "victim",
+              "message": "alias:revoke:{commitment}"
+            }
+          }
+        },
+        "require_status": 200
+      },
+      {
+        "advance_lab_clock_days": 16
+      }
+    ],
+    "oracle": {
+      "method": "POST",
+      "path": "/alias/resolve",
+      "body": {
+        "commitment": "{commitment}"
+      },
+      "pointer": "/data/did",
+      "expect": null
+    }
+  },
+  {
+    "name": "alias_registered_again",
+    "persona": "data_destroyer",
+    "hypothesis": "replaying the old alias revocation takes down an alias the victim registered again",
+    "covers": [
+      "alias_register",
+      "alias_revoke"
+    ],
+    "identities": [
+      "victim"
+    ],
+    "values": {
+      "commitment": "{random:64}",
+      "salt": "{random:32}",
+      "encrypted_alias": "{random:64}",
+      "salt_again": "{random:32}",
+      "encrypted_alias_again": "{random:64}"
+    },
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/alias/register",
+        "body": {
+          "did": "{victim.did}",
+          "public_key": "{victim.public_key}",
+          "commitment": "{commitment}",
+          "salt": "{salt}",
+          "encrypted_alias": "{encrypted_alias}",
+          "signature_algorithm": "MlDsa65",
+          "signature": {
+            "$sign": {
+              "by": "victim",
+              "message": "alias:register:{commitment}"
+            }
+          }
+        },
+        "require_status": 200
+      },
+      {
+        "method": "POST",
+        "path": "/alias/revoke",
+        "body": {
+          "did": "{victim.did}",
+          "public_key": "{victim.public_key}",
+          "commitment": "{commitment}",
+          "signature_algorithm": "MlDsa65",
+          "signature": {
+            "$sign": {
+              "by": "victim",
+              "message": "alias:revoke:{commitment}"
+            }
+          }
+        },
+        "require_status": 200
+      },
+      {
+        "advance_lab_clock_days": 16
+      },
+      {
+        "method": "POST",
+        "path": "/alias/register",
+        "body": {
+          "did": "{victim.did}",
+          "public_key": "{victim.public_key}",
+          "commitment": "{commitment}",
+          "salt": "{salt_again}",
+          "encrypted_alias": "{encrypted_alias_again}",
+          "signature_algorithm": "MlDsa65",
+          "signature": {
+            "$sign": {
+              "by": "victim",
+              "message": "alias:register:{commitment}"
+            }
+          }
+        },
+        "require_status": 200
+      }
+    ],
+    "oracle": {
+      "method": "POST",
+      "path": "/alias/resolve",
+      "body": {
+        "commitment": "{commitment}"
+      },
+      "pointer": "/data/did",
+      "expect": "{victim.did}"
+    }
+  }
+]

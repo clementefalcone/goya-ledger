@@ -23,6 +23,21 @@ pub struct Scenario {
     values: BTreeMap<String, Value>,
     steps: Vec<Step>,
     oracle: Read,
+    #[serde(default)]
+    pub covers: Vec<String>,
+}
+
+pub struct Replay {
+    pub step: usize,
+    pub path: String,
+    pub verdict: Verdict,
+}
+
+struct Sent {
+    step: usize,
+    method: Method,
+    path: String,
+    body: Value,
 }
 
 #[derive(Deserialize)]
@@ -144,7 +159,41 @@ impl Scenario {
         self.run(target, &mut Dice::new(seed, 2 * index + 1), true)
     }
 
-    fn run(&self, target: &Target, dice: &mut Dice, with_attack: bool) -> Result<Verdict, String> {
+    pub fn sweep(&self, target: &Target, seed: u64, index: u64) -> Result<Vec<Replay>, String> {
+        if let Some(position) = self.steps.iter().position(|step| !step.is_setup()) {
+            return Err(format!(
+                "sweep {}: step {} has no require_status, every step of a sweep is honest",
+                self.name,
+                position + 1
+            ));
+        }
+        let calls = self
+            .steps
+            .iter()
+            .filter(|step| step.call().is_some())
+            .count();
+        (0..calls)
+            .map(|replayed| {
+                let mut dice = Dice::new(seed, index * 1_000 + replayed as u64);
+                let mut context = self.context(&mut dice)?;
+                let sent = self.play(target, &mut context, true)?;
+                if let Verdict::Breach(detail) = self.observe(target, &mut context)? {
+                    return Err(format!(
+                        "the honest sequence does not reach the expected state: {detail}"
+                    ));
+                }
+                let request = &sent[replayed];
+                target_send(target, request.method, &request.path, &request.body)?;
+                Ok(Replay {
+                    step: request.step,
+                    path: request.path.clone(),
+                    verdict: self.observe(target, &mut context)?,
+                })
+            })
+            .collect()
+    }
+
+    fn context<'a>(&self, dice: &'a mut Dice) -> Result<Context<'a>, String> {
         let mut context = Context {
             identities: self
                 .identities
@@ -158,6 +207,22 @@ impl Scenario {
             let rendered = context.render(value)?;
             context.variables.insert(name.clone(), rendered);
         }
+        Ok(context)
+    }
+
+    fn run(&self, target: &Target, dice: &mut Dice, with_attack: bool) -> Result<Verdict, String> {
+        let mut context = self.context(dice)?;
+        self.play(target, &mut context, with_attack)?;
+        self.observe(target, &mut context)
+    }
+
+    fn play(
+        &self,
+        target: &Target,
+        context: &mut Context,
+        with_attack: bool,
+    ) -> Result<Vec<Sent>, String> {
+        let mut sent = vec![];
         let steps = self
             .steps
             .iter()
@@ -171,7 +236,18 @@ impl Scenario {
                 }
                 Step::Call(call) => call,
             };
-            let reply = context.send(target, step.method, &step.path, &step.body)?;
+            let path = context.interpolate(&step.path)?;
+            let body = match step.method {
+                Method::Get => Value::Null,
+                Method::Post => context.render(&step.body)?,
+            };
+            let reply = target_send(target, step.method, &path, &body)?;
+            sent.push(Sent {
+                step: index + 1,
+                method: step.method,
+                path,
+                body,
+            });
             if let Some(status) = step.require_status {
                 reply.require_ref(status, &format!("{} step {}", self.name, index + 1))?;
             }
@@ -182,6 +258,10 @@ impl Scenario {
                 context.variables.insert(name.clone(), captured);
             }
         }
+        Ok(sent)
+    }
+
+    fn observe(&self, target: &Target, context: &mut Context) -> Result<Verdict, String> {
         let read = &self.oracle;
         let reply = context.send(target, read.method, &read.path, &read.body)?;
         let observed = match reply.status {
@@ -194,6 +274,13 @@ impl Scenario {
         };
         let expected = context.render(&read.expect)?;
         Ok(expect_state(&self.hypothesis, &expected, &observed))
+    }
+}
+
+fn target_send(target: &Target, method: Method, path: &str, body: &Value) -> Result<Reply, String> {
+    match method {
+        Method::Get => target.get(path),
+        Method::Post => target.post(path, body),
     }
 }
 
@@ -212,13 +299,11 @@ impl Context<'_> {
         body: &Value,
     ) -> Result<Reply, String> {
         let path = self.interpolate(path)?;
-        match method {
-            Method::Get => target.get(&path),
-            Method::Post => {
-                let body = self.render(body)?;
-                target.post(&path, &body)
-            }
-        }
+        let body = match method {
+            Method::Get => Value::Null,
+            Method::Post => self.render(body)?,
+        };
+        target_send(target, method, &path, &body)
     }
 
     fn render(&mut self, value: &Value) -> Result<Value, String> {
