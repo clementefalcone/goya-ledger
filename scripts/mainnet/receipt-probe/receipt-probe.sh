@@ -67,7 +67,7 @@ prepare_probe() {
 }
 
 authorize_validators() {
-  local tunnel_key probe_ip id region group known_hosts=""
+  local tunnel_key probe_ip id known_hosts=""
   tunnel_key=$(probe_ssh "sudo cat /var/lib/receipt-probe/.ssh/id_ed25519.pub")
   probe_ip=$(cat "$ROOT/receipt-probe/ip")
   for id in "${VALIDATORS[@]}"; do
@@ -77,11 +77,8 @@ authorize_validators() {
       echo 'restrict,port-forwarding,permitopen=\"127.0.0.1:8080\",command=\"/usr/sbin/nologin\" $tunnel_key' |
         sudo install -o receipt-probe -g receipt-probe -m 600 /dev/stdin /var/lib/receipt-probe/.ssh/authorized_keys"
     known_hosts+="$(public_ip "$id") $("${SSH[@]}" "$(host_of "$id")" 'cut -d" " -f1,2 /etc/ssh/ssh_host_ed25519_key.pub')"$'\n'
-    region=$(cat "$ROOT/$id/region")
-    group=$(aws_in "$region" ec2 describe-instances --instance-ids "$(cat "$ROOT/$id/instance")" \
-      --query 'Reservations[0].Instances[0].SecurityGroups[0].GroupId' --output text)
-    aws_in "$region" ec2 authorize-security-group-ingress --group-id "$group" \
-      --ip-permissions "IpProtocol=tcp,FromPort=22,ToPort=22,IpRanges=[{CidrIp=$probe_ip/32,Description=$NAME-tunnel}]" >/dev/null 2>&1 || true
+    aws_in "$(cat "$ROOT/$id/region")" lightsail open-instance-public-ports --instance-name "goya-mainnet-$id" \
+      --port-info "fromPort=22,toPort=22,protocol=tcp,cidrs=$probe_ip/32" >/dev/null
   done
   printf '%s' "$known_hosts" | probe_ssh "sudo install -o receipt-probe -g receipt-probe -m 600 /dev/stdin /var/lib/receipt-probe/.ssh/known_hosts"
 }
