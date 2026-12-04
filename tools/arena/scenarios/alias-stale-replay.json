@@ -1,0 +1,120 @@
+[
+  {
+    "name": "alias_revive_after_revoke",
+    "persona": "data_destroyer",
+    "hypothesis": "replaying the victim's original alias registration after the revoke cooldown brings back an alias the victim deleted",
+    "identities": ["victim"],
+    "values": {
+      "commitment": "{random:64}",
+      "salt": "{random:32}",
+      "encrypted_alias": "{random:64}"
+    },
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/alias/register",
+        "body": {
+          "did": "{victim.did}",
+          "public_key": "{victim.public_key}",
+          "commitment": "{commitment}",
+          "salt": "{salt}",
+          "encrypted_alias": "{encrypted_alias}",
+          "signature_algorithm": "MlDsa65",
+          "signature": { "$sign": { "by": "victim", "message": "alias:register:{commitment}" } }
+        },
+        "require_status": 200
+      },
+      {
+        "method": "POST",
+        "path": "/alias/revoke",
+        "body": {
+          "did": "{victim.did}",
+          "public_key": "{victim.public_key}",
+          "commitment": "{commitment}",
+          "signature_algorithm": "MlDsa65",
+          "signature": { "$sign": { "by": "victim", "message": "alias:revoke:{commitment}" } }
+        },
+        "require_status": 200
+      },
+      { "advance_lab_clock_days": 16 },
+      {
+        "method": "POST",
+        "path": "/alias/register",
+        "body": {
+          "did": "{victim.did}",
+          "public_key": "{victim.public_key}",
+          "commitment": "{commitment}",
+          "salt": "{salt}",
+          "encrypted_alias": "{encrypted_alias}",
+          "signature_algorithm": "MlDsa65",
+          "signature": { "$sign": { "by": "victim", "message": "alias:register:{commitment}" } }
+        }
+      }
+    ],
+    "oracle": { "method": "POST", "path": "/alias/resolve", "body": { "commitment": "{commitment}" }, "pointer": "/data/did", "expect": null }
+  },
+  {
+    "name": "alias_re_revoke_after_reregister",
+    "persona": "data_destroyer",
+    "hypothesis": "replaying the victim's old alias revocation after the victim registered the alias again takes it down a second time",
+    "identities": ["victim"],
+    "values": {
+      "commitment": "{random:64}"
+    },
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/alias/register",
+        "body": {
+          "did": "{victim.did}",
+          "public_key": "{victim.public_key}",
+          "commitment": "{commitment}",
+          "salt": "{random:32}",
+          "encrypted_alias": "{random:64}",
+          "signature_algorithm": "MlDsa65",
+          "signature": { "$sign": { "by": "victim", "message": "alias:register:{commitment}" } }
+        },
+        "require_status": 200
+      },
+      {
+        "method": "POST",
+        "path": "/alias/revoke",
+        "body": {
+          "did": "{victim.did}",
+          "public_key": "{victim.public_key}",
+          "commitment": "{commitment}",
+          "signature_algorithm": "MlDsa65",
+          "signature": { "$sign": { "by": "victim", "message": "alias:revoke:{commitment}" } }
+        },
+        "require_status": 200
+      },
+      { "advance_lab_clock_days": 16 },
+      {
+        "method": "POST",
+        "path": "/alias/register",
+        "body": {
+          "did": "{victim.did}",
+          "public_key": "{victim.public_key}",
+          "commitment": "{commitment}",
+          "salt": "{random:32}",
+          "encrypted_alias": "{random:64}",
+          "signature_algorithm": "MlDsa65",
+          "signature": { "$sign": { "by": "victim", "message": "alias:register:{commitment}" } }
+        },
+        "require_status": 200
+      },
+      {
+        "method": "POST",
+        "path": "/alias/revoke",
+        "body": {
+          "did": "{victim.did}",
+          "public_key": "{victim.public_key}",
+          "commitment": "{commitment}",
+          "signature_algorithm": "MlDsa65",
+          "signature": { "$sign": { "by": "victim", "message": "alias:revoke:{commitment}" } }
+        }
+      }
+    ],
+    "oracle": { "method": "POST", "path": "/alias/resolve", "body": { "commitment": "{commitment}" }, "pointer": "/data/did", "expect": "{victim.did}" }
+  }
+]
