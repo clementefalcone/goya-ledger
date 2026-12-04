@@ -11,9 +11,9 @@ VPS_IP=162.254.32.12
 VPS_DATA=/var/lib/goya-node
 VPS_ENV=/etc/goya-node/env
 NODES=(
-  "v1 sa-east-1 arm64 t4g.micro"
-  "v2 us-east-1 arm64 t4g.micro"
-  "v3 eu-central-1 arm64 t4g.micro"
+  "v1 sa-east-1 micro_3_1"
+  "v2 us-east-1 micro_3_0"
+  "v3 eu-central-1 micro_3_0"
 )
 SHARED_SECRETS="CHECKPOINT_HMAC_SECRET|PAIRWISE_SECRET|NOTA_ISSUER_DID"
 
@@ -21,44 +21,35 @@ host_of() { echo "ubuntu@$(public_ip "$1")"; }
 write_private() { echo "sudo sh -c 'umask 077; cat > $1' && sudo chown root:goya $1 && sudo chmod 640 $1"; }
 
 launch_validator() {
-  local spec id region arch type ami instance allocation
+  local spec id region bundle
   spec=$(node_spec "$1")
-  id=$(node_field "$spec" 1); region=$(node_field "$spec" 2)
-  arch=$(node_field "$spec" 3); type=$(node_field "$spec" 4)
+  id=$(node_field "$spec" 1); region=$(node_field "$spec" 2); bundle=$(node_field "$spec" 3)
   mkdir -p "$ROOT/$id"
-  if [ ! -s "$ROOT/$id/instance" ]; then
-    ami=$(aws_in "$region" ssm get-parameter \
-      --name "/aws/service/canonical/ubuntu/server/24.04/stable/current/$arch/hvm/ebs-gp3/ami-id" \
-      --query Parameter.Value --output text)
-    instance=$(aws_in "$region" ec2 run-instances --image-id "$ami" --instance-type "$type" \
-      --key-name "$TAG" --security-group-ids "$(security_group_id "$region")" \
-      --disable-api-termination \
-      --block-device-mappings 'DeviceName=/dev/sda1,Ebs={VolumeSize=20,VolumeType=gp3,Encrypted=true,DeleteOnTermination=true}' \
-      --tag-specifications "ResourceType=instance,Tags=[{Key=project,Value=$TAG},{Key=Name,Value=$TAG-$id}]" \
-        "ResourceType=volume,Tags=[{Key=project,Value=$TAG}]" \
-      --query 'Instances[0].InstanceId' --output text)
-    echo "$instance" > "$ROOT/$id/instance"
-    echo "$region" > "$ROOT/$id/region"
-  fi
-  instance=$(cat "$ROOT/$id/instance")
-  aws_in "$region" ec2 wait instance-running --instance-ids "$instance"
-  if [ ! -s "$ROOT/$id/ip" ]; then
-    allocation=$(aws_in "$region" ec2 allocate-address --domain vpc \
-      --tag-specifications "ResourceType=elastic-ip,Tags=[{Key=project,Value=$TAG},{Key=Name,Value=$TAG-$id}]" \
-      --query AllocationId --output text)
-    aws_in "$region" ec2 associate-address --instance-id "$instance" --allocation-id "$allocation" >/dev/null
-    aws_in "$region" ec2 describe-addresses --allocation-ids "$allocation" \
-      --query 'Addresses[0].PublicIp' --output text > "$ROOT/$id/ip"
-  fi
+  aws_in "$region" lightsail get-key-pair --key-pair-name "$TAG" >/dev/null 2>&1 ||
+    aws_in "$region" lightsail import-key-pair --key-pair-name "$TAG" --public-key-base64 "$(cat "$SSH_KEY.pub")" >/dev/null
+  aws_in "$region" lightsail get-instance --instance-name "$TAG-$id" >/dev/null 2>&1 ||
+    aws_in "$region" lightsail create-instances --instance-names "$TAG-$id" --availability-zone "${region}a" \
+      --blueprint-id ubuntu_24_04 --bundle-id "$bundle" --key-pair-name "$TAG" --tags "key=project,value=$TAG" >/dev/null
+  until [ "$(aws_in "$region" lightsail get-instance --instance-name "$TAG-$id" --query instance.state.name --output text)" = running ]; do sleep 5; done
+  aws_in "$region" lightsail get-static-ip --static-ip-name "$TAG-$id-ip" >/dev/null 2>&1 || {
+    aws_in "$region" lightsail allocate-static-ip --static-ip-name "$TAG-$id-ip" >/dev/null
+    aws_in "$region" lightsail attach-static-ip --static-ip-name "$TAG-$id-ip" --instance-name "$TAG-$id" >/dev/null
+  }
+  aws_in "$region" lightsail get-static-ip --static-ip-name "$TAG-$id-ip" --query staticIp.ipAddress --output text > "$ROOT/$id/ip"
+  echo "$region" > "$ROOT/$id/region"
+}
+
+open_port() {
+  aws_in "$(cat "$ROOT/$1/region")" lightsail open-instance-public-ports --instance-name "$TAG-$1" \
+    --port-info "fromPort=$2,toPort=$2,protocol=tcp,cidrs=$3/32" >/dev/null
 }
 
 open_validator_firewall() {
-  local region id other
+  local id other
   for id in $(node_ids); do
-    region=$(cat "$ROOT/$id/region")
-    allow "$region" 22 "$(my_ip)"
-    allow "$region" "$P2P_PORT" "$VPS_IP"
-    for other in $(node_ids); do allow "$region" "$P2P_PORT" "$(public_ip "$other")"; done
+    open_port "$id" 22 "$(my_ip)"
+    open_port "$id" "$P2P_PORT" "$VPS_IP"
+    for other in $(node_ids); do [ "$other" = "$id" ] || open_port "$id" "$P2P_PORT" "$(public_ip "$other")"; done
   done
   for id in $(node_ids); do
     "${SSH[@]}" "$VPS_HOST" "sudo ufw allow proto tcp from $(public_ip "$id") to any port $P2P_PORT comment goya-$id >/dev/null"
@@ -66,12 +57,11 @@ open_validator_firewall() {
 }
 
 install_validator() {
-  local id=$1 spec arch host
-  spec=$(node_spec "$id"); arch=$(node_field "$spec" 3)
+  local id=$1 host
   host=$(host_of "$id")
   until "${SSH[@]}" "$host" true 2>/dev/null; do sleep 5; done
-  gzip -c "target/$(rust_target "$arch")/release/rust-bc" > "$ROOT/rust-bc-$arch.gz"
-  scp -q -i "$SSH_KEY" -o StrictHostKeyChecking=accept-new "$ROOT/rust-bc-$arch.gz" "$host:"
+  gzip -c target/x86_64-unknown-linux-gnu/release/rust-bc > "$ROOT/rust-bc-amd64.gz"
+  scp -q -i "$SSH_KEY" -o StrictHostKeyChecking=accept-new "$ROOT/rust-bc-amd64.gz" "$host:"
   "${SSH[@]}" "$host" 'set -e
     cloud-init status --wait >/dev/null
     sudo useradd --system --no-create-home --shell /usr/sbin/nologin goya 2>/dev/null || id goya >/dev/null
@@ -202,17 +192,19 @@ heights() {
 }
 
 OPS_REGION=us-east-1
-ROLE=goya-mainnet-node
-VPS_USER=goya-mainnet-vps
 TOPIC=goya-mainnet-alerts
+AGE_VERSION=v1.3.2
+AGE_SHA256=cbe24006683f8eb669266162894b9a522a1af52f2665fbc63a4bb032ed26ac10
 
 backup_bucket() { echo "goya-mainnet-backups-$(aws --profile "$PROFILE" sts get-caller-identity --query Account --output text)"; }
 
 ops_policy() {
+  local id=$1 bucket
+  bucket=$(backup_bucket)
   cat <<EOF
 {"Version":"2012-10-17","Statement":[
  {"Effect":"Allow","Action":"cloudwatch:PutMetricData","Resource":"*","Condition":{"StringEquals":{"cloudwatch:namespace":"Goya"}}},
- {"Effect":"Allow","Action":"s3:PutObject","Resource":"arn:aws:s3:::$(backup_bucket)/*"}]}
+ {"Effect":"Allow","Action":"s3:PutObject","Resource":["arn:aws:s3:::$bucket/ledger/$id-*","arn:aws:s3:::$bucket/keys/$id-*"]}]}
 EOF
 }
 
@@ -227,33 +219,18 @@ ensure_backup_bucket() {
     '{"Rules":[{"ID":"expire-ledger","Status":"Enabled","Filter":{"Prefix":"ledger/"},"Expiration":{"Days":30},"NoncurrentVersionExpiration":{"NoncurrentDays":30}}]}'
 }
 
-ensure_node_role() {
-  local id region
-  aws_in "$OPS_REGION" iam get-role --role-name "$ROLE" >/dev/null 2>&1 || {
-    aws_in "$OPS_REGION" iam create-role --role-name "$ROLE" --assume-role-policy-document \
-      '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"ec2.amazonaws.com"},"Action":"sts:AssumeRole"}]}' >/dev/null
-    aws_in "$OPS_REGION" iam create-instance-profile --instance-profile-name "$ROLE" >/dev/null
-    aws_in "$OPS_REGION" iam add-role-to-instance-profile --instance-profile-name "$ROLE" --role-name "$ROLE"
-    sleep 10
-  }
-  aws_in "$OPS_REGION" iam put-role-policy --role-name "$ROLE" --policy-name goya-ops --policy-document "$(ops_policy)"
-  for id in $(node_ids); do
-    region=$(cat "$ROOT/$id/region")
-    aws_in "$region" ec2 describe-iam-instance-profile-associations \
-      --filters "Name=instance-id,Values=$(cat "$ROOT/$id/instance")" --query 'IamInstanceProfileAssociations[0]' --output text | grep -q "$ROLE" ||
-      aws_in "$region" ec2 associate-iam-instance-profile --instance-id "$(cat "$ROOT/$id/instance")" \
-        --iam-instance-profile "Name=$ROLE" >/dev/null
-  done
-}
+ops_user() { [ "$1" = v0 ] && echo goya-mainnet-vps || echo "goya-mainnet-$1"; }
 
-ensure_vps_credentials() {
-  aws_in "$OPS_REGION" iam get-user --user-name "$VPS_USER" >/dev/null 2>&1 || aws_in "$OPS_REGION" iam create-user --user-name "$VPS_USER" >/dev/null
-  aws_in "$OPS_REGION" iam put-user-policy --user-name "$VPS_USER" --policy-name goya-ops --policy-document "$(ops_policy)"
-  "${SSH[@]}" "$VPS_HOST" 'sudo test -s /root/.aws/credentials' && return 0
-  aws_in "$OPS_REGION" iam create-access-key --user-name "$VPS_USER" \
+ensure_node_credentials() {
+  local id=$1 host=$2 user
+  user=$(ops_user "$id")
+  aws_in "$OPS_REGION" iam get-user --user-name "$user" >/dev/null 2>&1 || aws_in "$OPS_REGION" iam create-user --user-name "$user" >/dev/null
+  aws_in "$OPS_REGION" iam put-user-policy --user-name "$user" --policy-name goya-ops --policy-document "$(ops_policy "$id")"
+  "${SSH[@]}" "$host" 'sudo test -s /root/.aws/credentials' && return 0
+  aws_in "$OPS_REGION" iam create-access-key --user-name "$user" \
     --query 'AccessKey.[AccessKeyId,SecretAccessKey]' --output text |
     awk '{print "[default]\naws_access_key_id = " $1 "\naws_secret_access_key = " $2}' |
-    "${SSH[@]}" "$VPS_HOST" "sudo install -d -m 700 /root/.aws && sudo sh -c 'umask 077; cat > /root/.aws/credentials'"
+    "${SSH[@]}" "$host" "sudo install -d -m 700 /root/.aws && sudo sh -c 'umask 077; cat > /root/.aws/credentials'"
 }
 
 ensure_alerts() {
@@ -271,12 +248,22 @@ ensure_alerts() {
   done
 }
 
+fetch_age() {
+  local tarball="$ROOT/age-$AGE_VERSION-linux-amd64.tar.gz"
+  [ -s "$tarball" ] || curl -fsSL -o "$tarball" "https://github.com/FiloSottile/age/releases/download/$AGE_VERSION/age-$AGE_VERSION-linux-amd64.tar.gz"
+  echo "$AGE_SHA256  $tarball" | shasum -a 256 -c - >/dev/null
+  echo "$tarball"
+}
+
 install_ops() {
   local id=$1 host=$2 data_dir=$3 service=$4 recipient bucket
-  recipient=$(age-keygen -y "${BACKUP_AGE_KEY:-$HOME/.goya-backup/age.key}")
+  recipient=$(age-keygen -y "${BACKUP_AGE_KEY:-$HOME/.goya-backup/age-pq.key}")
   bucket=$(backup_bucket)
   "${SSH[@]}" "$host" "set -e
-    command -v age >/dev/null || { sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq age >/dev/null; }
+    tmp=\$(mktemp -d); cat > \$tmp/age.tar.gz
+    echo '$AGE_SHA256  '\$tmp/age.tar.gz | sha256sum -c - >/dev/null
+    tar xzf \$tmp/age.tar.gz -C \$tmp && sudo install -m 755 \$tmp/age/age /usr/local/bin/age && rm -rf \$tmp" < "$(fetch_age)"
+  "${SSH[@]}" "$host" "set -e
     command -v aws >/dev/null || sudo snap install aws-cli --classic >/dev/null
     sudo tee /usr/local/bin/goya-heartbeat >/dev/null <<'SCRIPT'
 #!/bin/sh
@@ -291,29 +278,32 @@ trap 'rm -f \$archive \$archive.age; systemctl start $service' EXIT
 systemctl stop $service
 tar czf \$archive -C $data_dir --exclude=data/signing_key_mldsa65.bin data blockchain_checkpoints
 systemctl start $service
-age -r $recipient -o \$archive.age \$archive
+/usr/local/bin/age -r $recipient -o \$archive.age \$archive
 aws s3 cp --region $OPS_REGION --only-show-errors \$archive.age s3://$bucket/ledger/$id-\$(date -u +%Y%m%dT%H%M%SZ).tar.gz.age
 SCRIPT
     sudo chmod 755 /usr/local/bin/goya-heartbeat /usr/local/bin/goya-backup
     printf 'PATH=/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin\n* * * * * root /usr/local/bin/goya-heartbeat\n' | sudo tee /etc/cron.d/goya-heartbeat >/dev/null
-    sudo cat $data_dir/data/signing_key_mldsa65.bin | age -r $recipient |
-      sudo aws s3 cp --region $OPS_REGION --only-show-errors - s3://$bucket/keys/$id-signing_key_mldsa65.bin.age"
+    for key in signing_key_mldsa65.bin attestation_key_slhdsa128s.bin; do
+      sudo cat $data_dir/data/\$key | /usr/local/bin/age -r $recipient |
+        sudo aws s3 cp --region $OPS_REGION --only-show-errors - s3://$bucket/keys/$id-\$key.age
+    done"
 }
 
 ops() {
   local id
   ensure_backup_bucket
-  ensure_node_role
-  ensure_vps_credentials
   ensure_alerts
+  ensure_node_credentials v0 "$VPS_HOST"
   install_ops v0 "$VPS_HOST" "$VPS_DATA" goya-node
-  for id in $(node_ids); do install_ops "$id" "$(host_of "$id")" /var/lib/goya goya; done
+  for id in $(node_ids); do
+    ensure_node_credentials "$id" "$(host_of "$id")"
+    install_ops "$id" "$(host_of "$id")" /var/lib/goya goya
+  done
   "${SSH[@]}" "$(host_of v1)" "printf 'PATH=/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin\n20 3 * * * root /usr/local/bin/goya-backup\n' | sudo tee /etc/cron.d/goya-backup >/dev/null"
 }
 
 provision() {
-  local region id
-  for region in $(regions); do prepare_region "$region"; done
+  local id
   for id in $(node_ids); do launch_validator "$id"; done
   open_validator_firewall
   for id in $(node_ids); do install_validator "$id"; done
