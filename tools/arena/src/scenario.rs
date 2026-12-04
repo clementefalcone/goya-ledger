@@ -81,6 +81,25 @@ struct Call {
     capture: BTreeMap<String, String>,
 }
 
+impl Call {
+    fn accept(&self, reply: &Reply, context: &mut Context, label: &str) -> Result<(), String> {
+        if let Some(required) = &self.require_status {
+            if !required.allows(reply.status) {
+                return Err(format!("{label} got {}: {}", reply.status, reply.body));
+            }
+        }
+        for (name, pointer) in &self.capture {
+            let captured = reply
+                .body
+                .pointer(pointer)
+                .cloned()
+                .ok_or_else(|| format!("{label} has nothing at {pointer}"))?;
+            context.variables.insert(name.clone(), captured);
+        }
+        Ok(())
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum RequiredStatus {
@@ -100,6 +119,8 @@ impl RequiredStatus {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Read {
+    #[serde(default)]
+    prepare: Option<Call>,
     method: Method,
     path: String,
     #[serde(default)]
@@ -132,6 +153,7 @@ impl Scenario {
             .steps
             .iter()
             .filter_map(Step::call)
+            .chain(&self.oracle.prepare)
             .map(|call| &call.path)
             .chain([&self.oracle.path]);
         let problems = [
@@ -270,29 +292,21 @@ impl Scenario {
                 path,
                 body,
             });
-            if let Some(required) = &step.require_status {
-                if !required.allows(reply.status) {
-                    return Err(format!(
-                        "{} step {} got {}: {}",
-                        self.name,
-                        index + 1,
-                        reply.status,
-                        reply.body
-                    ));
-                }
-            }
-            for (name, pointer) in &step.capture {
-                let captured = reply.body.pointer(pointer).cloned().ok_or_else(|| {
-                    format!("{} step {} has nothing at {pointer}", self.name, index + 1)
-                })?;
-                context.variables.insert(name.clone(), captured);
-            }
+            step.accept(
+                &reply,
+                context,
+                &format!("{} step {}", self.name, index + 1),
+            )?;
         }
         Ok(sent)
     }
 
     fn observe(&self, target: &Target, context: &mut Context) -> Result<Verdict, String> {
         let read = &self.oracle;
+        if let Some(call) = &read.prepare {
+            let reply = context.send(target, call.method, &call.path, &call.body)?;
+            call.accept(&reply, context, &format!("{} oracle prepare", self.name))?;
+        }
         let reply = context.send(target, read.method, &read.path, &read.body)?;
         let observed = match reply.status {
             200 => reply
