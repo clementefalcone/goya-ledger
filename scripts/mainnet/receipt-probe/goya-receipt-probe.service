@@ -1,0 +1,10 @@
+[Unit]
+Description=Goya mainnet receipt probe: notarize, fetch the receipt from another validator, verify it offline
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=receipt-probe
+WorkingDirectory=/opt/goya-receipt-probe
+ExecStart=/usr/bin/python3 /opt/goya-receipt-probe/probe.py
+TimeoutStartSec=300
