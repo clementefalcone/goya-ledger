@@ -3,10 +3,16 @@
     "name": "vault_stale_replay",
     "persona": "data_destroyer",
     "hypothesis": "replaying an older signed vault write after a newer one rolls the backup back",
-    "identities": ["victim"],
+    "identities": [
+      "victim"
+    ],
     "values": {
-      "old_backup": { "ciphertext": "{random:64}" },
-      "latest_backup": { "ciphertext": "{random:64}" }
+      "old_backup": {
+        "ciphertext": "{random:64}"
+      },
+      "latest_backup": {
+        "ciphertext": "{random:64}"
+      }
     },
     "steps": [
       {
@@ -16,7 +22,12 @@
           "did": "{victim.did}",
           "encrypted_wallet": "{old_backup}",
           "public_key": "{victim.public_key}",
-          "signature": { "$sign": { "by": "victim", "message": "vault:store:{victim.did}::{old_backup}" } }
+          "signature": {
+            "$sign": {
+              "by": "victim",
+              "message": "vault:store:{victim.did}::{old_backup}"
+            }
+          }
         },
         "require_status": 200
       },
@@ -27,7 +38,12 @@
           "did": "{victim.did}",
           "encrypted_wallet": "{latest_backup}",
           "public_key": "{victim.public_key}",
-          "signature": { "$sign": { "by": "victim", "message": "vault:store:{victim.did}::{latest_backup}" } }
+          "signature": {
+            "$sign": {
+              "by": "victim",
+              "message": "vault:store:{victim.did}::{latest_backup}"
+            }
+          }
         },
         "require_status": 200
       },
@@ -38,10 +54,42 @@
           "did": "{victim.did}",
           "encrypted_wallet": "{old_backup}",
           "public_key": "{victim.public_key}",
-          "signature": { "$sign": { "by": "victim", "message": "vault:store:{victim.did}::{old_backup}" } }
+          "signature": {
+            "$sign": {
+              "by": "victim",
+              "message": "vault:store:{victim.did}::{old_backup}"
+            }
+          }
         }
       }
     ],
-    "oracle": { "method": "GET", "path": "/vault/{victim.did}", "pointer": "/data/encrypted_wallet", "expect": "{latest_backup}" }
+    "oracle": {
+      "prepare": {
+        "method": "POST",
+        "path": "/vault/challenge",
+        "body": {
+          "did": "{victim.did}"
+        },
+        "require_status": 200,
+        "capture": {
+          "challenge": "/data/challenge"
+        }
+      },
+      "method": "POST",
+      "path": "/vault/read",
+      "body": {
+        "did": "{victim.did}",
+        "challenge": "{challenge}",
+        "public_key": "{victim.public_key}",
+        "signature": {
+          "$sign": {
+            "by": "victim",
+            "message": "goya/vault/read/v1:{victim.did}:{challenge}"
+          }
+        }
+      },
+      "pointer": "/data/encrypted_wallet",
+      "expect": "{latest_backup}"
+    }
   }
 ]

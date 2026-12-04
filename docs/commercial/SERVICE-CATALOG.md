@@ -299,8 +299,8 @@ Data structure for the frontend that offers Goya Ledger services. Each service i
 | Method | Path | Description |
 |--------|------|-------------|
 | POST | `/api/v1/vault/store` | Almacenar wallet encriptada |
-| GET | `/api/v1/vault/{did}` | Recuperar por DID |
-| POST | `/api/v1/vault/recover` | Recuperar via recovery key |
+| POST | `/api/v1/vault/challenge` | Desafío de un solo uso para leer |
+| POST | `/api/v1/vault/read` | Leer la wallet con el desafío firmado por el dueño |
 
 **use_cases:**
 - Backup de wallets de estudiantes

@@ -106,7 +106,6 @@ if [[ ! -f /etc/cerulean/node.env ]]; then
 # ORG_ID=my-org
 # ACL_MODE=strict
 # BOOTSTRAP_NODES=10.0.1.10:8081,10.0.1.11:8081
-# VAULT_RECOVERY_SECRET=<generate with: openssl rand -hex 32>
 ENVEOF
     echo "  Config: /etc/cerulean/node.env"
 fi

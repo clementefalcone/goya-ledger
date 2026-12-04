@@ -219,8 +219,8 @@
       "tiers": ["business", "enterprise"],
       "endpoints": [
         { "method": "POST", "path": "/api/v1/vault/store", "description": "Almacenar wallet" },
-        { "method": "GET", "path": "/api/v1/vault/{did}", "description": "Recuperar por DID" },
-        { "method": "POST", "path": "/api/v1/vault/recover", "description": "Recuperar via recovery key" }
+        { "method": "POST", "path": "/api/v1/vault/challenge", "description": "Desafío de un solo uso para leer" },
+        { "method": "POST", "path": "/api/v1/vault/read", "description": "Leer la wallet con el desafío firmado por el dueño" }
       ],
       "use_cases": [
         "Backup de wallets de estudiantes",
