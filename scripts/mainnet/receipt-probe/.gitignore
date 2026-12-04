@@ -1,0 +1,7 @@
+identity.json
+last-receipt.json
+validator_hosts
+validator_keys
+attester_keys
+goya-sign
+goya-verify-receipt
