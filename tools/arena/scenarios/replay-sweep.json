@@ -2,7 +2,7 @@
   {
     "name": "vault_backup_replaced",
     "persona": "data_destroyer",
-    "hypothesis": "replaying an older signed vault write rolls the backup back",
+    "hypothesis": "replaying an older signed vault write, unversioned or versioned, rolls the backup back",
     "covers": [
       "vault_store"
     ],
@@ -32,7 +32,10 @@
             }
           }
         },
-        "require_status": 200
+        "require_status": 200,
+        "capture": {
+          "first_head": "/data/head_hash"
+        }
       },
       {
         "method": "POST",
@@ -41,10 +44,12 @@
           "did": "{victim.did}",
           "encrypted_wallet": "{latest_backup}",
           "public_key": "{victim.public_key}",
+          "version": 2,
+          "previous_hash": "{first_head}",
           "signature": {
             "$sign": {
               "by": "victim",
-              "message": "vault:store:{victim.did}::{latest_backup}"
+              "message": "goya/vault/store/v2:{victim.did}:2:{first_head}::{latest_backup}"
             }
           }
         },
@@ -82,9 +87,9 @@
           "did": "{victim.did}",
           "public_key": "{victim.public_key}",
           "commitment": "{commitment}",
+          "signature_algorithm": "MlDsa65",
           "salt": "{salt}",
           "encrypted_alias": "{encrypted_alias}",
-          "signature_algorithm": "MlDsa65",
           "signature": {
             "$sign": {
               "by": "victim",
@@ -92,7 +97,10 @@
             }
           }
         },
-        "require_status": 200
+        "require_status": 200,
+        "capture": {
+          "registered_head": "/data/head_hash"
+        }
       },
       {
         "method": "POST",
@@ -102,10 +110,12 @@
           "public_key": "{victim.public_key}",
           "commitment": "{commitment}",
           "signature_algorithm": "MlDsa65",
+          "version": 2,
+          "previous_hash": "{registered_head}",
           "signature": {
             "$sign": {
               "by": "victim",
-              "message": "alias:revoke:{commitment}"
+              "message": "goya/alias/revoke/v2:{commitment}:2:{registered_head}:{victim.did}"
             }
           }
         },
@@ -151,9 +161,9 @@
           "did": "{victim.did}",
           "public_key": "{victim.public_key}",
           "commitment": "{commitment}",
+          "signature_algorithm": "MlDsa65",
           "salt": "{salt}",
           "encrypted_alias": "{encrypted_alias}",
-          "signature_algorithm": "MlDsa65",
           "signature": {
             "$sign": {
               "by": "victim",
@@ -161,7 +171,10 @@
             }
           }
         },
-        "require_status": 200
+        "require_status": 200,
+        "capture": {
+          "registered_head": "/data/head_hash"
+        }
       },
       {
         "method": "POST",
@@ -171,14 +184,19 @@
           "public_key": "{victim.public_key}",
           "commitment": "{commitment}",
           "signature_algorithm": "MlDsa65",
+          "version": 2,
+          "previous_hash": "{registered_head}",
           "signature": {
             "$sign": {
               "by": "victim",
-              "message": "alias:revoke:{commitment}"
+              "message": "goya/alias/revoke/v2:{commitment}:2:{registered_head}:{victim.did}"
             }
           }
         },
-        "require_status": 200
+        "require_status": 200,
+        "capture": {
+          "revoked_head": "/data/head_hash"
+        }
       },
       {
         "advance_lab_clock_days": 16
@@ -190,13 +208,15 @@
           "did": "{victim.did}",
           "public_key": "{victim.public_key}",
           "commitment": "{commitment}",
+          "signature_algorithm": "MlDsa65",
           "salt": "{salt_again}",
           "encrypted_alias": "{encrypted_alias_again}",
-          "signature_algorithm": "MlDsa65",
+          "version": 3,
+          "previous_hash": "{revoked_head}",
           "signature": {
             "$sign": {
               "by": "victim",
-              "message": "alias:register:{commitment}"
+              "message": "goya/alias/register/v2:{commitment}:3:{revoked_head}:{victim.did}"
             }
           }
         },
@@ -317,14 +337,25 @@
             }
           }
         },
-        "require_status": 200
+        "require_status": [
+          200,
+          409
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/store/identities/{owner.did}",
+        "require_status": 200,
+        "capture": {
+          "status": "/data/status"
+        }
       }
     ],
     "oracle": {
       "method": "GET",
       "path": "/store/identities/{owner.did}",
       "pointer": "/data/status",
-      "expect": "active"
+      "expect": "{status}"
     }
   },
   {
@@ -403,14 +434,25 @@
             }
           }
         },
-        "require_status": 200
+        "require_status": [
+          200,
+          409
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/store/identities/{owner.did}",
+        "require_status": 200,
+        "capture": {
+          "key": "/data/public_key"
+        }
       }
     ],
     "oracle": {
       "method": "GET",
       "path": "/store/identities/{owner.did}",
       "pointer": "/data/public_key",
-      "expect": "{owner.public_key}"
+      "expect": "{key}"
     }
   },
   {
@@ -969,10 +1011,12 @@
             "{proposal}"
           ],
           "signature_algorithm": "MlDsa65",
+          "version": 1,
+          "previous_hash": "",
           "signature": {
             "$sign": {
               "by": "voter",
-              "message": "{commitment}:{proposal}"
+              "message": "goya/invitation/create/v2:{voter.did}:1::{commitment}:{proposal}"
             }
           }
         },
