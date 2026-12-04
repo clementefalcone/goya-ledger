@@ -1,4 +1,5 @@
 use crate::identity::did::{did_from_pubkey_hex, did_matches_pubkey};
+use crate::identity::state_version::{is_retired_key, retire_key};
 use crate::storage::errors::{StorageError, StorageResult};
 use crate::storage::traits::{BlockStore, IdentityRecord};
 
@@ -215,6 +216,19 @@ pub fn check_rotate(
             request.did
         )));
     }
+    let current_key_id = did_from_pubkey_hex(&record.public_key);
+    let new_key_id = did_from_pubkey_hex(request.new_public_key);
+    for key_id in [new_key_id.as_str(), request.new_recovery_commitment] {
+        let is_retired = is_retired_key(store, request.did, key_id).map_err(|e| {
+            IdentityOpError::Conflict(format!("reading retired keys of {}: {e}", request.did))
+        })?;
+        if is_retired || key_id == request.did || key_id == current_key_id {
+            return Err(IdentityOpError::Conflict(format!(
+                "key {key_id} already served identity {}; a rotation only brings keys it never used",
+                request.did
+            )));
+        }
+    }
     let message = rotate_message(
         request.did,
         request.new_public_key,
@@ -272,6 +286,10 @@ pub fn apply_rotate(
         return Ok(());
     }
     let record = store.read_identity(request.did)?;
+    retire_key(store, request.did, &did_from_pubkey_hex(&record.public_key))?;
+    if let Some(commitment) = &record.recovery_commitment {
+        retire_key(store, request.did, commitment)?;
+    }
     let new_algorithm = crate::signature::verify::infer_algorithm_from_key(request.new_public_key);
     store.write_identity(&IdentityRecord {
         public_key: request.new_public_key.to_string(),
@@ -846,6 +864,60 @@ mod tests {
         apply_rotate(&store, &rotation.request(), 700).unwrap();
         apply_rotate(&store, &rotation.request(), 800).unwrap();
         assert_eq!(store.read_identity(&owner.did).unwrap().updated_at, 700);
+    }
+
+    #[test]
+    fn rotation_refuses_a_spent_recovery_commitment() {
+        let store = MemoryStore::new();
+        let (owner, recovery_a, first_key, recovery_b, last_key) = (
+            Owner::ml_dsa(),
+            Owner::ml_dsa(),
+            Owner::ml_dsa(),
+            Owner::ml_dsa(),
+            Owner::ml_dsa(),
+        );
+        register_with_recovery(&store, &owner, &recovery_a);
+        let first = Rotation::signed(&owner, &recovery_a, &first_key, &recovery_b);
+        apply_rotate(&store, &first.request(), 700).unwrap();
+        let back = Rotation::signed(&owner, &recovery_b, &last_key, &recovery_a);
+        assert!(matches!(
+            check_rotate(&store, &back.request()),
+            Err(IdentityOpError::Conflict(_))
+        ));
+    }
+
+    #[test]
+    fn a_revoked_identity_cannot_rotate_back_to_its_own_key() {
+        let store = MemoryStore::new();
+        let (owner, recovery, next) = (Owner::ml_dsa(), Owner::ml_dsa(), Owner::ml_dsa());
+        register_with_recovery(&store, &owner, &recovery);
+        let revocation = owner.sign(&revoke_message(&owner.did));
+        apply_revoke(&store, &owner.did, 500, &revocation).unwrap();
+        let same_key = Rotation::signed(&owner, &recovery, &owner, &next);
+        assert!(matches!(
+            check_rotate(&store, &same_key.request()),
+            Err(IdentityOpError::Conflict(_))
+        ));
+    }
+
+    #[test]
+    fn an_old_revocation_stays_dead_after_recovery() {
+        let store = MemoryStore::new();
+        let (owner, recovery, successor, next) = (
+            Owner::ml_dsa(),
+            Owner::ml_dsa(),
+            Owner::ml_dsa(),
+            Owner::ml_dsa(),
+        );
+        register_with_recovery(&store, &owner, &recovery);
+        let revocation = owner.sign(&revoke_message(&owner.did));
+        apply_revoke(&store, &owner.did, 500, &revocation).unwrap();
+        let recovered = Rotation::signed(&owner, &recovery, &successor, &next);
+        apply_rotate(&store, &recovered.request(), 700).unwrap();
+        assert!(matches!(
+            check_revoke(&store, &owner.did, &revocation),
+            Err(IdentityOpError::BadSignature(_))
+        ));
     }
 
     fn legacy_unsigned_record() -> IdentityRecord {
