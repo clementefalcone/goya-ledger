@@ -1,6 +1,6 @@
 # Diseño: versión firmada para el estado que cambia (bóveda y alias)
 
-Estado: propuesta para decisión de los fundadores. No implementado.
+Estado: aprobado por los fundadores el 2026-12-04 (§8). Pendiente de implementación.
 Origen: Goya Arena. Hallazgo #1 (bóveda, severidad alta) y hallazgo de alias (severidad media), los dos medidos en laboratorio.
 
 ## 1. Problema
@@ -41,9 +41,10 @@ Queda un borde: hoy solo se prohíbe repetir el compromiso **vigente**, no uno y
 
 ## 4. Transición
 
-1. **Doble formato.** El nodo acepta `v2` y el formato viejo. El candado por DID cierra el ataque para cada usuario apenas manda su primer `v2`.
-2. **Se actualizan los clientes:** la wallet de Saturnus (bóveda y alias) y los SDKs. Antes de firmar leen `version` y `head_hash`.
-3. **Corte.** Cuando no quede tráfico sin versión (medido en los logs del nodo), el formato viejo se rechaza para todos.
+1. **Doble formato por 2 semanas** desde el despliegue. El nodo acepta `v2` y el formato viejo. El candado por DID está activo desde el primer día y cierra el ataque para cada usuario apenas manda su primer `v2`.
+2. **Registro de pedidos sin versión.** Cada pedido en formato viejo deja una línea de log estructurada con el endpoint y la app que lo envía (`User-Agent`), sin el DID ni el contenido. Con esos datos se decide el corte.
+3. **Se actualizan los clientes:** la wallet de Saturnus (bóveda y alias) y los SDKs. Antes de firmar leen `version` y `head_hash`.
+4. **Corte.** Al cumplirse las 2 semanas, y cuando el registro muestre que ya no llegan pedidos sin versión, el formato viejo se rechaza para todos.
 
 Recursos existentes sin versión: se tratan como versión 0 con `head_hash` vacío.
 
@@ -63,22 +64,24 @@ Criterio de cierre: `vault-stale-replay.json` y `alias-stale-replay.json` pasan 
 
 ## 7. Privacidad
 
-Revocar un alias es la forma de suprimirlo. Que un tercero pueda revivirlo contradice ese derecho. La referencia que aplica depende de dónde estén los clientes reales:
+Revocar un alias es la forma de suprimirlo. Que un tercero pueda revivirlo contradice ese derecho. La documentación pública cita las dos referencias:
 
-- **Chile:** Ley 19.628 sobre protección de la vida privada, modificada por la Ley 21.719, que reconoce el derecho de supresión. Confirmar con el abogado del equipo la fecha de vigencia y el artículo exacto.
-- **Unión Europea:** RGPD (GDPR), art. 17, solo si hay titulares en la UE (entidad en Estonia).
+- **Chile (referencia principal):** Ley 19.628 sobre protección de la vida privada, modificada por la Ley 21.719, que reconoce el derecho de supresión.
+- **Unión Europea:** RGPD (GDPR), art. 17, para titulares en la UE (entidad en Estonia).
+
+El abogado del equipo valida la redacción, la fecha de vigencia y el artículo exacto antes de publicarla.
 
 La versión y el hash anterior no son datos personales: son un entero y un hash de un estado ya cifrado o comprometido. No cambia el modelo de borrado (destruir la sal sigue siendo la supresión).
 
-## 8. Decisiones para los fundadores
+## 8. Decisiones de los fundadores (2026-12-04)
 
-1. ¿Se aprueba el mecanismo común (versión + hash anterior + contexto `v2` + candado por DID) para bóveda y alias?
-2. ¿Se incluye el registro de compromisos de recuperación gastados (§3)?
-3. Plazo del doble formato y quién actualiza la wallet y los SDKs.
-4. ¿Ley chilena, RGPD o ambas como referencia en la documentación pública?
+1. **Mecanismo común:** aprobado (versión + hash anterior + contexto `v2` + candado por DID) para bóveda y alias.
+2. **Registro de compromisos de recuperación gastados (§3):** aprobado.
+3. **Transición:** doble formato por 2 semanas, con el candado por DID activo desde el primer día y registro de cada pedido sin versión (app y endpoint) para decidir el corte con datos (§4). El equipo de ingeniería actualiza los SDKs y las apps propias, incluida la wallet de Saturnus.
+4. **Privacidad:** ambas referencias; la ley chilena como principal y el RGPD para titulares en la UE. El abogado valida la redacción (§7).
 
 ## 9. No objetivos
 
 - No cambia el cifrado de la bóveda ni el contenido del alias.
 - No toca el consenso: es una regla de validación del handler.
-- Nada se implementa hasta la decisión de los fundadores.
+- No se agregan formatos ni mecanismos fuera de los aprobados en §8.
