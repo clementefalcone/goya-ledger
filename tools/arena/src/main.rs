@@ -27,13 +27,14 @@ const USAGE: &str = "usage:
   goya-arena consensus --nodes <url>,<url>,<url>,<url> [--seed N]
   goya-arena propose  --persona <name> --out <file.json> [--count N] [--max-tokens N] [--model id]
   goya-arena scenario --target <lab-node-api-url> --file <file.json> [--seed N]
-  goya-arena sweep    --target <lab-node-api-url> --file <file.json> [--seed N]";
+  goya-arena sweep    --target <lab-node-api-url> --file <file.json> [--seed N]
+  goya-arena did      --seed <64-hex>";
 
 type Command = fn(&[String]) -> Result<usize, String>;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let commands: [(&str, Command); 7] = [
+    let commands: [(&str, Command); 8] = [
         ("run", run),
         ("replay", replay),
         ("repair", repair),
@@ -41,6 +42,7 @@ fn main() -> ExitCode {
         ("propose", propose),
         ("scenario", scenario),
         ("sweep", sweep),
+        ("did", did),
     ];
     let command = commands
         .iter()
@@ -302,6 +304,12 @@ fn sweep(args: &[String]) -> Result<usize, String> {
         }
     }
     Ok(breaches)
+}
+
+fn did(args: &[String]) -> Result<usize, String> {
+    let seed = flag(args, "--seed").ok_or(USAGE)?;
+    println!("{}", identity::Identity::from_hex_seed(seed)?.did);
+    Ok(0)
 }
 
 fn flag<'a>(args: &'a [String], name: &str) -> Option<&'a str> {

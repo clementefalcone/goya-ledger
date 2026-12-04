@@ -7,7 +7,7 @@ use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 
 const MAX_IDENTITIES: usize = 4;
-const MAX_STEPS: usize = 12;
+const MAX_STEPS: usize = 16;
 const MAX_RANDOM_HEX: usize = 64;
 const LAB_CLOCK_FILE: &str = "ARENA_LAB_CLOCK_FILE";
 const SECONDS_PER_DAY: u64 = 86_400;
@@ -19,6 +19,8 @@ pub struct Scenario {
     pub persona: String,
     pub hypothesis: String,
     identities: Vec<String>,
+    #[serde(default)]
+    seeded_identities: BTreeMap<String, String>,
     #[serde(default)]
     values: BTreeMap<String, Value>,
     steps: Vec<Step>,
@@ -74,9 +76,25 @@ struct Call {
     #[serde(default)]
     body: Value,
     #[serde(default)]
-    require_status: Option<u16>,
+    require_status: Option<RequiredStatus>,
     #[serde(default)]
     capture: BTreeMap<String, String>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum RequiredStatus {
+    One(u16),
+    AnyOf(Vec<u16>),
+}
+
+impl RequiredStatus {
+    fn allows(&self, status: u16) -> bool {
+        match self {
+            RequiredStatus::One(required) => *required == status,
+            RequiredStatus::AnyOf(allowed) => allowed.contains(&status),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -130,7 +148,7 @@ impl Scenario {
             ),
             (
                 (1..=MAX_STEPS).contains(&self.steps.len()),
-                "needs 1 to 12 steps",
+                "needs 1 to 16 steps",
             ),
             (
                 paths.clone().all(|path| path.starts_with('/')),
@@ -194,12 +212,16 @@ impl Scenario {
     }
 
     fn context<'a>(&self, dice: &'a mut Dice) -> Result<Context<'a>, String> {
+        let mut identities: BTreeMap<String, Identity> = self
+            .identities
+            .iter()
+            .map(|name| (name.clone(), Identity::from_seed(dice.bytes())))
+            .collect();
+        for (name, seed) in &self.seeded_identities {
+            identities.insert(name.clone(), Identity::from_hex_seed(seed)?);
+        }
         let mut context = Context {
-            identities: self
-                .identities
-                .iter()
-                .map(|name| (name.clone(), Identity::from_seed(dice.bytes())))
-                .collect(),
+            identities,
             variables: BTreeMap::new(),
             dice,
         };
@@ -248,8 +270,16 @@ impl Scenario {
                 path,
                 body,
             });
-            if let Some(status) = step.require_status {
-                reply.require_ref(status, &format!("{} step {}", self.name, index + 1))?;
+            if let Some(required) = &step.require_status {
+                if !required.allows(reply.status) {
+                    return Err(format!(
+                        "{} step {} got {}: {}",
+                        self.name,
+                        index + 1,
+                        reply.status,
+                        reply.body
+                    ));
+                }
             }
             for (name, pointer) in &step.capture {
                 let captured = reply.body.pointer(pointer).cloned().ok_or_else(|| {
@@ -370,6 +400,12 @@ impl Context<'_> {
     }
 
     fn resolve(&mut self, token: &str) -> Result<Value, String> {
+        if let Some(seconds) = token.strip_prefix("lab_time:") {
+            let seconds: u64 = seconds
+                .parse()
+                .map_err(|_| format!("{{{token}}} needs whole seconds after lab_time:"))?;
+            return Ok(Value::from(lab_now()? + seconds));
+        }
         if let Some(length) = token.strip_prefix("random:") {
             let length: usize = length
                 .parse()
@@ -400,18 +436,34 @@ fn advance_lab_clock(days: u64) -> Result<(), String> {
     move_clock(std::path::Path::new(&path), days)
 }
 
-fn move_clock(path: &std::path::Path, days: u64) -> Result<(), String> {
+fn lab_now() -> Result<u64, String> {
+    let path = std::env::var(LAB_CLOCK_FILE).map_err(|_| {
+        format!(
+            "lab_time needs {LAB_CLOCK_FILE}, the libfaketime timestamp file the lab node reads"
+        )
+    })?;
+    let since_epoch = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|error| format!("system clock is before 1970: {error}"))?;
+    Ok(since_epoch.as_secs() + clock_offset(std::path::Path::new(&path))?)
+}
+
+fn clock_offset(path: &std::path::Path) -> Result<u64, String> {
     let shown = path.display();
-    let offset_secs = match std::fs::read_to_string(path) {
+    match std::fs::read_to_string(path) {
         Ok(text) => text
             .trim()
             .trim_start_matches('+')
             .parse::<u64>()
-            .map_err(|_| format!("{shown} holds {text:?}, not a +seconds offset"))?,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => 0,
-        Err(error) => return Err(format!("could not read the lab clock {shown}: {error}")),
-    };
-    let moved = offset_secs + days * SECONDS_PER_DAY;
+            .map_err(|_| format!("{shown} holds {text:?}, not a +seconds offset")),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(0),
+        Err(error) => Err(format!("could not read the lab clock {shown}: {error}")),
+    }
+}
+
+fn move_clock(path: &std::path::Path, days: u64) -> Result<(), String> {
+    let shown = path.display();
+    let moved = clock_offset(path)? + days * SECONDS_PER_DAY;
     std::fs::write(path, format!("+{moved}\n"))
         .map_err(|error| format!("could not move the lab clock {shown}: {error}"))
 }
