@@ -218,12 +218,22 @@ fn deliver(
         now_secs(),
     )?;
     let did_key = wallet.did_key()?;
-    let twin = IssuedCredential {
-        compact: post_quantum_twin(&issued.compact, &did_key)?,
-        vct: issued.vct.clone(),
-        issued_at: issued.issued_at,
-        expires_at: issued.expires_at,
+    let twin = match request["wants_post_quantum_twin"].as_bool() {
+        Some(true) => Some(IssuedCredential {
+            compact: post_quantum_twin(&issued.compact, &did_key)?,
+            vct: issued.vct.clone(),
+            issued_at: issued.issued_at,
+            expires_at: issued.expires_at,
+        }),
+        _ => None,
     };
+    let mut delivery = serde_json::json!({ "credential": issued.compact });
+    if let Some(twin) = &twin {
+        delivery["post_quantum_twin"] = serde_json::json!({
+            "credential": twin.compact,
+            "issuer_public_key": wallet.public_key_hex,
+        });
+    }
 
     let client = http_client();
     let resp = client
@@ -231,19 +241,18 @@ fn deliver(
             "{node}/api/v1/issuers/{}/issuances/{transaction_id}",
             wallet.did
         ))
-        .json(&serde_json::json!({
-            "credential": issued.compact,
-            "post_quantum_twin": {
-                "credential": twin.compact,
-                "issuer_public_key": wallet.public_key_hex,
-            },
-        }))
+        .json(&delivery)
         .send()
         .map_err(|e| format!("Failed to connect to node at {node}: {e}"))?;
     read_json(resp)?;
 
-    println!("Credential delivered for {transaction_id} (ES256 + ML-DSA-65)");
-    for credential in [&issued, &twin] {
+    let signatures = if twin.is_some() {
+        "ES256 + ML-DSA-65"
+    } else {
+        "ES256"
+    };
+    println!("Credential delivered for {transaction_id} ({signatures})");
+    for credential in std::iter::once(&issued).chain(twin.as_ref()) {
         let anchor = sign_anchor(&did_key, &wallet.did, credential)?;
         let mut body = serde_json::to_value(&anchor).map_err(|e| e.to_string())?;
         body["issuer_public_key"] = wallet.public_key_hex.clone().into();

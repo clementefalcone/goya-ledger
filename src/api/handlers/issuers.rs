@@ -184,6 +184,7 @@ struct PendingIssuanceView {
     configuration_id: String,
     vct: Option<String>,
     holder_jwk: serde_json::Value,
+    wants_post_quantum_twin: bool,
     created_at: u64,
 }
 
@@ -219,6 +220,7 @@ pub async fn list_pending_issuances(
             vct: configuration_vct(&issuance.grant.configuration_id),
             configuration_id: issuance.grant.configuration_id,
             holder_jwk: issuance.holder_jwk,
+            wants_post_quantum_twin: issuance.wants_post_quantum_twin,
             created_at: issuance.created_at,
         })
         .collect();
@@ -372,6 +374,12 @@ pub async fn deliver_issuance(
         post_quantum_twin,
     } = body.into_inner();
     verify_delivered_credential(&credential, &registration, &issuance)?;
+    if post_quantum_twin.is_some() && !issuance.wants_post_quantum_twin {
+        return Err(invalid_credential(
+            "post_quantum_twin",
+            format!("the holder of {transaction_id} did not ask for a post-quantum twin; deliver the ES256 credential alone"),
+        ));
+    }
     if let Some(twin) = &post_quantum_twin {
         let store = get_channel_store(&state, ISSUER_CHANNEL)?;
         verify_post_quantum_twin(store.as_ref(), &did, &credential, twin)?;
@@ -394,7 +402,7 @@ pub async fn deliver_issuance(
 mod tests {
     use super::*;
     use crate::api::handlers::oid4vci::{
-        deferred_credential_endpoint, AccessTokenStore, IssuanceGrant,
+        deferred_credential_endpoint, AccessTokenStore, HolderRequest, IssuanceGrant,
     };
     use crate::identity::issuer_credentials::post_quantum_twin;
     use crate::identity::issuer_keys::{credential_key_message, p256_public_jwk};
@@ -617,7 +625,14 @@ mod tests {
         };
         let access_token = tokens.issue(grant.clone(), 3600);
         let holder_jwk = holder_jwk();
-        let transaction_id = pending.record(&access_token, grant, holder_jwk.clone());
+        let transaction_id = pending.record(
+            &access_token,
+            grant,
+            HolderRequest {
+                holder_jwk: holder_jwk.clone(),
+                wants_post_quantum_twin: false,
+            },
+        );
         OpenIssuance {
             access_token,
             transaction_id,
@@ -754,7 +769,22 @@ mod tests {
         let issuer = issuer();
         let credential_key = EcdsaP256SigningProvider::generate();
         register_key!(&app, &issuer, &credential_key);
-        let issuance = open_issuance(&tokens, &pending, &issuer.did);
+        let unrequested = open_issuance(&tokens, &pending, &issuer.did);
+        let issuance = OpenIssuance {
+            transaction_id: pending.record(
+                &unrequested.access_token,
+                IssuanceGrant {
+                    issuer_did: issuer.did.clone(),
+                    configuration_id: PID_CONFIGURATION.to_string(),
+                },
+                HolderRequest {
+                    holder_jwk: unrequested.holder_jwk.clone(),
+                    wants_post_quantum_twin: true,
+                },
+            ),
+            access_token: unrequested.access_token.clone(),
+            holder_jwk: unrequested.holder_jwk.clone(),
+        };
         let iss = issuer_url(&issuer.did);
         let credential = sd_jwt_vc(&credential_key, &iss, PID_VCT, &issuance.holder_jwk);
         let twin = post_quantum_twin(&credential, &issuer.key).unwrap();
@@ -790,6 +820,19 @@ mod tests {
         for (body, status) in &refusals {
             assert_eq!(post_status!(&app, &uri, body), *status);
         }
+        let unrequested_uri = format!(
+            "/api/v1/issuers/{}/issuances/{}",
+            issuer.did, unrequested.transaction_id
+        );
+        assert_eq!(
+            post_status!(&app, &unrequested_uri, &delivery(&twin, &issuer.public_key)),
+            400
+        );
+        assert!(pending
+            .find(&unrequested.transaction_id)
+            .unwrap()
+            .credentials
+            .is_empty());
         assert_eq!(
             post_status!(&app, &uri, &delivery(&twin, &issuer.public_key)),
             200
