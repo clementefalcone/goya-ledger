@@ -525,8 +525,14 @@ pub struct PendingIssuance {
     pub access_token: String,
     pub grant: IssuanceGrant,
     pub holder_jwk: serde_json::Value,
+    pub wants_post_quantum_twin: bool,
     pub created_at: u64,
-    pub credential: Option<String>,
+    pub credentials: Vec<String>,
+}
+
+pub struct HolderRequest {
+    pub holder_jwk: serde_json::Value,
+    pub wants_post_quantum_twin: bool,
 }
 
 pub struct PendingIssuanceStore {
@@ -544,7 +550,7 @@ impl PendingIssuanceStore {
         &self,
         access_token: &str,
         grant: IssuanceGrant,
-        holder_jwk: serde_json::Value,
+        holder: HolderRequest,
     ) -> String {
         let transaction_id = format!("goya_tx_{}", generate_random_hex());
         let now = now_secs();
@@ -555,9 +561,10 @@ impl PendingIssuanceStore {
             PendingIssuance {
                 access_token: access_token.to_string(),
                 grant,
-                holder_jwk,
+                holder_jwk: holder.holder_jwk,
+                wants_post_quantum_twin: holder.wants_post_quantum_twin,
                 created_at: now,
-                credential: None,
+                credentials: Vec::new(),
             },
         );
         transaction_id
@@ -577,21 +584,25 @@ impl PendingIssuanceStore {
             .unwrap()
             .iter()
             .filter(|(_, issuance)| {
-                issuance.grant.issuer_did == issuer_did && issuance.credential.is_none()
+                issuance.grant.issuer_did == issuer_did && issuance.credentials.is_empty()
             })
             .map(|(transaction_id, issuance)| (transaction_id.clone(), issuance.clone()))
             .collect()
     }
 
-    pub fn deliver(&self, transaction_id: &str, credential: String) -> Result<(), &'static str> {
+    pub fn deliver(
+        &self,
+        transaction_id: &str,
+        credentials: Vec<String>,
+    ) -> Result<(), &'static str> {
         let mut issuances = self.issuances_by_transaction.lock().unwrap();
         let issuance = issuances
             .get_mut(transaction_id)
             .ok_or("unknown transaction_id")?;
-        if issuance.credential.is_some() {
+        if !issuance.credentials.is_empty() {
             return Err("credential already delivered");
         }
-        issuance.credential = Some(credential);
+        issuance.credentials = credentials;
         Ok(())
     }
 
@@ -599,18 +610,18 @@ impl PendingIssuanceStore {
         &self,
         access_token: &str,
         transaction_id: &str,
-    ) -> Result<Option<String>, &'static str> {
+    ) -> Result<Option<Vec<String>>, &'static str> {
         let mut issuances = self.issuances_by_transaction.lock().unwrap();
         let issuance = issuances
             .get(transaction_id)
             .filter(|issuance| issuance.access_token == access_token)
             .ok_or("unknown transaction_id")?;
-        if issuance.credential.is_none() {
+        if issuance.credentials.is_empty() {
             return Ok(None);
         }
         Ok(issuances
             .remove(transaction_id)
-            .and_then(|issuance| issuance.credential))
+            .map(|issuance| issuance.credentials))
     }
 }
 
@@ -797,7 +808,7 @@ fn credential_configurations() -> serde_json::Value {
                 "type": ["VerifiableCredential", "IdentityCredential"]
             },
             "cryptographic_binding_methods_supported": ["jwk"],
-            "credential_signing_alg_values_supported": ["ES256"],
+            "credential_signing_alg_values_supported": ["ES256", "ML-DSA-65"],
             "proof_types_supported": {
                 "jwt": {
                     "proof_signing_alg_values_supported": ["ES256", "EdDSA", "RS256"]
@@ -820,7 +831,7 @@ fn credential_configurations() -> serde_json::Value {
             "vct": "urn:eudi:pid:1",
             "scope": "eudi_pid_sd_jwt",
             "cryptographic_binding_methods_supported": ["jwk"],
-            "credential_signing_alg_values_supported": ["ES256"],
+            "credential_signing_alg_values_supported": ["ES256", "ML-DSA-65"],
             "proof_types_supported": {
                 "jwt": {
                     "proof_signing_alg_values_supported": ["ES256"]
@@ -1000,6 +1011,8 @@ pub struct CredentialRequest {
     /// Legacy: `proof` (singular) — still accepted for backward compat.
     #[serde(default)]
     pub proof: Option<ProofObject>,
+    #[serde(default)]
+    pub goya_post_quantum_twin: bool,
 }
 
 impl CredentialRequest {
@@ -1119,7 +1132,14 @@ pub async fn credential_endpoint(
         Err(e) => return Ok(oid4vci_error("invalid_proof", &e)),
     };
 
-    let transaction_id = pending_store.record(&access_token, grant, holder_jwk);
+    let transaction_id = pending_store.record(
+        &access_token,
+        grant,
+        HolderRequest {
+            holder_jwk,
+            wants_post_quantum_twin: body.goya_post_quantum_twin,
+        },
+    );
     Ok(HttpResponse::Accepted().json(serde_json::json!({
         "transaction_id": transaction_id,
         "interval": DEFERRED_INTERVAL_SECS,
@@ -1148,8 +1168,11 @@ pub async fn deferred_credential_endpoint(
             "error": "issuance_pending",
             "interval": DEFERRED_INTERVAL_SECS,
         }))),
-        Ok(Some(credential)) => Ok(HttpResponse::Ok().json(serde_json::json!({
-            "credentials": [{ "credential": credential }],
+        Ok(Some(credentials)) => Ok(HttpResponse::Ok().json(serde_json::json!({
+            "credentials": credentials
+                .into_iter()
+                .map(|credential| serde_json::json!({ "credential": credential }))
+                .collect::<Vec<_>>(),
         }))),
     }
 }
@@ -1435,7 +1458,7 @@ mod tests {
             configuration["format"] == "vc+sd-jwt"
                 && configuration["vct"].is_string()
                 && configuration["credential_signing_alg_values_supported"]
-                    == serde_json::json!(["ES256"])
+                    == serde_json::json!(["ES256", "ML-DSA-65"])
         }));
     }
 
@@ -1841,6 +1864,12 @@ mod tests {
         let body: serde_json::Value = test::read_body_json(resp).await;
         assert_eq!(body["interval"], DEFERRED_INTERVAL_SECS);
         let transaction_id = body["transaction_id"].as_str().unwrap().to_string();
+        assert!(
+            !pending_store
+                .find(&transaction_id)
+                .unwrap()
+                .wants_post_quantum_twin
+        );
 
         let deferred_request = || {
             test::TestRequest::post()
@@ -1858,7 +1887,10 @@ mod tests {
         );
 
         pending_store
-            .deliver(&transaction_id, "issuer-signed-credential".to_string())
+            .deliver(
+                &transaction_id,
+                vec!["issuer-signed-credential".to_string()],
+            )
             .unwrap();
         let resp = test::call_service(&app, deferred_request()).await;
         assert_eq!(resp.status(), 200);
@@ -1885,10 +1917,13 @@ mod tests {
                 issuer_did: "did:goya:issuer".to_string(),
                 configuration_id: "IdentityCredential_sd_jwt".to_string(),
             },
-            serde_json::json!({}),
+            HolderRequest {
+                holder_jwk: serde_json::json!({}),
+                wants_post_quantum_twin: false,
+            },
         );
         pending_store
-            .deliver(&transaction_id, "credential".to_string())
+            .deliver(&transaction_id, vec!["credential".to_string()])
             .unwrap();
         let req = test::TestRequest::post()
             .uri("/deferred_credential")
@@ -1905,7 +1940,7 @@ mod tests {
     async fn pending_store_delivers_once_to_a_known_transaction() {
         let store = PendingIssuanceStore::new();
         assert_eq!(
-            store.deliver("goya_tx_unknown", "credential".to_string()),
+            store.deliver("goya_tx_unknown", vec!["credential".to_string()]),
             Err("unknown transaction_id")
         );
         let transaction_id = store.record(
@@ -1914,19 +1949,22 @@ mod tests {
                 issuer_did: "did:goya:issuer".to_string(),
                 configuration_id: "eudi_pid_sd_jwt".to_string(),
             },
-            serde_json::json!({}),
+            HolderRequest {
+                holder_jwk: serde_json::json!({}),
+                wants_post_quantum_twin: false,
+            },
         );
         assert_eq!(store.claim("goya_at_holder", &transaction_id), Ok(None));
         assert!(store
-            .deliver(&transaction_id, "credential".to_string())
+            .deliver(&transaction_id, vec!["credential".to_string()])
             .is_ok());
         assert_eq!(
-            store.deliver(&transaction_id, "second".to_string()),
+            store.deliver(&transaction_id, vec!["second".to_string()]),
             Err("credential already delivered")
         );
         assert_eq!(
             store.claim("goya_at_holder", &transaction_id),
-            Ok(Some("credential".to_string()))
+            Ok(Some(vec!["credential".to_string()]))
         );
     }
 

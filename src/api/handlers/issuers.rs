@@ -8,11 +8,13 @@ use crate::api::handlers::oid4vci::{
 use crate::app_state::AppState;
 use crate::identity::credential_ops::require_issuer_signature;
 use crate::identity::issuer_keys::{self, https_url_path, issuer_path, sec1_public_key_hex};
-use crate::identity::operations::Change;
+use crate::identity::operations::{key_controls_identity, Change};
 use crate::identity::sd_jwt::verify_sd_jwt_vc;
 use crate::identity::signing::SigningAlgorithm;
 use crate::identity::status_lists;
-use crate::storage::traits::{IssuerCredentialKey, IssuerStatusList, P256PublicJwk, TxPayload};
+use crate::storage::traits::{
+    BlockStore, IssuerCredentialKey, IssuerStatusList, P256PublicJwk, TxPayload,
+};
 use actix_web::{get, post, put, web, HttpRequest, HttpResponse};
 
 const ISSUER_CHANNEL: &str = "default";
@@ -182,6 +184,7 @@ struct PendingIssuanceView {
     configuration_id: String,
     vct: Option<String>,
     holder_jwk: serde_json::Value,
+    wants_post_quantum_twin: bool,
     created_at: u64,
 }
 
@@ -217,6 +220,7 @@ pub async fn list_pending_issuances(
             vct: configuration_vct(&issuance.grant.configuration_id),
             configuration_id: issuance.grant.configuration_id,
             holder_jwk: issuance.holder_jwk,
+            wants_post_quantum_twin: issuance.wants_post_quantum_twin,
             created_at: issuance.created_at,
         })
         .collect();
@@ -227,8 +231,16 @@ pub async fn list_pending_issuances(
 }
 
 #[derive(Debug, serde::Deserialize)]
+pub struct PostQuantumTwin {
+    pub credential: String,
+    pub issuer_public_key: String,
+}
+
+#[derive(Debug, serde::Deserialize)]
 pub struct DeliverCredentialRequest {
     pub credential: String,
+    #[serde(default)]
+    pub post_quantum_twin: Option<PostQuantumTwin>,
 }
 
 fn names_issuer(iss: &str, did: &str) -> bool {
@@ -307,6 +319,36 @@ fn verify_delivered_credential(
     Ok(())
 }
 
+fn signed_content(credential: &str) -> (Option<&str>, &str) {
+    let (issuer_jwt, disclosures) = credential.split_once('~').unwrap_or((credential, ""));
+    (issuer_jwt.split('.').nth(1), disclosures)
+}
+
+fn verify_post_quantum_twin(
+    store: &dyn BlockStore,
+    did: &str,
+    credential: &str,
+    twin: &PostQuantumTwin,
+) -> Result<(), ApiError> {
+    let signed_by_did_key = key_controls_identity(store, did, &twin.issuer_public_key)
+        && verify_sd_jwt_vc(&twin.credential, &twin.issuer_public_key)
+            .is_ok_and(|verified| verified.algorithm == SigningAlgorithm::MlDsa65);
+    if !signed_by_did_key {
+        return Err(ApiError::UnauthorizedWithMessage {
+            message: format!(
+                "post_quantum_twin is not an SD-JWT VC signed with ML-DSA-65 by the DID key of {did}"
+            ),
+        });
+    }
+    if signed_content(&twin.credential) != signed_content(credential) {
+        return Err(invalid_credential(
+            "post_quantum_twin",
+            "payload and disclosures differ from the ES256 credential".to_string(),
+        ));
+    }
+    Ok(())
+}
+
 #[post("/issuers/{did}/issuances/{transaction_id}")]
 pub async fn deliver_issuance(
     state: web::Data<AppState>,
@@ -321,15 +363,32 @@ pub async fn deliver_issuance(
         .ok_or_else(|| ApiError::NotFound {
             resource: format!("pending issuance {transaction_id} of issuer {did}"),
         })?;
-    if issuance.credential.is_some() {
+    if !issuance.credentials.is_empty() {
         return Err(ApiError::Conflict {
             reason: format!("issuance {transaction_id} was already delivered"),
         });
     }
     let registration = read_credential_key(&state, &did)?;
-    verify_delivered_credential(&body.credential, &registration, &issuance)?;
+    let DeliverCredentialRequest {
+        credential,
+        post_quantum_twin,
+    } = body.into_inner();
+    verify_delivered_credential(&credential, &registration, &issuance)?;
+    if post_quantum_twin.is_some() && !issuance.wants_post_quantum_twin {
+        return Err(invalid_credential(
+            "post_quantum_twin",
+            format!("the holder of {transaction_id} did not ask for a post-quantum twin; deliver the ES256 credential alone"),
+        ));
+    }
+    if let Some(twin) = &post_quantum_twin {
+        let store = get_channel_store(&state, ISSUER_CHANNEL)?;
+        verify_post_quantum_twin(store.as_ref(), &did, &credential, twin)?;
+    }
+    let credentials = std::iter::once(credential)
+        .chain(post_quantum_twin.map(|twin| twin.credential))
+        .collect();
     pending_store
-        .deliver(&transaction_id, body.into_inner().credential)
+        .deliver(&transaction_id, credentials)
         .map_err(|reason| ApiError::Conflict {
             reason: format!("issuance {transaction_id} not delivered: {reason}"),
         })?;
@@ -343,12 +402,13 @@ pub async fn deliver_issuance(
 mod tests {
     use super::*;
     use crate::api::handlers::oid4vci::{
-        deferred_credential_endpoint, AccessTokenStore, IssuanceGrant,
+        deferred_credential_endpoint, AccessTokenStore, HolderRequest, IssuanceGrant,
     };
+    use crate::identity::issuer_credentials::post_quantum_twin;
     use crate::identity::issuer_keys::{credential_key_message, p256_public_jwk};
     use crate::identity::sd_jwt::{issue_sd_jwt_vc, sign_compact_jwt, VcClaims};
     use crate::identity::signing::{
-        EcdsaP256SigningProvider, SigningProvider, SoftwareSigningProvider,
+        EcdsaP256SigningProvider, MlDsaSigningProvider, SigningProvider, SoftwareSigningProvider,
     };
     use crate::storage::traits::BlockStore;
     use crate::storage::MemoryStore;
@@ -363,13 +423,13 @@ mod tests {
     }
 
     struct Issuer {
-        key: SoftwareSigningProvider,
+        key: MlDsaSigningProvider,
         public_key: String,
         did: String,
     }
 
     fn issuer() -> Issuer {
-        let key = SoftwareSigningProvider::generate();
+        let key = MlDsaSigningProvider::generate();
         let public_key = hex::encode(key.public_key());
         let did = crate::identity::did::did_from_pubkey_hex(&public_key);
         Issuer {
@@ -565,7 +625,14 @@ mod tests {
         };
         let access_token = tokens.issue(grant.clone(), 3600);
         let holder_jwk = holder_jwk();
-        let transaction_id = pending.record(&access_token, grant, holder_jwk.clone());
+        let transaction_id = pending.record(
+            &access_token,
+            grant,
+            HolderRequest {
+                holder_jwk: holder_jwk.clone(),
+                wants_post_quantum_twin: false,
+            },
+        );
         OpenIssuance {
             access_token,
             transaction_id,
@@ -694,6 +761,95 @@ mod tests {
     }
 
     #[actix_web::test]
+    async fn post_quantum_twin_is_delivered_beside_the_es256_credential() {
+        let state = web::Data::new(AppState::test_with_block_producer());
+        let pending = web::Data::new(PendingIssuanceStore::new());
+        let tokens = web::Data::new(AccessTokenStore::new());
+        let app = issuers_app!(state, pending, tokens);
+        let issuer = issuer();
+        let credential_key = EcdsaP256SigningProvider::generate();
+        register_key!(&app, &issuer, &credential_key);
+        let unrequested = open_issuance(&tokens, &pending, &issuer.did);
+        let issuance = OpenIssuance {
+            transaction_id: pending.record(
+                &unrequested.access_token,
+                IssuanceGrant {
+                    issuer_did: issuer.did.clone(),
+                    configuration_id: PID_CONFIGURATION.to_string(),
+                },
+                HolderRequest {
+                    holder_jwk: unrequested.holder_jwk.clone(),
+                    wants_post_quantum_twin: true,
+                },
+            ),
+            access_token: unrequested.access_token.clone(),
+            holder_jwk: unrequested.holder_jwk.clone(),
+        };
+        let iss = issuer_url(&issuer.did);
+        let credential = sd_jwt_vc(&credential_key, &iss, PID_VCT, &issuance.holder_jwk);
+        let twin = post_quantum_twin(&credential, &issuer.key).unwrap();
+        let stranger = MlDsaSigningProvider::generate();
+        let other_credential = sd_jwt_vc(&credential_key, &iss, PID_VCT, &issuance.holder_jwk);
+        let delivery = |twin: &str, issuer_public_key: &str| {
+            serde_json::json!({
+                "credential": credential,
+                "post_quantum_twin": { "credential": twin, "issuer_public_key": issuer_public_key },
+            })
+        };
+        let uri = format!(
+            "/api/v1/issuers/{}/issuances/{}",
+            issuer.did, issuance.transaction_id
+        );
+        let refusals = [
+            (
+                delivery(
+                    &post_quantum_twin(&credential, &stranger).unwrap(),
+                    &hex::encode(stranger.public_key()),
+                ),
+                401,
+            ),
+            (delivery(&credential, &issuer.public_key), 401),
+            (
+                delivery(
+                    &post_quantum_twin(&other_credential, &issuer.key).unwrap(),
+                    &issuer.public_key,
+                ),
+                400,
+            ),
+        ];
+        for (body, status) in &refusals {
+            assert_eq!(post_status!(&app, &uri, body), *status);
+        }
+        let unrequested_uri = format!(
+            "/api/v1/issuers/{}/issuances/{}",
+            issuer.did, unrequested.transaction_id
+        );
+        assert_eq!(
+            post_status!(&app, &unrequested_uri, &delivery(&twin, &issuer.public_key)),
+            400
+        );
+        assert!(pending
+            .find(&unrequested.transaction_id)
+            .unwrap()
+            .credentials
+            .is_empty());
+        assert_eq!(
+            post_status!(&app, &uri, &delivery(&twin, &issuer.public_key)),
+            200
+        );
+        let req = test::TestRequest::post()
+            .uri("/deferred_credential")
+            .insert_header(("authorization", format!("Bearer {}", issuance.access_token)))
+            .set_json(serde_json::json!({ "transaction_id": issuance.transaction_id }))
+            .to_request();
+        let body: serde_json::Value = test::call_and_read_body_json(&app, req).await;
+        assert_eq!(
+            body,
+            serde_json::json!({ "credentials": [{ "credential": credential }, { "credential": twin }] })
+        );
+    }
+
+    #[actix_web::test]
     async fn delivery_refuses_a_credential_that_does_not_match_the_issuance() {
         let state = web::Data::new(AppState::test_with_block_producer());
         let pending = web::Data::new(PendingIssuanceStore::new());
@@ -742,8 +898,8 @@ mod tests {
         assert!(pending
             .find(&issuance.transaction_id)
             .unwrap()
-            .credential
-            .is_none());
+            .credentials
+            .is_empty());
     }
 
     const STATUS_LIST_ID: &str = "revocations";
