@@ -11,7 +11,8 @@ from pathlib import Path
 HOME = Path("/opt/goya-receipt-probe")
 VALIDATORS = (HOME / "validator_hosts").read_text().split()
 RECEIPT_DEADLINE_SECS = 120
-TLS = ssl._create_unverified_context()
+TLS = ssl.create_default_context(cafile=HOME / "mesh-ca.pem")
+TLS.check_hostname = False
 
 
 def log(event, **fields):
