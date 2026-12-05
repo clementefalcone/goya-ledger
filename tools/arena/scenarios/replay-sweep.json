@@ -2,7 +2,7 @@
   {
     "name": "vault_backup_replaced",
     "persona": "data_destroyer",
-    "hypothesis": "replaying an older signed vault write, unversioned or versioned, rolls the backup back",
+    "hypothesis": "replaying an older signed vault write rolls the backup back",
     "covers": [
       "vault_store"
     ],
@@ -25,10 +25,12 @@
           "did": "{victim.did}",
           "encrypted_wallet": "{old_backup}",
           "public_key": "{victim.public_key}",
+          "version": 1,
+          "previous_hash": "",
           "signature": {
             "$sign": {
               "by": "victim",
-              "message": "vault:store:{victim.did}::{old_backup}"
+              "message": "goya/vault/store/v2:{victim.did}:1::{old_backup}"
             }
           }
         },
@@ -112,10 +114,12 @@
           "signature_algorithm": "MlDsa65",
           "salt": "{salt}",
           "encrypted_alias": "{encrypted_alias}",
+          "version": 1,
+          "previous_hash": "",
           "signature": {
             "$sign": {
               "by": "victim",
-              "message": "alias:register:{commitment}"
+              "message": "goya/alias/register/v2:{commitment}:1::{victim.did}"
             }
           }
         },
@@ -186,10 +190,12 @@
           "signature_algorithm": "MlDsa65",
           "salt": "{salt}",
           "encrypted_alias": "{encrypted_alias}",
+          "version": 1,
+          "previous_hash": "",
           "signature": {
             "$sign": {
               "by": "victim",
-              "message": "alias:register:{commitment}"
+              "message": "goya/alias/register/v2:{commitment}:1::{victim.did}"
             }
           }
         },
@@ -1013,10 +1019,12 @@
           "salt": "{salt}",
           "encrypted_alias": "{encrypted_alias}",
           "signature_algorithm": "MlDsa65",
+          "version": 1,
+          "previous_hash": "",
           "signature": {
             "$sign": {
               "by": "invitee",
-              "message": "alias:register:{commitment}"
+              "message": "goya/alias/register/v2:{commitment}:1::{invitee.did}"
             }
           }
         },
