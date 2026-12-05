@@ -17,13 +17,13 @@ All paths are relative to the lab node API root (for example `/vault/store`). Re
 - `POST /identity/auth/session/redeem` body `{session_token}` returns `/data/did` for a valid session.
 
 ## Alias (no registration needed; a DID is controlled by the key it derives from)
-- `POST /alias/register` body `{did, public_key, commitment (64 hex), salt (32 hex), encrypted_alias (hex), signature_algorithm: "MlDsa65", signature}`. Message: `alias:register:{commitment}`.
-- `POST /alias/revoke` body `{did, public_key, commitment, signature_algorithm: "MlDsa65", signature}`. Message: `alias:revoke:{commitment}`.
+- `POST /alias/register` body `{did, public_key, commitment (64 hex), salt (32 hex), encrypted_alias (hex), signature_algorithm: "MlDsa65", version, previous_hash, signature}`. Message: `goya/alias/register/v2:{commitment}:{version}:{previous_hash}:{did}`; `version` is the alias's current version + 1 (1 when new) and `previous_hash` its `head_hash` (empty when new), both returned by every alias write.
+- `POST /alias/revoke` body `{did, public_key, commitment, signature_algorithm: "MlDsa65", version, previous_hash, signature}`. Message: `goya/alias/revoke/v2:{commitment}:{version}:{previous_hash}:{did}`.
 - `POST /alias/resolve` body `{commitment}` returns `/data/did` (404 unknown, 410 revoked).
 - `GET /alias/by-did/{did}` returns `/data/commitment`.
 
 ## Encrypted backup vault (no registration needed)
-- `POST /vault/store` body `{did, encrypted_wallet (any JSON), public_key, signature}`. Message: `vault:store:{did}::{encrypted_wallet as compact JSON}`.
+- `POST /vault/store` body `{did, encrypted_wallet (any JSON), public_key, version, previous_hash, signature}`. Message: `goya/vault/store/v2:{did}:{version}:{previous_hash}:{encrypted_wallet as compact JSON}`; `version` and `head_hash` come back from every store. A write without `version` gets 400.
 - `POST /vault/challenge` body `{did}` returns a single-use `/data/challenge`.
 - `POST /vault/read` body `{did, challenge, public_key, signature}`, message `goya/vault/read/v1:{did}:{challenge}` signed by the vault owner, returns `/data/encrypted_wallet`.
 

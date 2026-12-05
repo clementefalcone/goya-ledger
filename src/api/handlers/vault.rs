@@ -52,7 +52,7 @@ pub struct VaultStoreRequest {
     pub public_key: String,
     pub signature: String,
     #[serde(flatten)]
-    pub claim: Option<crate::identity::state_version::VersionClaim>,
+    pub claim: crate::identity::state_version::VersionClaim,
 }
 
 #[derive(Deserialize)]
@@ -66,10 +66,6 @@ pub struct VaultReadRequest {
     pub challenge: String,
     pub public_key: String,
     pub signature: String,
-}
-
-pub fn vault_store_message(did: &str, encrypted_wallet: &serde_json::Value) -> String {
-    format!("vault:store:{did}::{encrypted_wallet}")
 }
 
 pub fn vault_read_message(did: &str, challenge: &str) -> String {
@@ -113,19 +109,15 @@ pub async fn vault_store(
             401,
         )));
     }
-    let owner_did = body.did.replacen("did:goya:bio:", "did:goya:", 1);
     let content = body.encrypted_wallet.to_string();
-    let legacy_message = vault_store_message(&body.did, &body.encrypted_wallet);
     let change = StateChange {
         resource: "vault",
         action: "store",
         key: &body.did,
-        owner_did: &owner_did,
         content: &content,
-        legacy_message: &legacy_message,
     };
     let _state_guard = lock_state_changes();
-    let message = signed_state_message(store.as_ref(), &change, body.claim.as_ref(), &req)?;
+    let message = signed_state_message(store.as_ref(), &change, &body.claim)?;
     if !crate::identity::operations::is_signed_by(&body.public_key, &message, &body.signature) {
         return Ok(HttpResponse::Unauthorized().json(ApiResponse::<()>::error(
             err_dto(&format!(
@@ -138,8 +130,7 @@ pub async fn vault_store(
     store
         .write_vault(&body.did, &body.encrypted_wallet)
         .map_err(storage_error)?;
-    let version = record_change(store.as_ref(), &change, body.claim.as_ref(), &message)
-        .map_err(storage_error)?;
+    let version = record_change(store.as_ref(), &change, &message).map_err(storage_error)?;
 
     emit_vault_audit(&state, "store", &body.did, &trace, &req);
 
@@ -240,16 +231,32 @@ mod tests {
     }
 
     fn store_body(
+        state: &AppState,
         signer: &Wallet,
         did: &str,
         encrypted_wallet: serde_json::Value,
     ) -> serde_json::Value {
-        let message = vault_store_message(did, &encrypted_wallet);
+        let store = get_channel_store(state, "default").unwrap();
+        let current = read_version(store.as_ref(), "vault", did).unwrap();
+        let claim = crate::identity::state_version::VersionClaim {
+            version: current.version + 1,
+            previous_hash: current.head_hash,
+        };
+        let content = encrypted_wallet.to_string();
+        let change = StateChange {
+            resource: "vault",
+            action: "store",
+            key: did,
+            content: &content,
+        };
+        let message = crate::identity::state_version::versioned_message(&change, &claim);
         serde_json::json!({
             "did": did,
             "encrypted_wallet": encrypted_wallet,
             "public_key": signer.public_key,
             "signature": hex::encode(signer.key.sign(message.as_bytes()).unwrap()),
+            "version": claim.version,
+            "previous_hash": claim.previous_hash,
         })
     }
 
@@ -318,57 +325,19 @@ mod tests {
         owner_read(state, owner).await["encrypted_wallet"].clone()
     }
 
-    fn versioned_body(
-        signer: &Wallet,
-        encrypted_wallet: serde_json::Value,
-        version: u64,
-        previous_hash: &str,
-    ) -> serde_json::Value {
-        let content = encrypted_wallet.to_string();
-        let claim = crate::identity::state_version::VersionClaim {
-            version,
-            previous_hash: previous_hash.to_string(),
-        };
-        let change = StateChange {
-            resource: "vault",
-            action: "store",
-            key: &signer.did,
-            owner_did: &signer.did,
-            content: &content,
-            legacy_message: "",
-        };
-        let message = crate::identity::state_version::versioned_message(&change, &claim);
-        serde_json::json!({
-            "did": signer.did,
-            "encrypted_wallet": encrypted_wallet,
-            "public_key": signer.public_key,
-            "signature": hex::encode(signer.key.sign(message.as_bytes()).unwrap()),
-            "version": version,
-            "previous_hash": previous_hash,
-        })
-    }
-
-    async fn stored_head(state: &web::Data<AppState>, owner: &Wallet) -> String {
-        owner_read(state, owner).await["head_hash"]
-            .as_str()
-            .unwrap()
-            .to_string()
-    }
-
     #[actix_web::test]
-    async fn an_old_backup_cannot_be_replayed_once_the_owner_signs_versions() {
+    async fn unversioned_and_replayed_stores_are_refused() {
         let state = web::Data::new(AppState::test_default());
         let owner = new_wallet();
         let first = serde_json::json!({ "nonce": "1" });
-        let second = serde_json::json!({ "nonce": "2" });
-        let legacy = store_body(&owner, &owner.did, first);
-        assert_eq!(store(&state, legacy.clone()).await, 200);
-        let head = stored_head(&state, &owner).await;
-        let versioned = versioned_body(&owner, second.clone(), 2, &head);
-        assert_eq!(store(&state, versioned.clone()).await, 200);
-        assert_eq!(store(&state, legacy).await, 409);
-        assert_eq!(store(&state, versioned).await, 409);
-        assert_eq!(stored_wallet(&state, &owner).await, second);
+        let signed = store_body(&state, &owner, &owner.did, first.clone());
+        assert_eq!(store(&state, signed.clone()).await, 200);
+        assert_eq!(store(&state, signed.clone()).await, 409);
+        let mut unversioned = signed;
+        unversioned.as_object_mut().unwrap().remove("version");
+        unversioned.as_object_mut().unwrap().remove("previous_hash");
+        assert_eq!(store(&state, unversioned).await, 400);
+        assert_eq!(stored_wallet(&state, &owner).await, first);
     }
 
     #[actix_web::test]
@@ -378,11 +347,15 @@ mod tests {
         let first = serde_json::json!({ "address": "a", "nonce": "1" });
         let second = serde_json::json!({ "address": "a", "nonce": "2" });
         assert_eq!(
-            store(&state, store_body(&owner, &owner.did, first)).await,
+            store(&state, store_body(&state, &owner, &owner.did, first)).await,
             200
         );
         assert_eq!(
-            store(&state, store_body(&owner, &owner.did, second.clone())).await,
+            store(
+                &state,
+                store_body(&state, &owner, &owner.did, second.clone())
+            )
+            .await,
             200
         );
         assert_eq!(stored_wallet(&state, &owner).await, second);
@@ -395,10 +368,15 @@ mod tests {
         let stranger = new_wallet();
         let original = serde_json::json!({ "nonce": "1" });
         assert_eq!(
-            store(&state, store_body(&owner, &owner.did, original.clone())).await,
+            store(
+                &state,
+                store_body(&state, &owner, &owner.did, original.clone())
+            )
+            .await,
             200
         );
         let hijack = store_body(
+            &state,
             &stranger,
             &owner.did,
             serde_json::json!({ "nonce": "evil" }),
@@ -411,8 +389,12 @@ mod tests {
     async fn signature_covers_the_wallet() {
         let state = web::Data::new(AppState::test_default());
         let owner = new_wallet();
-        let mut swapped_wallet =
-            store_body(&owner, &owner.did, serde_json::json!({ "nonce": "1" }));
+        let mut swapped_wallet = store_body(
+            &state,
+            &owner,
+            &owner.did,
+            serde_json::json!({ "nonce": "1" }),
+        );
         swapped_wallet["encrypted_wallet"] = serde_json::json!({ "nonce": "evil" });
         assert_eq!(store(&state, swapped_wallet).await, 401);
     }
@@ -424,7 +406,11 @@ mod tests {
         let stranger = new_wallet();
         let wallet = serde_json::json!({ "nonce": "1" });
         assert_eq!(
-            store(&state, store_body(&owner, &owner.did, wallet.clone())).await,
+            store(
+                &state,
+                store_body(&state, &owner, &owner.did, wallet.clone())
+            )
+            .await,
             200
         );
 
@@ -494,17 +480,21 @@ mod tests {
         let bio_did = owner.did.replacen("did:goya:", "did:goya:bio:", 1);
         let sealed = serde_json::json!({ "credential_id": "c", "iv": "i", "ct": "x" });
         assert_eq!(
-            store(&state, store_body(&stranger, &bio_did, sealed.clone())).await,
+            store(
+                &state,
+                store_body(&state, &stranger, &bio_did, sealed.clone())
+            )
+            .await,
             401
         );
         assert_eq!(
-            store(&state, store_body(&owner, &bio_did, sealed)).await,
+            store(&state, store_body(&state, &owner, &bio_did, sealed)).await,
             200
         );
         assert_eq!(
             store(
                 &state,
-                store_body(&owner, &bio_did, serde_json::Value::Null)
+                store_body(&state, &owner, &bio_did, serde_json::Value::Null)
             )
             .await,
             200
@@ -520,13 +510,13 @@ mod tests {
         assert_eq!(
             store(
                 &state,
-                store_body(&new_wallet(), &canonical_did, wallet.clone())
+                store_body(&state, &new_wallet(), &canonical_did, wallet.clone())
             )
             .await,
             401
         );
         assert_eq!(
-            store(&state, store_body(&owner, &canonical_did, wallet)).await,
+            store(&state, store_body(&state, &owner, &canonical_did, wallet)).await,
             200
         );
     }

@@ -62,7 +62,7 @@ pub struct AliasRegisterRequest {
     #[serde(default)]
     pub biometric_evidence: Vec<BiometricEvidence>,
     #[serde(flatten)]
-    pub claim: Option<VersionClaim>,
+    pub claim: VersionClaim,
 }
 
 #[derive(Deserialize)]
@@ -86,7 +86,7 @@ pub struct AliasRevokeRequest {
     #[serde(default)]
     pub biometric_evidence: Vec<BiometricEvidence>,
     #[serde(flatten)]
-    pub claim: Option<VersionClaim>,
+    pub claim: VersionClaim,
 }
 
 fn biometric_suffix(level: SignatureLevel, evidence: &[BiometricEvidence]) -> String {
@@ -145,18 +145,15 @@ pub async fn alias_register(
         )));
     }
     let suffix = biometric_suffix(body.signature_level, &body.biometric_evidence);
-    let legacy_message = format!("alias:register:{}{suffix}", body.commitment);
     let content = format!("{}{suffix}", body.did);
     let change = StateChange {
         resource: "alias",
         action: "register",
         key: &body.commitment,
-        owner_did: &body.did,
         content: &content,
-        legacy_message: &legacy_message,
     };
     let _state_guard = lock_state_changes();
-    let register_msg = signed_state_message(store.as_ref(), &change, body.claim.as_ref(), &req)?;
+    let register_msg = signed_state_message(store.as_ref(), &change, &body.claim)?;
     if !crate::signature::verify_signature(
         body.signature_algorithm,
         &body.public_key,
@@ -224,10 +221,11 @@ pub async fn alias_register(
         .map_err(|e| crate::api::errors::ApiError::StorageError {
             reason: e.to_string(),
         })?;
-    let version = record_change(store.as_ref(), &change, body.claim.as_ref(), &register_msg)
-        .map_err(|e| crate::api::errors::ApiError::StorageError {
+    let version = record_change(store.as_ref(), &change, &register_msg).map_err(|e| {
+        crate::api::errors::ApiError::StorageError {
             reason: e.to_string(),
-        })?;
+        }
+    })?;
 
     Ok(HttpResponse::Ok().json(ApiResponse::success(
         serde_json::json!({
@@ -408,17 +406,14 @@ pub async fn alias_revoke(
         )));
     }
     let suffix = biometric_suffix(body.signature_level, &body.biometric_evidence);
-    let legacy_message = format!("alias:revoke:{}{suffix}", body.commitment);
     let content = format!("{}{suffix}", body.did);
     let change = StateChange {
         resource: "alias",
         action: "revoke",
         key: &body.commitment,
-        owner_did: &body.did,
         content: &content,
-        legacy_message: &legacy_message,
     };
-    let revoke_msg = signed_state_message(store.as_ref(), &change, body.claim.as_ref(), &req)?;
+    let revoke_msg = signed_state_message(store.as_ref(), &change, &body.claim)?;
     if !crate::signature::verify_signature(
         body.signature_algorithm,
         &body.public_key,
@@ -442,10 +437,11 @@ pub async fn alias_revoke(
         .map_err(|e| crate::api::errors::ApiError::StorageError {
             reason: e.to_string(),
         })?;
-    let version = record_change(store.as_ref(), &change, body.claim.as_ref(), &revoke_msg)
-        .map_err(|e| crate::api::errors::ApiError::StorageError {
+    let version = record_change(store.as_ref(), &change, &revoke_msg).map_err(|e| {
+        crate::api::errors::ApiError::StorageError {
             reason: e.to_string(),
-        })?;
+        }
+    })?;
 
     Ok(HttpResponse::Ok().json(ApiResponse::success(
         serde_json::json!({
@@ -471,13 +467,42 @@ mod tests {
         "aa".repeat(32)
     }
 
+    fn next_alias_claim(state: &AppState, commitment: &str) -> VersionClaim {
+        let store = crate::api::handlers::channels::get_channel_store(state, "default").unwrap();
+        let current = read_version(store.as_ref(), "alias", commitment).unwrap();
+        VersionClaim {
+            version: current.version + 1,
+            previous_hash: current.head_hash,
+        }
+    }
+
+    fn signed_alias_message(
+        state: &AppState,
+        did: &str,
+        action: &str,
+        commitment: &str,
+    ) -> (String, VersionClaim) {
+        let claim = next_alias_claim(state, commitment);
+        let change = StateChange {
+            resource: "alias",
+            action,
+            key: commitment,
+            content: did,
+        };
+        (
+            crate::identity::state_version::versioned_message(&change, &claim),
+            claim,
+        )
+    }
+
     fn valid_register_json(
+        state: &AppState,
         provider: &dyn crate::identity::signing::SigningProvider,
         commitment: &str,
     ) -> serde_json::Value {
         let public_key = hex::encode(provider.public_key());
         let did = crate::identity::did::did_from_pubkey_hex(&public_key);
-        let message = format!("alias:register:{commitment}");
+        let (message, claim) = signed_alias_message(state, &did, "register", commitment);
         let signature = hex::encode(provider.sign(message.as_bytes()).unwrap());
         serde_json::json!({
             "did": did,
@@ -486,6 +511,8 @@ mod tests {
             "salt": "bb".repeat(16),
             "encrypted_alias": "ciphertext",
             "signature": signature,
+            "version": claim.version,
+            "previous_hash": claim.previous_hash,
         })
     }
 
@@ -516,6 +543,7 @@ mod tests {
                 "salt": "bb".repeat(16),
                 "encrypted_alias": "ciphertext",
                 "signature": dummy_sig(),
+                "version": 1,
             }))
             .to_request();
         let resp = test::call_service(&app, req).await;
@@ -543,6 +571,7 @@ mod tests {
                 "salt": "short",
                 "encrypted_alias": "ciphertext",
                 "signature": dummy_sig(),
+                "version": 1,
             }))
             .to_request();
         let resp = test::call_service(&app, req).await;
@@ -557,7 +586,7 @@ mod tests {
         let state = make_app_data();
         let app = test::init_service(
             App::new()
-                .app_data(state)
+                .app_data(state.clone())
                 .service(web::scope("/api/v1").service(alias_register)),
         )
         .await;
@@ -570,7 +599,7 @@ mod tests {
             &app,
             test::TestRequest::post()
                 .uri("/api/v1/alias/register")
-                .set_json(valid_register_json(&first, &commitment))
+                .set_json(valid_register_json(&state, &first, &commitment))
                 .to_request(),
         )
         .await;
@@ -580,7 +609,7 @@ mod tests {
             &app,
             test::TestRequest::post()
                 .uri("/api/v1/alias/register")
-                .set_json(valid_register_json(&second, &commitment))
+                .set_json(valid_register_json(&state, &second, &commitment))
                 .to_request(),
         )
         .await;
@@ -651,6 +680,7 @@ mod tests {
                 "public_key": "aa".repeat(32),
                 "commitment": "ee".repeat(32),
                 "signature": dummy_sig(),
+                "version": 1,
             }))
             .to_request();
         let resp = test::call_service(&app, req).await;
@@ -665,13 +695,14 @@ mod tests {
     }
 
     fn signed_alias_body(
+        state: &AppState,
         did: &str,
         key: &crate::identity::signing::SoftwareSigningProvider,
         action: &str,
         commitment: &str,
     ) -> serde_json::Value {
         use crate::identity::signing::SigningProvider;
-        let message = format!("alias:{action}:{commitment}");
+        let (message, claim) = signed_alias_message(state, did, action, commitment);
         serde_json::json!({
             "did": did,
             "public_key": hex::encode(key.public_key()),
@@ -680,6 +711,8 @@ mod tests {
             "encrypted_alias": "ciphertext",
             "signature": hex::encode(key.sign(message.as_bytes()).unwrap()),
             "signature_algorithm": "Ed25519",
+            "version": claim.version,
+            "previous_hash": claim.previous_hash,
         })
     }
 
@@ -707,8 +740,17 @@ mod tests {
     async fn register_accepts_owner_key() {
         let state = make_app_data();
         let (did, key) = ed25519_identity();
-        let body = signed_alias_body(&did, &key, "register", &"cc".repeat(32));
+        let body = signed_alias_body(&state, &did, &key, "register", &"cc".repeat(32));
         assert_eq!(post_alias(&state, "register", body).await, 200);
+    }
+
+    #[actix_web::test]
+    async fn unversioned_alias_change_is_refused() {
+        let state = make_app_data();
+        let (did, key) = ed25519_identity();
+        let mut body = signed_alias_body(&state, &did, &key, "register", &"cc".repeat(32));
+        body.as_object_mut().unwrap().remove("version");
+        assert_eq!(post_alias(&state, "register", body).await, 400);
     }
 
     #[actix_web::test]
@@ -716,7 +758,7 @@ mod tests {
         let state = make_app_data();
         let (victim_did, _) = ed25519_identity();
         let (_, attacker) = ed25519_identity();
-        let body = signed_alias_body(&victim_did, &attacker, "register", &"cc".repeat(32));
+        let body = signed_alias_body(&state, &victim_did, &attacker, "register", &"cc".repeat(32));
         assert_eq!(post_alias(&state, "register", body).await, 401);
     }
 
@@ -725,11 +767,11 @@ mod tests {
         let state = make_app_data();
         let (owner_did, owner_key) = ed25519_identity();
         let commitment = "cc".repeat(32);
-        let register = signed_alias_body(&owner_did, &owner_key, "register", &commitment);
+        let register = signed_alias_body(&state, &owner_did, &owner_key, "register", &commitment);
         assert_eq!(post_alias(&state, "register", register).await, 200);
 
         let (_, attacker) = ed25519_identity();
-        let revoke = signed_alias_body(&owner_did, &attacker, "revoke", &commitment);
+        let revoke = signed_alias_body(&state, &owner_did, &attacker, "revoke", &commitment);
         assert_eq!(post_alias(&state, "revoke", revoke).await, 401);
     }
 }
