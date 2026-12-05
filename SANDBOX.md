@@ -1,6 +1,6 @@
 # Sandbox — Demo pública sin cloud
 
-Expone Cerulean Ledger al internet desde tu propia máquina usando Cloudflare Tunnel. Sin AWS, sin GCP, sin cuentas cloud. Tu compute, tu data.
+Expone Goya Ledger al internet desde tu propia máquina usando Cloudflare Tunnel. Sin AWS, sin GCP, sin cuentas cloud. Tu compute, tu data.
 
 ## Quick start (URL temporal, sin cuenta Cloudflare)
 
@@ -21,7 +21,7 @@ El script:
 Output esperado:
 ```
   Block Explorer:  https://abc-random.trycloudflare.com
-  Cerulean Voto:   https://xyz-random.trycloudflare.com
+  Goya Voto:   https://xyz-random.trycloudflare.com
   API (raw):       https://def-random.trycloudflare.com
 ```
 
@@ -34,38 +34,38 @@ Las URLs son válidas mientras el script corra. Ctrl+C para detener los tunnels.
 
 ## Dominio propio (permanente, requiere cuenta Cloudflare gratuita)
 
-Si quieres URLs estables como `sandbox.cerulean.cl`:
+Si quieres URLs estables como `sandbox.goya.cl`:
 
 ```bash
 # 1. Login (una vez)
 cloudflared tunnel login
 
 # 2. Crear tunnel (una vez)
-cloudflared tunnel create cerulean-sandbox
+cloudflared tunnel create goya-sandbox
 
 # 3. Configurar DNS (una vez por subdominio)
-cloudflared tunnel route dns cerulean-sandbox sandbox.cerulean.cl
-cloudflared tunnel route dns cerulean-sandbox voto.cerulean.cl
-cloudflared tunnel route dns cerulean-sandbox api.cerulean.cl
+cloudflared tunnel route dns goya-sandbox sandbox.goya.cl
+cloudflared tunnel route dns goya-sandbox voto.goya.cl
+cloudflared tunnel route dns goya-sandbox api.goya.cl
 
 # 4. Crear config
 cat > ~/.cloudflared/config.yml << 'EOF'
-tunnel: cerulean-sandbox
+tunnel: goya-sandbox
 credentials-file: ~/.cloudflared/<TUNNEL-ID>.json
 
 ingress:
-  - hostname: sandbox.cerulean.cl
+  - hostname: sandbox.goya.cl
     service: http://localhost:5173
-  - hostname: voto.cerulean.cl
+  - hostname: voto.goya.cl
     service: http://localhost:5174
-  - hostname: api.cerulean.cl
+  - hostname: api.goya.cl
     service: http://localhost:9600
   - service: http_status:404
 EOF
 
 # 5. Levantar containers + tunnel
 docker compose -f docker-compose.sandbox.yml up -d
-cloudflared tunnel run cerulean-sandbox
+cloudflared tunnel run goya-sandbox
 ```
 
 ## Qué se expone
@@ -73,17 +73,17 @@ cloudflared tunnel run cerulean-sandbox
 | Servicio | Puerto local | Qué es |
 |---|---|---|
 | Block Explorer | :5173 | Landing + dashboard + demo 5 pasos |
-| Cerulean Voto | :5174 | Votación electrónica |
-| API | :9600 | Nodo Cerulean (PQC, RocksDB, permissive ACL) |
+| Goya Voto | :5174 | Votación electrónica |
+| API | :9600 | Nodo Goya (PQC, RocksDB, permissive ACL) |
 
 ## Arquitectura
 
 ```
 Tu Mac
 ├── Docker Compose
-│   ├── cerulean-sandbox-node    (:9600 → :8080)
-│   ├── cerulean-sandbox-explorer (:5173 → nginx :80 → proxy /api → node)
-│   └── cerulean-sandbox-voto    (:5174 → nginx :80 → proxy /api → node)
+│   ├── goya-sandbox-node    (:9600 → :8080)
+│   ├── goya-sandbox-explorer (:5173 → nginx :80 → proxy /api → node)
+│   └── goya-sandbox-voto    (:5174 → nginx :80 → proxy /api → node)
 │
 └── cloudflared
     ├── *.trycloudflare.com → localhost:5173

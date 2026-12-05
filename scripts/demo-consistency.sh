@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cerulean Ledger DLT — Multi-node consistency proof
+# Goya Ledger DLT — Multi-node consistency proof
 #
 # Proves that the network is NOT a single-node illusion:
 # 1. Submits a tx to node1
@@ -23,7 +23,7 @@ TX_ID="demo-multi-node-$(date +%s)"
 HEADER="Content-Type: application/json"
 NGROK_HEADER="ngrok-skip-browser-warning: true"
 
-echo "=== Cerulean Ledger — Multi-Node Consistency Proof ==="
+echo "=== Goya Ledger — Multi-Node Consistency Proof ==="
 echo ""
 
 # 1. Submit tx to node1

@@ -6,7 +6,7 @@
 
 ## Modelos de servicio
 
-### Tier 1 — SaaS (Cerulean hospedado)
+### Tier 1 — SaaS (Goya hospedado)
 
 | Métrica | Compromiso |
 |---|---|

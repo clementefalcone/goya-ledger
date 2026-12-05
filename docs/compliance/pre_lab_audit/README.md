@@ -1,7 +1,7 @@
 # Pre-Lab Audit Package
 
 **Module:** pqc_crypto_module v0.1.0
-**Platform:** Cerulean Ledger DLT
+**Platform:** Goya Ledger DLT
 **Date:** 2026-04-28
 
 > **Disclaimer:** This package does not imply FIPS 140-3 validation or CMVP certification. It is a self-assessment exercise prepared to reduce technical and documentation risk before engaging a FIPS 140-3 accredited laboratory.
@@ -10,7 +10,7 @@
 
 ## Purpose
 
-This package contains a comprehensive pre-lab evidence set for a mock FIPS 140-3 review of `pqc_crypto_module v0.1.0`, the post-quantum cryptographic module used by the Cerulean Ledger blockchain platform.
+This package contains a comprehensive pre-lab evidence set for a mock FIPS 140-3 review of `pqc_crypto_module v0.1.0`, the post-quantum cryptographic module used by the Goya Ledger blockchain platform.
 
 The goal is to identify and document all gaps honestly so that formal lab engagement begins with a clear remediation plan rather than surprises.
 

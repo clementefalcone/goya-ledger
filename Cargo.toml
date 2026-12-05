@@ -102,8 +102,8 @@ name = "pqc_performance"
 harness = false
 
 [[bin]]
-name = "cerulean"
-path = "src/bin/cerulean/main.rs"
+name = "goya"
+path = "src/bin/goya/main.rs"
 
 [[bin]]
 name = "goya-sign"

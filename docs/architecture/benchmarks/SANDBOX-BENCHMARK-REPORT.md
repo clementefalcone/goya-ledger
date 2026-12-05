@@ -1,4 +1,4 @@
-# Cerulean Ledger — Sandbox Benchmark Report
+# Goya Ledger — Sandbox Benchmark Report
 
 **Date:** 2026-05-12
 **Environment:** Docker sandbox, single node (1 CPU, 512MB RAM, RocksDB, ML-DSA-65)

@@ -1,6 +1,6 @@
 # pqc_crypto_module
 
-FIPS-oriented post-quantum cryptographic module for Cerulean Ledger DLT.
+FIPS-oriented post-quantum cryptographic module for Goya Ledger DLT.
 
 > **Important**: This module is FIPS-oriented and architecturally aligned with FIPS 202/203/204. It is **NOT FIPS certified**. It is prepared for future validation by an accredited lab.
 

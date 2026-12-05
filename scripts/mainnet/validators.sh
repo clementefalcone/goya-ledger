@@ -152,8 +152,8 @@ cutover() {
   "${SSH[@]}" "$VPS_HOST" "set -e
     sudo cp -a $VPS_ENV /home/admin/goya-node-env.before-bft-$stamp
     sudo systemctl stop goya-node
-    sudo cp -a /opt/goya-node/cerulean-node-linux-amd64 /home/admin/cerulean-node.before-bft-$stamp
-    sudo install -m 755 goya-node-bft /opt/goya-node/cerulean-node-linux-amd64 && rm -f goya-node-bft
+    sudo cp -a /opt/goya-node/goya-node /home/admin/goya-node.before-bft-$stamp
+    sudo install -m 755 goya-node-bft /opt/goya-node/goya-node && rm -f goya-node-bft
     sudo tar czf /home/admin/goya-node-data.before-bft-$stamp.tar.gz -C /var/lib goya-node
     sudo chmod 600 /home/admin/goya-node-env.before-bft-$stamp /home/admin/goya-node-data.before-bft-$stamp.tar.gz"
   "${SSH[@]}" "$VPS_HOST" "sudo tar czf - -C $VPS_DATA --exclude=data/signing_key_mldsa65.bin --exclude=data/credential_issuer_key_p256.bin data blockchain_checkpoints" > "$snapshot"
@@ -177,7 +177,7 @@ rollback() {
   "${SSH[@]}" "$VPS_HOST" "set -e
     sudo systemctl stop goya-node
     sudo install -m 640 -o root -g goya /home/admin/goya-node-env.before-bft-$stamp $VPS_ENV
-    sudo install -m 755 /home/admin/cerulean-node.before-bft-$stamp /opt/goya-node/cerulean-node-linux-amd64
+    sudo install -m 755 /home/admin/goya-node.before-bft-$stamp /opt/goya-node/goya-node
     sudo rm -rf $VPS_DATA && sudo tar xzf /home/admin/goya-node-data.before-bft-$stamp.tar.gz -C /var/lib
     sudo systemctl start goya-node"
   for id in $(node_ids); do "${SSH[@]}" "$(host_of "$id")" 'sudo systemctl disable --now goya' || true; done

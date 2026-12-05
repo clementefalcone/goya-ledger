@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cerulean Ledger — Sandbox Seed Data
+# Goya Ledger — Sandbox Seed Data
 #
 # Pre-loads the sandbox node with demo data for institutional demo.
 # Compatible with bash 3+ (macOS) and bash 5+ (Linux/Docker).
@@ -52,7 +52,7 @@ COUNTS_CREDS=0
 COUNTS_BLOCKS=0
 
 echo -e "${CYAN}╔═══════════════════════════════════════════╗${NC}"
-echo -e "${CYAN}║   Cerulean Sandbox Seeder                 ║${NC}"
+echo -e "${CYAN}║   Goya Sandbox Seeder                 ║${NC}"
 echo -e "${CYAN}╚═══════════════════════════════════════════╝${NC}"
 echo -e "  Target: ${CYAN}$API${NC}"
 echo ""
@@ -156,7 +156,7 @@ seed_cred "doc-kyc-001" "banco-central" "bob-empresa" \
     "Verificacion KYC" '{"nivel":"Enhanced Due Diligence","pais":"CL","razon_social":"Bob Empresa SpA"}' 1800000000
 
 seed_cred "doc-sociedad-001" "registro-civil" "carlos-auditor" \
-    "Constitucion de Sociedad" '{"tipo":"SpA","nombre":"Cerulean Consulting SpA","capital":"10.000.000 CLP","socios":"Carlos Auditor, Maria Fernandez"}' 0
+    "Constitucion de Sociedad" '{"tipo":"SpA","nombre":"Goya Consulting SpA","capital":"10.000.000 CLP","socios":"Carlos Auditor, Maria Fernandez"}' 0
 
 seed_cred "doc-poder-001" "registro-civil" "bob-empresa" \
     "Poder Notarial" '{"otorgante":"Bob Empresa SpA","apoderado":"Carlos Auditor","alcance":"Representacion legal amplia"}' 1820000000

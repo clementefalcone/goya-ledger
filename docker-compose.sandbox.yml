@@ -1,4 +1,4 @@
-# Cerulean Ledger — Sandbox Compose (Enterprise Edition)
+# Goya Ledger — Sandbox Compose (Enterprise Edition)
 #
 # Single-node demo with frontends, observability, and resource governance.
 # Designed for Cloudflare Tunnel exposure or local evaluation.
@@ -8,9 +8,9 @@
 #   docker compose -f docker-compose.sandbox.yml up -d
 #
 # Services exposed:
-#   :9600  — Cerulean node API (PQC, permissive ACL, RocksDB)
-#   :5175  — Block Explorer (Cerulean Ledger UI)
-#   :5174  — Cerulean Voto (electronic voting UI)
+#   :9600  — Goya node API (PQC, permissive ACL, RocksDB)
+#   :5175  — Block Explorer (Goya Ledger UI)
+#   :5174  — Goya Voto (electronic voting UI)
 #   :9090  — Prometheus (metrics)
 #   :3000  — Grafana (dashboards, admin/admin)
 
@@ -21,7 +21,7 @@ services:
       dockerfile: Dockerfile
       args:
         BUILD_VERSION: "${BUILD_VERSION:-dev}"
-    container_name: cerulean-sandbox-node
+    container_name: goya-sandbox-node
     restart: unless-stopped
     ports:
       - "9600:8080"
@@ -30,7 +30,7 @@ services:
       API_PORT: "8080"
       P2P_PORT: "8081"
       RUST_LOG: "info"
-      NETWORK_ID: "cerulean-sandbox"
+      NETWORK_ID: "goya-sandbox"
       ORG_ID: "sandbox"
       NODE_ROLE: "peer_and_orderer"
       STORAGE_BACKEND: "rocksdb"
@@ -56,13 +56,13 @@ services:
         reservations:
           memory: 128M
     networks:
-      - cerulean-sandbox
+      - goya-sandbox
 
   explorer:
     build:
       context: ./block-explorer-vite
       dockerfile: Dockerfile
-    container_name: cerulean-sandbox-explorer
+    container_name: goya-sandbox-explorer
     restart: unless-stopped
     ports:
       - "5175:80"
@@ -75,13 +75,13 @@ services:
           memory: 128M
           cpus: '0.25'
     networks:
-      - cerulean-sandbox
+      - goya-sandbox
 
   voto:
     build:
-      context: ./cerulean-voto
+      context: ./goya-voto
       dockerfile: Dockerfile
-    container_name: cerulean-sandbox-voto
+    container_name: goya-sandbox-voto
     restart: unless-stopped
     ports:
       - "5174:80"
@@ -94,11 +94,11 @@ services:
           memory: 128M
           cpus: '0.25'
     networks:
-      - cerulean-sandbox
+      - goya-sandbox
 
   prometheus:
     image: prom/prometheus:v2.53.0
-    container_name: cerulean-sandbox-prometheus
+    container_name: goya-sandbox-prometheus
     restart: unless-stopped
     ports:
       - "9090:9090"
@@ -113,11 +113,11 @@ services:
           memory: 128M
           cpus: '0.25'
     networks:
-      - cerulean-sandbox
+      - goya-sandbox
 
   grafana:
     image: grafana/grafana:11.1.0
-    container_name: cerulean-sandbox-grafana
+    container_name: goya-sandbox-grafana
     restart: unless-stopped
     ports:
       - "3000:3000"
@@ -138,11 +138,11 @@ services:
           memory: 256M
           cpus: '0.5'
     networks:
-      - cerulean-sandbox
+      - goya-sandbox
 
 volumes:
   sandbox-data:
 
 networks:
-  cerulean-sandbox:
+  goya-sandbox:
     driver: bridge

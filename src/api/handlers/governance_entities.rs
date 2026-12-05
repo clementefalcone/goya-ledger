@@ -1,4 +1,4 @@
-//! CRUD endpoints for institutional governance entities (Cerulean Voto).
+//! CRUD endpoints for institutional governance entities (Goya Voto).
 //!
 //! Scopes, assemblies, sessions, actas — persisted to BlockStore
 //! with channel-aware routing via X-Channel-Id header.

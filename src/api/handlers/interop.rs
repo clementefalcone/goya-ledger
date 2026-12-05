@@ -174,7 +174,7 @@ pub async fn resolve_did(
         verification_method: vec![vm],
         service: vec![DidService {
             id: format!("{}#api", identity.did),
-            service_type: "CeruleanLedgerAPI".to_string(),
+            service_type: "GoyaLedgerAPI".to_string(),
             service_endpoint: format!("http://{bind}:{api_port}/api/v1"),
         }],
     };
@@ -317,7 +317,7 @@ pub async fn export_governance_jsonld(
             "https://schema.org/"
         ],
         "@type": "VoteAction",
-        "identifier": format!("cerulean:proposal:{id}"),
+        "identifier": format!("goya:proposal:{id}"),
         "name": proposal.description,
         "description": format!("{:?}", proposal.action),
         "startTime": proposal.submitted_at,
@@ -339,9 +339,9 @@ pub async fn export_governance_jsonld(
         },
         "instrument": {
             "@type": "Thing",
-            "name": "Cerulean Ledger",
+            "name": "Goya Ledger",
             "description": "DLT post-quantum blockchain",
-            "url": "https://github.com/clementeaf/cerulean-ledger"
+            "url": "https://github.com/clementefalcone/goya-ledger"
         }
     });
 

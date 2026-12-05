@@ -1,4 +1,4 @@
-Estado de cerulean-voto (actualizado 2026-05-15):
+Estado de goya-voto (actualizado 2026-05-15):
 
   | Concepto               | Estado                                                                |
   |------------------------|-----------------------------------------------------------------------|

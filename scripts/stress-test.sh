@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cerulean Ledger — Ramp-up Stress Test
+# Goya Ledger — Ramp-up Stress Test
 # Finds the throughput ceiling by increasing load until errors appear.
 # Usage: ./scripts/stress-test.sh [node_url]
 
@@ -18,7 +18,7 @@ now_ms() { perl -MTime::HiRes=time -e 'printf "%.0f\n", time*1000'; }
 
 echo ""
 echo -e "${CYAN}============================================${NC}"
-echo -e "${CYAN} Cerulean Ledger — Ramp-up Stress Test${NC}"
+echo -e "${CYAN} Goya Ledger — Ramp-up Stress Test${NC}"
 echo -e "${CYAN}============================================${NC}"
 echo " Node: $NODE"
 echo ""

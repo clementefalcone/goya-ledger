@@ -107,7 +107,7 @@ pub fn stress_storage(ops: u64) -> ModuleStressResult {
 pub fn stress_crypto(ops: u64) -> ModuleStressResult {
     use pqc_crypto_module::legacy::sha256::{Digest as _, Sha256};
 
-    let data = b"cerulean-stress-test-payload-for-hashing";
+    let data = b"goya-stress-test-payload-for-hashing";
     let mut latencies = Vec::with_capacity(ops as usize);
 
     let start = Instant::now();

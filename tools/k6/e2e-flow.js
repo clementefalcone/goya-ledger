@@ -1,5 +1,5 @@
 /**
- * Cerulean Ledger — E2E Institutional Flow Test
+ * Goya Ledger — E2E Institutional Flow Test
  *
  * Tests the complete lifecycle that the Blockchain Chamber will exercise:
  *   1. Create institution identity

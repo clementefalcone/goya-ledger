@@ -1,4 +1,4 @@
-//! Cerulean CLI — digital signature tool for Cerulean Ledger.
+//! Goya CLI — digital signature tool for Goya Ledger.
 //!
 //! Commands:
 //!   init   — Generate keypair and register DID on the network
@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 // ── CLI definition ───────────────────────────────────────────────────────────
 
 #[derive(Parser)]
-#[command(name = "cerulean", about = "Cerulean Ledger — digital signature CLI")]
+#[command(name = "goya", about = "Goya Ledger — digital signature CLI")]
 struct Cli {
     /// Node URL (default: http://localhost:8080)
     #[arg(long, default_value = "http://localhost:8080")]
@@ -103,7 +103,7 @@ impl Wallet {
         let path = Self::wallet_dir();
         if !path.exists() {
             return Err(format!(
-                "No wallet found. Run `cerulean init \"Your Name\"` first.\n  Expected: {}",
+                "No wallet found. Run `goya init \"Your Name\"` first.\n  Expected: {}",
                 path.display()
             ));
         }
@@ -126,7 +126,7 @@ impl Wallet {
         )
         .map_err(|e| {
             format!(
-                "wallet {} does not hold an ML-DSA-65 key ({e}); classical identities are frozen, run `cerulean init` with a new wallet",
+                "wallet {} does not hold an ML-DSA-65 key ({e}); classical identities are frozen, run `goya init` with a new wallet",
                 self.did
             )
         })
@@ -142,7 +142,7 @@ impl Wallet {
 
 fn dirs_next() -> PathBuf {
     let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-    PathBuf::from(home).join(".cerulean")
+    PathBuf::from(home).join(".goya-issuer")
 }
 
 // ── HTTP helpers ─────────────────────────────────────────────────────────────
@@ -253,7 +253,7 @@ fn cmd_sign(node: &str, file: &PathBuf) -> Result<(), String> {
     println!("  File:          {}", file.display());
     println!("  SHA-256:       {hash_hex}");
     println!("  Signer:        {}", wallet.did);
-    println!("\nAnyone can verify with: cerulean verify {cred_id}");
+    println!("\nAnyone can verify with: goya verify {cred_id}");
     Ok(())
 }
 
@@ -315,7 +315,7 @@ fn cmd_list(node: &str) -> Result<(), String> {
             "No credentials signed yet by {} ({})",
             wallet.name, wallet.did
         );
-        println!("Sign a document with: cerulean sign <file>");
+        println!("Sign a document with: goya sign <file>");
         return Ok(());
     }
 
@@ -397,6 +397,6 @@ mod tests {
         wallet.secret_key_hex = "11".repeat(32);
         wallet.public_key_hex = "22".repeat(32);
         let error = wallet.sign_hex("x").unwrap_err();
-        assert!(error.contains("cerulean init"), "{error}");
+        assert!(error.contains("goya init"), "{error}");
     }
 }

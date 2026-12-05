@@ -24,16 +24,16 @@ Each credential carries two signatures from the same issuer: ES256 in the SD-JWT
 
 ## CLI
 
-`cerulean` keeps the DID key and the credential key in `~/.cerulean/wallet.json`.
+`goya` keeps the DID key and the credential key in `~/.goya-issuer/wallet.json`.
 
 ```bash
-cerulean --node https://node.example init "Clinic X"
-cerulean --node https://node.example issuer register-credential-key
-cerulean --node https://node.example issuer offer eudi_pid_sd_jwt
-cerulean --node https://node.example issuer pending
-cerulean --node https://node.example issuer deliver <transaction_id> claims.json --status-list main --status-index 42
-cerulean --node https://node.example issuer status publish main
-cerulean --node https://node.example issuer status publish main 42
+goya --node https://node.example init "Clinic X"
+goya --node https://node.example issuer register-credential-key
+goya --node https://node.example issuer offer eudi_pid_sd_jwt
+goya --node https://node.example issuer pending
+goya --node https://node.example issuer deliver <transaction_id> claims.json --status-list main --status-index 42
+goya --node https://node.example issuer status publish main
+goya --node https://node.example issuer status publish main 42
 ```
 
 `claims.json` is a JSON object; each member becomes a selectively disclosable claim. `issuer status publish <list_id> [indices...]` publishes the list with those indices revoked; publish it once with no indices before delivering credentials that point to it.

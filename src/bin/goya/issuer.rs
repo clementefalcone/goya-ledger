@@ -76,7 +76,7 @@ fn credential_key(wallet: &Wallet) -> Result<EcdsaP256SigningProvider, String> {
     let secret_hex = wallet
         .credential_key_hex
         .as_deref()
-        .ok_or("no credential key yet; run `cerulean issuer register-credential-key` first")?;
+        .ok_or("no credential key yet; run `goya issuer register-credential-key` first")?;
     let secret = hex::decode(secret_hex).map_err(|e| format!("decode credential key: {e}"))?;
     EcdsaP256SigningProvider::from_secret_bytes(&secret).map_err(|e| e.to_string())
 }

@@ -78,7 +78,7 @@ impl ApiRoutes {
             .service(organizations::store_get_organization)
             .service(organizations::store_set_policy)
             .service(organizations::store_get_policy)
-            // Governance entities (Cerulean Voto)
+            // Governance entities (Goya Voto)
             .service(governance_entities::create_scope)
             .service(governance_entities::list_scopes)
             .service(governance_entities::get_scope)

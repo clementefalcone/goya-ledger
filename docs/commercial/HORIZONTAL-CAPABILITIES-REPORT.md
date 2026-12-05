@@ -1,4 +1,4 @@
-# Cerulean Ledger — Capacidades Horizontales
+# Goya Ledger — Capacidades Horizontales
 
 Documento de referencia para reportes. Cada capacidad es independiente, reutilizable por cualquier vertical, y está en producción.
 

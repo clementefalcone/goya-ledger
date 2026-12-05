@@ -68,10 +68,10 @@
     }
   ],
   "schemaVersion": 39,
-  "tags": ["cerulean", "sandbox"],
+  "tags": ["goya", "sandbox"],
   "templating": { "list": [] },
   "time": { "from": "now-30m", "to": "now" },
-  "title": "Cerulean Sandbox",
-  "uid": "cerulean-sandbox",
+  "title": "Goya Sandbox",
+  "uid": "goya-sandbox",
   "version": 1
 }

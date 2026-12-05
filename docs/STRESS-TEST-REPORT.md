@@ -1,4 +1,4 @@
-# Cerulean Ledger — Reporte de Pruebas de Stress y Seguridad
+# Goya Ledger — Reporte de Pruebas de Stress y Seguridad
 
 ## Resumen ejecutivo
 

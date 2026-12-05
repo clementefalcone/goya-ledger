@@ -1,4 +1,4 @@
-# Evidencia de Criptografía Post-Cuántica — Cerulean Ledger
+# Evidencia de Criptografía Post-Cuántica — Goya Ledger
 
 Inventario completo de tests que demuestran que ML-DSA-65 (FIPS 204) está implementado y verificado end-to-end en la plataforma.
 

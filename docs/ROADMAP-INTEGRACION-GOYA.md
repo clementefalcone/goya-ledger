@@ -1,4 +1,4 @@
-# Roadmap de Integración — Ecosistema Cerulean DLT
+# Roadmap de Integración — Ecosistema Goya DLT
 
 Derivado de la Guía Maestra de Integración v1.0 (Abraxas), adaptado a la arquitectura real del codebase.
 

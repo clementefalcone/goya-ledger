@@ -1,6 +1,6 @@
 //! ERC-3643 (T-REX) — Security Token framework for regulated assets.
 //!
-//! Implements the core concepts of ERC-3643 adapted for Cerulean's
+//! Implements the core concepts of ERC-3643 adapted for Goya's
 //! permissioned model:
 //! - **Identity Registry**: links DIDs to verified investor identities
 //! - **Compliance Module**: rules that must be satisfied for transfers

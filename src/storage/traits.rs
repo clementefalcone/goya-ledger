@@ -347,7 +347,7 @@ impl Default for Credential {
     }
 }
 
-// ── Institutional governance entities (Cerulean Voto) ────────────────────
+// ── Institutional governance entities (Goya Voto) ────────────────────
 
 /// A scope is a generic organizational unit (department, committee, branch).
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -528,7 +528,7 @@ pub struct StateVersion {
 /// Alias registry entry — maps a SHA3-256 commitment to a DID.
 ///
 /// The commitment is `SHA3-256(salt || alias)` where the salt is deterministic:
-/// `SHA3-256("cerulean:alias:salt:" || alias)[0..16]`. The node never sees the
+/// `SHA3-256("goya:alias:salt:" || alias)[0..16]`. The node never sees the
 /// plaintext alias — only the commitment and an encrypted blob for self-recovery.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct AliasEntry {
@@ -844,7 +844,7 @@ pub trait BlockStore: Send + Sync {
         ))
     }
 
-    // ── Institutional governance (Cerulean Voto) ──────────────────────────
+    // ── Institutional governance (Goya Voto) ──────────────────────────
 
     fn write_scope(&self, _scope: &Scope) -> StorageResult<()> {
         Ok(())

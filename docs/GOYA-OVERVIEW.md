@@ -1,8 +1,8 @@
-# Cerulean Ledger — Plataforma DLT Institucional
+# Goya Ledger — Plataforma DLT Institucional
 
 ## Qué es
 
-Cerulean Ledger es una plataforma de tecnología de registro distribuido (DLT) diseñada para instituciones públicas y privadas de Chile. Permite firmar documentos digitalmente, verificar credenciales, votar en procesos de gobernanza y mantener un registro inmutable de todas las operaciones — con seguridad post-cuántica y cumplimiento regulatorio.
+Goya Ledger es una plataforma de tecnología de registro distribuido (DLT) diseñada para instituciones públicas y privadas de Chile. Permite firmar documentos digitalmente, verificar credenciales, votar en procesos de gobernanza y mantener un registro inmutable de todas las operaciones — con seguridad post-cuántica y cumplimiento regulatorio.
 
 ## Para quién
 
@@ -17,7 +17,7 @@ Cerulean Ledger es una plataforma de tecnología de registro distribuido (DLT) d
 
 ## Qué problema resuelve
 
-| Problema actual | Solución Cerulean |
+| Problema actual | Solución Goya |
 |----------------|-------------------|
 | Verificar un título toma 3-15 días hábiles | Verificación criptográfica en < 5ms |
 | Documentos falsificables | Firma electrónica avanzada (ML-DSA-65, FIPS 204) |
@@ -29,7 +29,7 @@ Cerulean Ledger es una plataforma de tecnología de registro distribuido (DLT) d
 
 ```
 ┌─────────────────────────────────────────────────────────┐
-│                    Cerulean Ledger                       │
+│                    Goya Ledger                       │
 ├──────────┬──────────┬──────────┬──────────┬─────────────┤
 │ Identidad│Documentos│Gobernanza│Compliance│  Oráculos   │
 │ Digital  │y Creden. │  Digital │ y Audit  │  de Datos   │
@@ -118,4 +118,4 @@ cd block-explorer-vite && npm install && npm run dev
 
 ## Contacto
 
-Cerulean Ledger · DLT post-cuántica · Soberanía digital
+Goya Ledger · DLT post-cuántica · Soberanía digital
