@@ -98,6 +98,8 @@ pub enum Message {
     /// Pull-based state sync: response with a batch of blocks.
     StateResponse {
         blocks: Vec<crate::storage::traits::Block>,
+        #[serde(default)]
+        attestations: Vec<crate::storage::traits::BlockAttestation>,
     },
     /// Endorsement request: peer simulates chaincode and returns a signed rwset.
     ProposalRequest {
@@ -1475,22 +1477,35 @@ impl Node {
                 if let Some(ref blk_store) = store {
                     let latest = blk_store.get_latest_height().unwrap_or(0);
                     let mut blocks = Vec::new();
+                    let mut attestations = Vec::new();
                     let mut response_bytes = 0;
                     for h in from_height..=latest {
                         if blocks.len() >= gossip::STATE_BATCH_SIZE {
                             break;
                         }
                         if let Ok(block) = blk_store.read_block(h) {
-                            response_bytes += serde_json::to_vec(&block).map_or(0, |b| b.len());
+                            let block_attestations =
+                                blk_store.block_attestations(h).unwrap_or_else(|e| {
+                                    log::warn!(
+                                        "state sync: attestations of block {h} not served: {e}"
+                                    );
+                                    Vec::new()
+                                });
+                            response_bytes += serde_json::to_vec(&block).map_or(0, |b| b.len())
+                                + serde_json::to_vec(&block_attestations).map_or(0, |b| b.len());
                             if !blocks.is_empty()
                                 && response_bytes > gossip::STATE_RESPONSE_BYTE_BUDGET
                             {
                                 break;
                             }
                             blocks.push(block);
+                            attestations.extend(block_attestations);
                         }
                     }
-                    Ok(Some(Message::StateResponse { blocks }))
+                    Ok(Some(Message::StateResponse {
+                        blocks,
+                        attestations,
+                    }))
                 } else {
                     Ok(None)
                 }
@@ -2345,7 +2360,11 @@ impl Node {
             }
         };
         let mut written = 0;
-        if let Message::StateResponse { blocks } = resp {
+        if let Message::StateResponse {
+            blocks,
+            attestations,
+        } = resp
+        {
             if let Some(s) = &self.store {
                 let trusted_signers =
                     crate::ordering::trusted_block_signers(self.signing_provider.as_deref());
@@ -2355,6 +2374,19 @@ impl Node {
                         break;
                     }
                     written += 1;
+                }
+                let synced_heights: HashSet<u64> =
+                    blocks[..written].iter().map(|block| block.height).collect();
+                if let Some(tx) = &self.bft_tx {
+                    attestations
+                        .into_iter()
+                        .filter(|attestation| synced_heights.contains(&attestation.height))
+                        .for_each(|attestation| {
+                            try_enqueue_bft(
+                                tx,
+                                crate::consensus::controller::BftEvent::Attestation(attestation),
+                            )
+                        });
                 }
                 if written > 0 {
                     println!("✅ State sync from {address}: {written} blocks written");
@@ -3692,6 +3724,7 @@ mod tests {
         use tokio::io::AsyncReadExt;
         let message = Message::StateResponse {
             blocks: vec![block_signed_by(trusted_provider()); 1000],
+            attestations: Vec::new(),
         };
         let payload_len = serde_json::to_vec(&message).unwrap().len();
         let node = Node::new("127.0.0.1:0".parse().unwrap(), None, None, None);
@@ -3735,6 +3768,7 @@ mod tests {
         let signer = trusted_provider();
         let response = serde_json::to_vec(&Message::StateResponse {
             blocks: vec![block_signed_by(signer.clone())],
+            attestations: Vec::new(),
         })
         .unwrap();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -3816,6 +3850,101 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_syncing_node_receives_the_seals_and_drops_a_forged_one() {
+        use crate::consensus::attestation::BlockAttestor;
+        use crate::identity::signing::{SigningProvider, SlhDsaSigningProvider};
+        let signer = trusted_provider();
+        let svc = crate::ordering::service::OrderingService::with_config(10, 500)
+            .with_signing_provider(signer.clone());
+        svc.submit_tx(transaction("tx-1", None)).unwrap();
+        let block = svc.cut_block(1, [0u8; 32], "ord").unwrap().unwrap();
+        let block_hash = crate::mining::block_hash_with(block.hash_algorithm, &block);
+        let source_store: Arc<dyn crate::storage::traits::BlockStore> =
+            Arc::new(crate::storage::MemoryStore::new());
+        crate::mining::persist_block(source_store.as_ref(), &block).unwrap();
+        let attesters: Vec<(String, SlhDsaSigningProvider)> = (0..5)
+            .map(|i| (format!("v{i}"), SlhDsaSigningProvider::generate()))
+            .collect();
+        for (id, attester) in &attesters {
+            let mut signature = attester.sign(&block_hash).unwrap();
+            if id == "v4" {
+                signature[0] ^= 1;
+            }
+            source_store
+                .write_block_attestation(&crate::storage::traits::BlockAttestation {
+                    height: 1,
+                    validator_id: id.clone(),
+                    signature,
+                })
+                .unwrap();
+        }
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let mut source = Node::new("127.0.0.1:0".parse().unwrap(), None, None, None);
+        source.store = Some(source_store);
+        source.peers.lock().unwrap().insert("127.0.0.1:1".into());
+        let server = tokio::spawn(async move {
+            let _ = source.start_server(port).await;
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        let store: Arc<dyn crate::storage::traits::BlockStore> =
+            Arc::new(crate::storage::MemoryStore::new());
+        let (bft_tx, mut bft_rx) = tokio::sync::mpsc::channel(64);
+        let mut node = Node::new("127.0.0.1:0".parse().unwrap(), None, None, None);
+        node.store = Some(store.clone());
+        node.signing_provider = Some(signer);
+        node.bft_tx = Some(bft_tx);
+        let attestor = BlockAttestor {
+            validator_id: "v9".into(),
+            signer: SlhDsaSigningProvider::generate(),
+            attester_keys: attesters
+                .iter()
+                .map(|(id, attester)| (id.clone(), hex::encode(attester.public_key())))
+                .collect(),
+            store: store.clone(),
+            awaiting_blocks: Default::default(),
+        };
+
+        let written = node
+            .request_state_sync(&format!("127.0.0.1:{port}"), 1)
+            .await
+            .unwrap();
+        server.abort();
+        let mut dropped = Vec::new();
+        while let Ok(event) = bft_rx.try_recv() {
+            if let crate::consensus::controller::BftEvent::Attestation(attestation) = event {
+                if attestor.accept(&attestation).is_err() {
+                    dropped.push(attestation.validator_id);
+                }
+            }
+        }
+
+        assert_eq!(written, 1);
+        let mut kept: Vec<String> = store
+            .block_attestations(1)
+            .unwrap()
+            .into_iter()
+            .map(|attestation| attestation.validator_id)
+            .collect();
+        kept.sort();
+        assert_eq!(kept, ["v0", "v1", "v2", "v3"]);
+        assert_eq!(dropped, ["v4"]);
+    }
+
+    #[test]
+    fn a_state_response_without_attestations_still_decodes() {
+        let decoded: Message =
+            serde_json::from_value(serde_json::json!({ "StateResponse": { "blocks": [] } }))
+                .unwrap();
+        assert!(
+            matches!(decoded, Message::StateResponse { blocks, attestations } if blocks.is_empty() && attestations.is_empty())
+        );
+    }
+
+    #[tokio::test]
     async fn a_restarted_validator_serves_sync_once_the_lagging_one_announces_again() {
         let signer = trusted_provider();
         let source_store: Arc<dyn crate::storage::traits::BlockStore> =
@@ -3893,7 +4022,7 @@ mod tests {
             .await;
         server.abort();
 
-        assert!(matches!(reply, Ok(Message::StateResponse { blocks }) if blocks.is_empty()));
+        assert!(matches!(reply, Ok(Message::StateResponse { blocks, .. }) if blocks.is_empty()));
     }
 
     #[tokio::test]
@@ -4063,10 +4192,11 @@ mod tests {
         };
         let msg = Message::StateResponse {
             blocks: vec![block],
+            attestations: Vec::new(),
         };
         let json = serde_json::to_string(&msg).unwrap();
         let decoded: Message = serde_json::from_str(&json).unwrap();
-        if let Message::StateResponse { blocks } = decoded {
+        if let Message::StateResponse { blocks, .. } = decoded {
             assert_eq!(blocks.len(), 1);
             assert_eq!(blocks[0].height, 10);
             assert_eq!(blocks[0].proposer, "peer0");
