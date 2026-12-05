@@ -97,6 +97,21 @@ representable. Adding an external validator today is the manual env edit plus
 coordinated restart above. The minimal fix is to let the node set carry a
 static external entry (`id ip arch public_key`) that bypasses the AWS lookups.
 
+## Block seals
+
+Each validator seals every block it commits through BFT with an SLH-DSA
+signature over the block hash, stored apart from the block
+(`block_attestations`). A receipt needs seals from 3 of the 4 validators.
+
+A validator that catches up by state sync receives the seals its peer holds
+for the synced blocks and checks each one against the registered attester
+key, exactly as it checks a seal gossiped live; a forged seal is dropped.
+
+A validator never seals a block it only received by sync. A seal is evidence
+that the validator took part in committing that block, not that it holds a
+valid copy, so a block committed while one validator was down keeps 3 of 4
+seals. This is a deliberate design decision.
+
 ## Post-quantum TLS (mesh encryption)
 
 All validator traffic rides a hybrid post-quantum TLS channel
