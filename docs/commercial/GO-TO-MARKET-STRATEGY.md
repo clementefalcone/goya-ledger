@@ -75,7 +75,7 @@ No vender directo a enterprise grande. Vender a través de:
 - Integradores de sistemas sectoriales
 - Partners regionales
 
-Ellos venden el proyecto, cobran la implementación. Cerulean cobra licencia/soporte.
+Ellos venden el proyecto, cobran la implementación. Goya cobra licencia/soporte.
 
 ---
 

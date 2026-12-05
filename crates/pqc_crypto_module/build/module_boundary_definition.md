@@ -55,7 +55,7 @@ The Rust crate system provides a natural isolation boundary: external code can o
 ┌─────────────────────────────────────────────────────────────┐
 │                    OUTSIDE BOUNDARY                          │
 │                                                              │
-│  Cerulean Ledger DLT (src/identity/, src/consensus/, etc.)   │
+│  Goya Ledger DLT (src/identity/, src/consensus/, etc.)   │
 │  Integration tests (tests/*.rs)                              │
 │  Documentation (*.md)                                        │
 │  Build config (Cargo.toml)                                   │

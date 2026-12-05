@@ -1,4 +1,4 @@
-# Cerulean Ledger — Arquitectura de Plataforma
+# Goya Ledger — Arquitectura de Plataforma
 
 Visión ejecutiva de las capas horizontales, lo que cada una contiene, y las líneas de acción que habilitan.
 
@@ -142,8 +142,8 @@ Cómo se consume la plataforma.
 | SDK JavaScript | Cliente TypeScript con tipos, tests, ejemplos | v1.0 |
 | SDK Python | Cliente Python con tipos, excepciones, tests | v1.0 |
 | Light client | Verificación de estado via Merkle proofs sin full node | Producción |
-| Block Explorer | UI React + Vite (Cerulean Ledger) | Producción |
-| Voto electrónico | UI React + Vite (Cerulean Voto) | Producción |
+| Block Explorer | UI React + Vite (Goya Ledger) | Producción |
+| Voto electrónico | UI React + Vite (Goya Voto) | Producción |
 | CLI operador | `bcctl` con 14 comandos | Producción |
 
 **Línea de acción:** Integración con sistemas existentes, demos, adopción por desarrolladores.

@@ -1,7 +1,7 @@
 # Mock FIPS 140-3 Lab Audit Report
 
 **Module:** pqc_crypto_module v0.1.0
-**Platform:** Cerulean Ledger DLT
+**Platform:** Goya Ledger DLT
 **Audit type:** Hostile-but-fair mock review (pre-lab self-assessment)
 **Date:** 2026-04-28
 **Auditor role:** Simulated CMVP lab evaluator

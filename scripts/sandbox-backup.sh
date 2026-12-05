@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cerulean Ledger — Sandbox Backup/Export
+# Goya Ledger — Sandbox Backup/Export
 #
 # Creates a timestamped tarball of the sandbox RocksDB volume.
 #
@@ -47,7 +47,7 @@ fi
 mkdir -p "$BACKUP_DIR"
 
 TIMESTAMP=$(date +%Y%m%d-%H%M%S)
-FILENAME="cerulean-sandbox-${TIMESTAMP}.tar.gz"
+FILENAME="goya-sandbox-${TIMESTAMP}.tar.gz"
 FILEPATH="$BACKUP_DIR/$FILENAME"
 
 echo -e "${CYAN}Backing up sandbox data...${NC}"

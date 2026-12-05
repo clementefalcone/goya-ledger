@@ -1,5 +1,5 @@
 /**
- * Cerulean Ledger — k6 Load Test Suite
+ * Goya Ledger — k6 Load Test Suite
  *
  * Usage:
  *   k6 run tools/k6/load-test.js                          # default: 50 VUs, 2min

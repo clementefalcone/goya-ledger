@@ -1,4 +1,4 @@
-# Cerulean Ledger
+# Goya Ledger
 
 ## Registros digitales que nadie puede falsificar, todos pueden verificar, y que estarán seguros por décadas.
 
@@ -14,7 +14,7 @@ Los sistemas actuales dependen de que "alguien de confianza" no altere los datos
 
 ## La solución
 
-Cerulean Ledger es una plataforma de registros digitales verificables. Cada registro queda sellado criptográficamente de forma que:
+Goya Ledger es una plataforma de registros digitales verificables. Cada registro queda sellado criptográficamente de forma que:
 
 - **Nadie puede alterarlo** — ni siquiera el administrador del sistema
 - **Cualquier autorizado puede verificarlo** — en segundos, desde cualquier dispositivo
@@ -76,4 +76,4 @@ Solicite una demostración personalizada para su caso de uso. Sin compromiso, si
 
 ---
 
-*Cerulean Ledger — Infraestructura de confianza digital.*
+*Goya Ledger — Infraestructura de confianza digital.*

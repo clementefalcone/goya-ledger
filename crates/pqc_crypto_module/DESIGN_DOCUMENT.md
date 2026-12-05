@@ -6,7 +6,7 @@
 
 ## 1. Purpose
 
-`pqc_crypto_module` is a Rust crate that isolates all cryptographic operations for the Cerulean Ledger DLT behind a single, auditable boundary. It provides post-quantum digital signatures (ML-DSA-65), key encapsulation (ML-KEM-768), and hashing (SHA3-256) with approved-mode enforcement, startup self-tests, and key zeroization.
+`pqc_crypto_module` is a Rust crate that isolates all cryptographic operations for the Goya Ledger DLT behind a single, auditable boundary. It provides post-quantum digital signatures (ML-DSA-65), key encapsulation (ML-KEM-768), and hashing (SHA3-256) with approved-mode enforcement, startup self-tests, and key zeroization.
 
 ## 2. Architecture Overview
 

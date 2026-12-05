@@ -1,12 +1,12 @@
 # Runtime-only image — uses a precompiled binary. Zero compilation.
 #
 # Usage:
-#   # First, place the binary at dist/cerulean-node-linux-amd64
-#   docker build -f Dockerfile.prebuilt -t cerulean-node:latest .
+#   # First, place the binary at dist/goya-node-linux-amd64
+#   docker build -f Dockerfile.prebuilt -t goya-node:latest .
 #
 # Or cross-compile locally:
 #   ./scripts/deploy.sh
-#   docker build -f Dockerfile.prebuilt -t cerulean-node:latest .
+#   docker build -f Dockerfile.prebuilt -t goya-node:latest .
 
 FROM debian:trixie-slim
 
@@ -20,10 +20,10 @@ RUN useradd -m -u 1000 rustbc && \
 
 WORKDIR /app
 
-COPY dist/cerulean-node-linux-amd64 /usr/local/bin/rust-bc
+COPY dist/goya-node-linux-amd64 /usr/local/bin/rust-bc
 RUN chmod +x /usr/local/bin/rust-bc
 
-COPY --chown=cerulean:cerulean scripts/docker-entrypoint.sh /app/docker-entrypoint.sh
+COPY --chown=goya:goya scripts/docker-entrypoint.sh /app/docker-entrypoint.sh
 RUN chmod +x /app/docker-entrypoint.sh
 
 USER root

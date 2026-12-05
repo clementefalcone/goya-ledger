@@ -7,9 +7,9 @@ set -euo pipefail
 #   ./scripts/deploy.sh                                    # build only → dist/
 #   DEPLOY_HOST=user@host DEPLOY_KEY=~/.ssh/key.pem ./scripts/deploy.sh
 #
-# Cerulean AWS EC2 removed 2026-06. Set DEPLOY_HOST + DEPLOY_KEY for remote upload.
+# Goya AWS EC2 removed 2026-06. Set DEPLOY_HOST + DEPLOY_KEY for remote upload.
 
-BINARY="dist/cerulean-node-linux-amd64"
+BINARY="dist/goya-node-linux-amd64"
 TARGET="x86_64-unknown-linux-gnu"
 REMOTE_DIR="~/rust-bc"
 DEPLOY_HOST="${DEPLOY_HOST:-}"
@@ -47,5 +47,5 @@ ssh -i "$DEPLOY_KEY" "$DEPLOY_HOST" "cd $REMOTE_DIR && \
 echo ""
 echo "==> Deploy complete. Waiting for health check..."
 sleep 3
-ssh -i "$DEPLOY_KEY" "$DEPLOY_HOST" "docker logs cerulean-sandbox-node --tail 3 2>&1"
+ssh -i "$DEPLOY_KEY" "$DEPLOY_HOST" "docker logs goya-sandbox-node --tail 3 2>&1"
 echo "Done."

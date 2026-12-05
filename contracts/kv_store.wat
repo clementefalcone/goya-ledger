@@ -1,4 +1,4 @@
-;; Minimal key-value store smart contract for Cerulean Ledger DLT demo.
+;; Minimal key-value store smart contract for Goya Ledger DLT demo.
 ;;
 ;; Exports two functions:
 ;;   - "set": writes key "demo" = "hello" to world state

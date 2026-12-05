@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Build Cerulean Ledger release binary on a disposable EC2 spot instance.
+# Build Goya Ledger release binary on a disposable EC2 spot instance.
 #
 # Usage:
 #   ./scripts/build-release.sh              # Spot build → dist/ (S3 upload if bucket set)
 #   ./scripts/build-release.sh --deploy     # Above + deploy if DEPLOY_HOST set
 #
-# Cerulean AWS stack removed 2026-06. Provide current infra via env:
+# Goya AWS stack removed 2026-06. Provide current infra via env:
 #   BUILD_SUBNET, BUILD_SECURITY_GROUP, BUILD_KEY_NAME, BUILD_SSH_KEY  (required)
 #   RELEASE_S3_BUCKET                                                  (optional upload)
 #   DEPLOY_HOST, DEPLOY_USER                                           (optional --deploy)
@@ -23,7 +23,7 @@ INSTANCE_TYPE="${BUILD_INSTANCE_TYPE:-c5.2xlarge}"
 AMI="${BUILD_AMI:-ami-0c7217cdde317cfec}"
 S3_BUCKET="${RELEASE_S3_BUCKET:-}"
 VERSION="${VERSION:-$(date +%Y%m%d-%H%M%S)}"
-BINARY_NAME="cerulean-node-linux-amd64"
+BINARY_NAME="goya-node-linux-amd64"
 S3_KEY="releases/${VERSION}/${BINARY_NAME}"
 DEPLOY_HOST="${DEPLOY_HOST:-}"
 DEPLOY_USER="${DEPLOY_USER:-ec2-user}"
@@ -38,7 +38,7 @@ require_aws_build_env() {
     [[ -z "$KEY_NAME" ]] && missing+=("BUILD_KEY_NAME")
     [[ -z "$SSH_KEY" ]] && missing+=("BUILD_SSH_KEY")
     if ((${#missing[@]} > 0)); then
-        echo "ERROR: Cerulean AWS build infra removed. Set: ${missing[*]}"
+        echo "ERROR: Goya AWS build infra removed. Set: ${missing[*]}"
         exit 1
     fi
 }
@@ -46,7 +46,7 @@ require_aws_build_env() {
 cd "$REPO_ROOT"
 require_aws_build_env
 
-echo "=== Cerulean Ledger Release Build ==="
+echo "=== Goya Ledger Release Build ==="
 echo "  Version:  $VERSION"
 echo "  Instance: $INSTANCE_TYPE (spot)"
 if [[ -n "$S3_BUCKET" ]]; then
@@ -62,10 +62,10 @@ if [[ -n "$S3_BUCKET" ]] && ! aws s3 ls "s3://$S3_BUCKET" --region "$REGION" 2>/
 fi
 
 echo "=== Packaging source ==="
-TAR="/tmp/cerulean-src-${VERSION}.tar.gz"
+TAR="/tmp/goya-src-${VERSION}.tar.gz"
 tar czf "$TAR" \
     --exclude=target --exclude=.git --exclude=node_modules \
-    --exclude=block-explorer-vite --exclude=cerulean-voto \
+    --exclude=block-explorer-vite --exclude=goya-voto \
     --exclude=dist --exclude='*.pdf' .
 echo "  Source: $(du -h "$TAR" | cut -f1)"
 
@@ -80,7 +80,7 @@ INSTANCE_ID=$(aws ec2 run-instances \
     --associate-public-ip-address \
     --instance-market-options '{"MarketType":"spot","SpotOptions":{"SpotInstanceType":"one-time"}}' \
     --block-device-mappings '[{"DeviceName":"/dev/xvda","Ebs":{"VolumeSize":30,"VolumeType":"gp3"}}]' \
-    --tag-specifications "ResourceType=instance,Tags=[{Key=Name,Value=cerulean-build-${VERSION}}]" \
+    --tag-specifications "ResourceType=instance,Tags=[{Key=Name,Value=goya-build-${VERSION}}]" \
     --query 'Instances[0].InstanceId' --output text)
 
 echo "  Instance: $INSTANCE_ID"
@@ -152,17 +152,17 @@ echo "  Cost:   ~\$0.03"
 if [[ "${1:-}" == "--deploy" ]]; then
     if [[ -z "$DEPLOY_HOST" ]]; then
         echo ""
-        echo "ERROR: --deploy requires DEPLOY_HOST (Cerulean prod EC2 removed 2026-06)."
+        echo "ERROR: --deploy requires DEPLOY_HOST (Goya prod EC2 removed 2026-06)."
         exit 1
     fi
 
     echo ""
     echo "=== Deploying to $DEPLOY_HOST ==="
     scp -i "$SSH_KEY" -o StrictHostKeyChecking=no \
-        "$REPO_ROOT/dist/$BINARY_NAME" "$DEPLOY_USER@$DEPLOY_HOST:~/cerulean-node-new"
+        "$REPO_ROOT/dist/$BINARY_NAME" "$DEPLOY_USER@$DEPLOY_HOST:~/goya-node-new"
 
     ssh -i "$SSH_KEY" -o StrictHostKeyChecking=no "$DEPLOY_USER@$DEPLOY_HOST" "
-        chmod +x ~/cerulean-node-new
+        chmod +x ~/goya-node-new
         cd ~/rust-bc
         docker compose -f docker-compose.sandbox.yml down
         docker compose -f docker-compose.sandbox.yml up -d

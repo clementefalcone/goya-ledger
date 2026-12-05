@@ -1,4 +1,4 @@
-# Cerulean Ledger DLT — Demo Compose (PQC ML-DSA-65)
+# Goya Ledger DLT — Demo Compose (PQC ML-DSA-65)
 #
 # Usage:
 #   docker compose -f docker-compose.demo.yml build
@@ -13,7 +13,7 @@ x-node-defaults: &node-defaults
     dockerfile: Dockerfile
   restart: unless-stopped
   networks:
-    - cerulean-net
+    - goya-net
   healthcheck:
     test: ["CMD", "curl", "-f", "http://localhost:8080/api/v1/health"]
     interval: 10s
@@ -24,7 +24,7 @@ x-node-defaults: &node-defaults
 services:
   node1:
     <<: *node-defaults
-    container_name: cerulean-node1
+    container_name: goya-node1
     ports:
       - "9600:8080"
       - "9601:8081"
@@ -34,7 +34,7 @@ services:
       P2P_PORT: "8081"
       P2P_EXTERNAL_ADDRESS: "node1:8081"
       RUST_LOG: "info"
-      NETWORK_ID: "cerulean-demo"
+      NETWORK_ID: "goya-demo"
       ORG_ID: "org1"
       NODE_ROLE: "peer_and_orderer"
       STORAGE_BACKEND: "rocksdb"
@@ -47,7 +47,7 @@ services:
 
   node2:
     <<: *node-defaults
-    container_name: cerulean-node2
+    container_name: goya-node2
     ports:
       - "9602:8080"
       - "9603:8081"
@@ -57,7 +57,7 @@ services:
       P2P_PORT: "8081"
       P2P_EXTERNAL_ADDRESS: "node2:8081"
       RUST_LOG: "info"
-      NETWORK_ID: "cerulean-demo"
+      NETWORK_ID: "goya-demo"
       ORG_ID: "org2"
       NODE_ROLE: "peer"
       STORAGE_BACKEND: "rocksdb"
@@ -73,7 +73,7 @@ services:
 
   node3:
     <<: *node-defaults
-    container_name: cerulean-node3
+    container_name: goya-node3
     ports:
       - "9604:8080"
       - "9605:8081"
@@ -83,7 +83,7 @@ services:
       P2P_PORT: "8081"
       P2P_EXTERNAL_ADDRESS: "node3:8081"
       RUST_LOG: "info"
-      NETWORK_ID: "cerulean-demo"
+      NETWORK_ID: "goya-demo"
       ORG_ID: "org1"
       NODE_ROLE: "peer"
       STORAGE_BACKEND: "rocksdb"
@@ -103,5 +103,5 @@ volumes:
   node3-data:
 
 networks:
-  cerulean-net:
+  goya-net:
     driver: bridge

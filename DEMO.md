@@ -1,4 +1,4 @@
-# Cerulean Ledger DLT — Demo
+# Goya Ledger DLT — Demo
 
 Post-quantum blockchain DLT with ML-DSA-65 signing, WASM smart contracts, and multi-node consensus.
 

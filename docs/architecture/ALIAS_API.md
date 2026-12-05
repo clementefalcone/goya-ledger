@@ -1,4 +1,4 @@
-Lo que cerulean-ledger necesita implementar:                                                                                                                                                            
+Lo que goya-ledger necesita implementar:                                                                                                                                                            
                                                                                                                                                                                                           
   1. Alias Registry (storage + endpoints)     
                                                                                                                                                                                                           

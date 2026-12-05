@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cerulean Ledger DLT — Restart persistence proof
+# Goya Ledger DLT — Restart persistence proof
 #
 # Proves data survives container restarts:
 # 1. Submits a tx
@@ -19,7 +19,7 @@ NODE1="http://localhost:9600"
 TX_ID="demo-persistence-$(date +%s)"
 HEADER="Content-Type: application/json"
 
-echo "=== Cerulean Ledger — Persistence Proof ==="
+echo "=== Goya Ledger — Persistence Proof ==="
 echo ""
 
 # 1. Ensure nodes are running

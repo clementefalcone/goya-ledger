@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cerulean Ledger — Sandbox Launcher
+# Goya Ledger — Sandbox Launcher
 #
 # Levanta el nodo + frontends via Docker Compose y los expone
 # al internet via Cloudflare Tunnel (Quick Tunnel — sin cuenta ni config).
@@ -149,11 +149,11 @@ if [[ -z "$EXPLORER_URL" || -z "$VOTO_URL" || -z "$API_URL" ]]; then
 fi
 
 echo -e "${GREEN}╔═══════════════════════════════════════════╗${NC}"
-echo -e "${GREEN}║       Cerulean Sandbox Live               ║${NC}"
+echo -e "${GREEN}║       Goya Sandbox Live               ║${NC}"
 echo -e "${GREEN}╚═══════════════════════════════════════════╝${NC}"
 echo ""
 echo -e "  Block Explorer:  ${CYAN}${EXPLORER_URL:-pending...}${NC}"
-echo -e "  Cerulean Voto:   ${CYAN}${VOTO_URL:-pending...}${NC}"
+echo -e "  Goya Voto:   ${CYAN}${VOTO_URL:-pending...}${NC}"
 echo -e "  API (raw):       ${CYAN}${API_URL:-pending...}${NC}"
 echo ""
 echo -e "  Local services:"

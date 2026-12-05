@@ -8,7 +8,7 @@ Cómo cada vertical de negocio consume las capacidades horizontales de la plataf
 
 ## La plataforma horizontal
 
-Cerulean Ledger es una plataforma horizontal que provee capacidades reutilizables:
+Goya Ledger es una plataforma horizontal que provee capacidades reutilizables:
 
 | Capacidad | Qué garantiza |
 |---|---|
@@ -92,7 +92,7 @@ Basado en madurez del producto y facilidad de entrada al mercado:
 | Prioridad | Vertical | Razón |
 |---|---|---|
 | 1 | **Credenciales** | Demo lista, flujo completo, PQC como diferenciador, light client listo |
-| 2 | **Voto electrónico** | App Cerulean Voto funcional, gobernanza on-chain es el core, alta visibilidad |
+| 2 | **Voto electrónico** | App Goya Voto funcional, gobernanza on-chain es el core, alta visibilidad |
 | 3 | **Supply chain** | Canales + private data listos, pero requiere integración con sistemas del cliente |
 | 4 | **Auditoría financiera** | EVM listo, pero requiere compliance regulatorio más estricto (auditoría externa, FIPS) |
 

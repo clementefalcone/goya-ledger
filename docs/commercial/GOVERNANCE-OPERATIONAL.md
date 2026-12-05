@@ -7,7 +7,7 @@
 
 ## Propósito
 
-Este documento define los roles, responsabilidades, procedimientos y controles operacionales de una red Cerulean Ledger en producción. Complementa la gobernanza on-chain (votación y propuestas verificables) con el marco organizacional requerido por la Ley 21.663 y estándares enterprise.
+Este documento define los roles, responsabilidades, procedimientos y controles operacionales de una red Goya Ledger en producción. Complementa la gobernanza on-chain (votación y propuestas verificables) con el marco organizacional requerido por la Ley 21.663 y estándares enterprise.
 
 ---
 

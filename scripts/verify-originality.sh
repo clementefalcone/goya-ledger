@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # verify-originality.sh
-# Comparacion forense entre cerulean-ledger y cerulean-dlt-framework
+# Comparacion forense entre goya-ledger y cerulean-dlt-framework
 #
 # Cualquier tercero puede ejecutar este script para verificar de forma
 # independiente que no existe codigo copiado entre ambos repositorios.
@@ -16,9 +16,9 @@ set -euo pipefail
 # Pipes with head/sort/comm can trigger SIGPIPE (exit 141) under pipefail.
 # We handle this by wrapping pipe chains in subshells where needed.
 
-REPO_A="https://github.com/clementeaf/cerulean-ledger.git"
+REPO_A="https://github.com/clementefalcone/goya-ledger.git"
 REPO_B="https://github.com/Alefrank76/cerulean-dlt-framework.git"
-NAME_A="cerulean-ledger"
+NAME_A="goya-ledger"
 NAME_B="cerulean-dlt-framework"
 MIN_LINE_LEN=15
 
@@ -188,7 +188,7 @@ extract_lines() {
 
 extract_lines "$WORKDIR/$NAME_B" > "$WORKDIR/lines_b.txt"
 
-# For cerulean-ledger: include both src/ and crates/
+# For goya-ledger: include both src/ and crates/
 LEDGER_DIRS=("$WORKDIR/$NAME_A/src" "$WORKDIR/$NAME_A/crates")
 cat /dev/null > "$WORKDIR/lines_a.txt"
 for dir in "${LEDGER_DIRS[@]}"; do

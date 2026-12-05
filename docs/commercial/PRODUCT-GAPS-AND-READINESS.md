@@ -1,4 +1,4 @@
-# Cerulean Ledger — Gaps y Estado de Preparación
+# Goya Ledger — Gaps y Estado de Preparación
 
 **Fecha:** 2026-05-08
 **Propósito:** Consolidar todos los gaps identificados entre el estado actual del producto y lo necesario para posicionamiento comercial, adopción enterprise, y compliance regulatorio en Chile.
@@ -7,7 +7,7 @@
 
 ## Resumen ejecutivo
 
-Cerulean Ledger tiene el motor técnico completo: 1,427+ tests, criptografía post-cuántica, ejecución paralela, consenso multi-modal, y 4 verticales funcionales. Lo que separa al producto de la adopción real son gaps de **visibilidad, validación externa, y operación comercial** — no de tecnología.
+Goya Ledger tiene el motor técnico completo: 1,427+ tests, criptografía post-cuántica, ejecución paralela, consenso multi-modal, y 4 verticales funcionales. Lo que separa al producto de la adopción real son gaps de **visibilidad, validación externa, y operación comercial** — no de tecnología.
 
 | Categoría | Gaps críticos | Gaps importantes | Gaps menores | Cerrados |
 |---|---|---|---|---|
@@ -26,8 +26,8 @@ Cerulean Ledger tiene el motor técnico completo: 1,427+ tests, criptografía po
 **Problema:** El producto solo es demostrable para quien lo instala localmente. No hay URL compartible. Esto bloquea cualquier demo remota, presentación a inversores, o evaluación por parte de un cliente.
 
 **Qué se necesita:**
-- VPS o instancia cloud con dominio (ej: sandbox.cerulean.cl)
-- Block Explorer + Demo de credenciales + Cerulean Voto accesibles
+- VPS o instancia cloud con dominio (ej: sandbox.goya.cl)
+- Block Explorer + Demo de credenciales + Goya Voto accesibles
 - API docs interactivos (OpenAPI/Swagger)
 - Rate limiting para proteger de abuso
 - TLS con certificado válido
@@ -39,7 +39,7 @@ Cerulean Ledger tiene el motor técnico completo: 1,427+ tests, criptografía po
 
 ### 2. No hay caso de éxito publicable
 
-**Problema:** Ninguna organización ha usado Cerulean en producción (o piloto) de forma documentada. Sin un caso real, toda afirmación de valor es teórica.
+**Problema:** Ninguna organización ha usado Goya en producción (o piloto) de forma documentada. Sin un caso real, toda afirmación de valor es teórica.
 
 **Qué se necesita:**
 - Identificar una institución dispuesta a pilotear (municipio, universidad, cámara de comercio)
@@ -68,11 +68,11 @@ Cerulean Ledger tiene el motor técnico completo: 1,427+ tests, criptografía po
 
 ### 4. Frontends no desplegados en URL pública
 
-**Problema:** Las landing pages ya existen y son profesionales — `block-explorer-vite/` (hero + conceptos + comparativa vs Fabric/IOTA/Hedera) y `cerulean-voto/` (hero + 3 pilares de voto). Pero solo corren en localhost. Un cliente potencial no puede verlas.
+**Problema:** Las landing pages ya existen y son profesionales — `block-explorer-vite/` (hero + conceptos + comparativa vs Fabric/IOTA/Hedera) y `goya-voto/` (hero + 3 pilares de voto). Pero solo corren en localhost. Un cliente potencial no puede verlas.
 
 **Qué se necesita:**
 - Deploy de ambos frontends a URL pública (VPS, Vercel, Cloudflare Pages, etc.)
-- Dominio propio (p. ej. cerulean.cl u otro TLD disponible)
+- Dominio propio (p. ej. goya.cl u otro TLD disponible)
 - Backend API accesible para que el explorer y el demo funcionen en vivo
 
 **Esfuerzo:** 2-3 días (infra, no código)
@@ -251,7 +251,7 @@ Cerulean Ledger tiene el motor técnico completo: 1,427+ tests, criptografía po
 
 ## Conclusión
 
-El core de la plataforma fue validado por la Cámara Blockchain Chile como "flagship que supera expectativas" en las 4 fases de auditoría (motor, transaccional, contratos, seguridad). Los gaps restantes son de **conectividad con el mundo exterior** (oráculo), **herramientas de auditoría avanzada** (forense), y **compliance financiero** (ISOs). Resolverlos posiciona a Cerulean para entrada en banca y gobierno a nivel nacional.
+El core de la plataforma fue validado por la Cámara Blockchain Chile como "flagship que supera expectativas" en las 4 fases de auditoría (motor, transaccional, contratos, seguridad). Los gaps restantes son de **conectividad con el mundo exterior** (oráculo), **herramientas de auditoría avanzada** (forense), y **compliance financiero** (ISOs). Resolverlos posiciona a Goya para entrada en banca y gobierno a nivel nacional.
 
 ---
 

@@ -1,4 +1,4 @@
-# Security Audit Engagement Package — Cerulean Ledger
+# Security Audit Engagement Package — Goya Ledger
 
 **Prepared for:** External security auditor
 **Date:** 2026-05-11
@@ -8,7 +8,7 @@
 
 ## 1. Project Overview
 
-Cerulean Ledger is a post-quantum DLT (Distributed Ledger Technology) node written in Rust. It targets institutional use cases: verifiable credentials, document certification, governance voting, and tokenized assets.
+Goya Ledger is a post-quantum DLT (Distributed Ledger Technology) node written in Rust. It targets institutional use cases: verifiable credentials, document certification, governance voting, and tokenized assets.
 
 - **Language:** Rust (nightly)
 - **Lines of code:** ~35,000 (src/)
@@ -34,7 +34,7 @@ Cerulean Ledger is a post-quantum DLT (Distributed Ledger Technology) node writt
 
 ### Out of scope
 
-- Frontend apps (`block-explorer-vite/`, `cerulean-voto/`) — UI only, no business logic
+- Frontend apps (`block-explorer-vite/`, `goya-voto/`) — UI only, no business logic
 - Documentation (`docs/`) — except for verifying accuracy of security claims
 - Tesseract prototype (`tesseract/`) — standalone research crate, not production
 

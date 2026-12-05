@@ -1,6 +1,6 @@
-# Cerulean Ledger DLT — Entorno de pruebas local
+# Goya Ledger DLT — Entorno de pruebas local
 
-Guía para levantar un nodo Cerulean Ledger DLT y exponerlo a internet para que una app externa pueda integrarse.
+Guía para levantar un nodo Goya Ledger DLT y exponerlo a internet para que una app externa pueda integrarse.
 
 ## Requisitos
 
@@ -10,7 +10,7 @@ Guía para levantar un nodo Cerulean Ledger DLT y exponerlo a internet para que 
 ## 1. Levantar el nodo
 
 ```bash
-docker run -d --name cerulean-node \
+docker run -d --name goya-node \
   -p 9600:8080 \
   -e BIND_ADDR=0.0.0.0 \
   -e API_PORT=8080 \
@@ -19,7 +19,7 @@ docker run -d --name cerulean-node \
   -e STORAGE_PATH=/app/data/rocksdb \
   -e ACL_MODE=permissive \
   -e RUST_LOG=info \
-  -e NETWORK_ID=cerulean-test \
+  -e NETWORK_ID=goya-test \
   -e ORG_ID=org1 \
   --platform linux/amd64 \
   ghcr.io/clementeaf/rust-bc:latest
@@ -86,11 +86,11 @@ La app externa solo necesita guardar el `tx_id` en su base de datos. No es neces
 
 ## 4. Patron de integracion para app de identidad digital
 
-| Operacion en la app | Accion en Cerulean |
+| Operacion en la app | Accion en Goya |
 |---|---|
 | `POST /api/documents` (upsert) | Guardar en PG, luego `POST /gateway/submit` con hash del doc como `id`. Guardar `tx_id` en PG. |
 | `POST /api/signature/sign` | Despues de firmar, `POST /gateway/submit` con hash de la firma como `id`. Guardar `tx_id` en PG. |
-| `GET /api/signature/verify/{hash}` | Si `dlt_tx_id` existe en PG, el hash fue registrado en Cerulean. El 200 del gateway es la prueba. |
+| `GET /api/signature/verify/{hash}` | Si `dlt_tx_id` existe en PG, el hash fue registrado en Goya. El 200 del gateway es la prueba. |
 
 ## 5. Configuracion de la app externa
 
@@ -105,7 +105,7 @@ La app externa solo necesita guardar el `tx_id` en su base de datos. No es neces
 
 ngrok free tier intercepta la primera request con una pagina HTML de advertencia. Esto rompe el JSON parse y hace que `dlt_tx_id` quede en `None`.
 
-Todas las requests a Cerulean via ngrok deben incluir:
+Todas las requests a Goya via ngrok deben incluir:
 
 ```
 ngrok-skip-browser-warning: true
@@ -120,12 +120,12 @@ curl -s https://<ngrok-url>/api/v1/gateway/submit \
   -d '{"chaincode_id":"notarize","transaction":{"id":"hash-xxx","input_did":"did:goya:signer","output_recipient":"did:goya:owner","amount":0}}'
 ```
 
-En el HTTP client de la app externa, agregar el header a todas las requests al nodo Cerulean.
+En el HTTP client de la app externa, agregar el header a todas las requests al nodo Goya.
 
 ## 6. Detener el entorno
 
 ```bash
-docker stop cerulean-node && docker rm cerulean-node
+docker stop goya-node && docker rm goya-node
 killall ngrok
 ```
 

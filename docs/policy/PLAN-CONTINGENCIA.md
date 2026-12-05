@@ -43,7 +43,7 @@ Este Plan aplica a la totalidad de la infraestructura tecnologica y los servicio
 
 ### 1.3 Exclusiones
 
-Quedan fuera del alcance de este Plan los servicios auxiliares no criticos tales como el Block Explorer UI, la interfaz de votacion electronica (Cerulean Voto) y los dashboards de observabilidad (Grafana/Prometheus), cuya indisponibilidad no compromete la prestacion de servicios de certificacion.
+Quedan fuera del alcance de este Plan los servicios auxiliares no criticos tales como el Block Explorer UI, la interfaz de votacion electronica (Goya Voto) y los dashboards de observabilidad (Grafana/Prometheus), cuya indisponibilidad no compromete la prestacion de servicios de certificacion.
 
 ---
 
@@ -245,7 +245,7 @@ Si el reinicio no resuelve el problema:
 docker compose up -d --force-recreate node2
 
 # Opcion B: Si el volumen esta corrupto, restaurar desde backup
-./scripts/sandbox-backup.sh restore backups/cerulean-sandbox-YYYYMMDD-HHMMSS.tar.gz
+./scripts/sandbox-backup.sh restore backups/goya-sandbox-YYYYMMDD-HHMMSS.tar.gz
 ./scripts/sandbox.sh
 ```
 
@@ -275,7 +275,7 @@ docker run -d \
     goya-ledger:latest
 
 # 3. Restaurar datos desde el ultimo backup disponible
-./scripts/sandbox-backup.sh restore backups/cerulean-sandbox-YYYYMMDD-HHMMSS.tar.gz
+./scripts/sandbox-backup.sh restore backups/goya-sandbox-YYYYMMDD-HHMMSS.tar.gz
 
 # 4. Verificar integridad del registro de auditoria
 #    (La cadena de hashes SHA-256 permite detectar manipulacion)
@@ -410,7 +410,7 @@ cd /opt/goya-ledger
 ./scripts/sandbox-backup.sh "$BACKUP_DIR"
 
 # 2. Verificar integridad del backup
-LATEST=$(ls -t "$BACKUP_DIR"/cerulean-sandbox-*.tar.gz | head -1)
+LATEST=$(ls -t "$BACKUP_DIR"/goya-sandbox-*.tar.gz | head -1)
 tar tzf "$LATEST" > /dev/null 2>&1 || {
     echo "ERROR: Backup corrupto: $LATEST" | mail -s "ALERTA: Backup Goya Ledger" seguridad@goya-ledger.cl
     exit 1
@@ -420,7 +420,7 @@ tar tzf "$LATEST" > /dev/null 2>&1 || {
 rsync -az "$LATEST" offsite-backup:/backups/goya-ledger/
 
 # 4. Limpiar backups antiguos
-find "$BACKUP_DIR" -name "cerulean-sandbox-*.tar.gz" -mtime +$RETENTION_DAYS -delete
+find "$BACKUP_DIR" -name "goya-sandbox-*.tar.gz" -mtime +$RETENTION_DAYS -delete
 
 # 5. Registrar en log de operaciones
 echo "$(date -Iseconds) BACKUP OK: $(basename $LATEST)" >> /var/log/goya-backup.log
@@ -445,7 +445,7 @@ Las claves privadas del PSC se respaldan mediante procedimiento manual que requi
 docker compose -f docker-compose.sandbox.yml down
 
 # 2. Restaurar el volumen de datos desde tarball
-./scripts/sandbox-backup.sh restore backups/cerulean-sandbox-YYYYMMDD-HHMMSS.tar.gz
+./scripts/sandbox-backup.sh restore backups/goya-sandbox-YYYYMMDD-HHMMSS.tar.gz
 # Este comando:
 #   - Elimina el volumen existente (rust-bc_sandbox-data)
 #   - Crea un volumen nuevo
@@ -570,7 +570,7 @@ Prestador de Servicios de Certificacion Goya Ledger
 docker compose -f docker-compose.test.yml up -d
 
 # 3. Restaurar backup en entorno de pruebas
-./scripts/sandbox-backup.sh restore /tmp/prueba-backup/cerulean-sandbox-*.tar.gz
+./scripts/sandbox-backup.sh restore /tmp/prueba-backup/goya-sandbox-*.tar.gz
 
 # 4. Ejecutar suite de pruebas completa
 ./scripts/e2e-test.sh        # 71 aserciones E2E

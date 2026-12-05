@@ -2,7 +2,7 @@
 name = "pqc_crypto_module"
 version = "0.1.0"
 edition = "2021"
-description = "FIPS-oriented post-quantum cryptographic module for Cerulean Ledger DLT"
+description = "FIPS-oriented post-quantum cryptographic module for Goya Ledger DLT"
 license = "MIT"
 
 [dependencies]

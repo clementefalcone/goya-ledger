@@ -14,7 +14,7 @@ Users need a human-friendly identifier (alias/pseudonym) to invite others and in
 ## Architecture
 
 ```
-cerulean-wallet (client)          event bus              cerulean-ledger (node)
+goya-wallet (client)          event bus              goya-ledger (node)
   |                                  |                        |
   |-- register_alias(hash) --------->|-- ALIAS_REGISTERED --->|-- store hash:DID
   |                                  |                        |
@@ -22,7 +22,7 @@ cerulean-wallet (client)          event bus              cerulean-ledger (node)
   |                                  |<-- ALIAS_RESOLVED -----|
   |<-- DID --------------------------                         |
   |                                  |                        |
-cerulean-voto (voting app)          |                        |
+goya-voto (voting app)          |                        |
   |-- invite_by_alias(hash) ------->|-- ALIAS_LOOKUP ------->|
   |                                  |<-- ALIAS_RESOLVED -----|
   |<-- DID + address ----------------|                        |
@@ -30,7 +30,7 @@ cerulean-voto (voting app)          |                        |
 
 ## Alias Registration
 
-### Client (cerulean-wallet)
+### Client (goya-wallet)
 
 ```
 1. User enters alias: "pedro"
@@ -50,7 +50,7 @@ cerulean-voto (voting app)          |                        |
      }
 ```
 
-### On-chain (cerulean-ledger)
+### On-chain (goya-ledger)
 
 ```
 alias_registry:
@@ -96,7 +96,7 @@ alias_registry:
 
 ```
 1. Salt derived from alias itself:
-     salt = SHA3-256("cerulean:alias:salt:" || alias)[0..16]
+     salt = SHA3-256("goya:alias:salt:" || alias)[0..16]
 2. Commitment:
      commitment = SHA3-256(salt || alias)
 3. Lookup:
@@ -114,7 +114,7 @@ This is the simplest NIST-compliant approach. The tradeoff: common aliases (e.g.
 
 ### Why event-driven
 
-- **Decoupling**: cerulean-voto doesn't need direct access to cerulean-ledger API.
+- **Decoupling**: goya-voto doesn't need direct access to goya-ledger API.
 - **Audit trail**: every alias operation is a signed event — append-only log.
 - **Rate limiting**: bus enforces per-DID rate limits on lookups (anti-enumeration).
 - **NIST compliance**: TLS 1.3 between services, signed events, no plaintext in transit.
@@ -164,17 +164,17 @@ This is the simplest NIST-compliant approach. The tradeoff: common aliases (e.g.
 
 ## Migration Path
 
-### Phase 1 — cerulean-ledger
+### Phase 1 — goya-ledger
 - Add `alias_registry` storage module.
 - Event handlers: `ALIAS_REGISTER`, `ALIAS_LOOKUP`, `ALIAS_DEREGISTER`.
 - REST endpoint (temporary, until bus is ready): `POST /api/v1/alias/register`, `POST /api/v1/alias/resolve`.
 
-### Phase 2 — cerulean-wallet
+### Phase 2 — goya-wallet
 - Alias registration during `/create-hd` flow (optional field).
 - Alias resolution in contacts / invite flow.
 - Extension: alias display in dashboard (decrypted locally).
 
-### Phase 3 — cerulean-voto
+### Phase 3 — goya-voto
 - Invite by alias: input alias -> resolve -> send invitation to DID.
 - Display alias (if resolved) instead of raw address in voter lists.
 
@@ -229,7 +229,7 @@ This is the simplest NIST-compliant approach. The tradeoff: common aliases (e.g.
 ### Flow
 
 ```
-cerulean-voto                    event bus                cerulean-wallet
+goya-voto                    event bus                goya-wallet
   |                                 |                         |
   |-- INVITE { from, to, proposals[] } -->                    |
   |                                 |-- push notification --->|
@@ -252,7 +252,7 @@ When a user receives an invitation, the wallet presents four options:
 | **Auto-aceptar** | Accept + auto-confirm all future invitations from this inviter. No manual approval needed. | `consent: "auto"` |
 | **Rechazar** | Decline. Inviter is not blocked — can invite again later. | `consent: "rejected"` |
 
-### Consent Storage (cerulean-wallet)
+### Consent Storage (goya-wallet)
 
 ```
 invitation_preferences:

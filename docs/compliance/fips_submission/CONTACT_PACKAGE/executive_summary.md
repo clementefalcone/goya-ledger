@@ -6,7 +6,7 @@
 
 ## What We Are
 
-**pqc_crypto_module** is a standalone Rust-based post-quantum cryptographic module developed for the **Cerulean Ledger** distributed ledger platform. It isolates all cryptographic operations behind a strict API boundary with approved-mode enforcement, startup self-tests, and automatic key zeroization.
+**pqc_crypto_module** is a standalone Rust-based post-quantum cryptographic module developed for the **Goya Ledger** distributed ledger platform. It isolates all cryptographic operations behind a strict API boundary with approved-mode enforcement, startup self-tests, and automatic key zeroization.
 
 ## What It Implements
 
@@ -20,7 +20,7 @@ Non-approved legacy algorithms (Ed25519, SHA-256, HMAC-SHA256) are present for b
 
 ## Why It Matters
 
-The transition to post-quantum cryptography is a pressing requirement for organizations handling sensitive data with long-term confidentiality needs. NIST has finalized FIPS 203 (ML-KEM) and FIPS 204 (ML-DSA) as the first post-quantum standards. Cerulean Ledger is built from the ground up with PQC as the default, positioning it ahead of the migration curve mandated by NSM-10 and OMB M-23-02.
+The transition to post-quantum cryptography is a pressing requirement for organizations handling sensitive data with long-term confidentiality needs. NIST has finalized FIPS 203 (ML-KEM) and FIPS 204 (ML-DSA) as the first post-quantum standards. Goya Ledger is built from the ground up with PQC as the default, positioning it ahead of the migration curve mandated by NSM-10 and OMB M-23-02.
 
 ## Current Readiness
 

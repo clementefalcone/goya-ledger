@@ -10,7 +10,7 @@
 - **Version**: 0.1.0
 - **Type**: Software cryptographic module
 - **Security level target**: FIPS 140-3 Level 1 (software only)
-- **Description**: A Rust-based post-quantum cryptographic module providing digital signature, key encapsulation, and hashing services for the Cerulean Ledger distributed ledger platform.
+- **Description**: A Rust-based post-quantum cryptographic module providing digital signature, key encapsulation, and hashing services for the Goya Ledger distributed ledger platform.
 
 ## 2. Cryptographic Boundary
 

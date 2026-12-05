@@ -31,7 +31,7 @@ pub fn generate_report(results: Vec<CheckResult>, summary: ComplianceSummary) ->
     ComplianceReport {
         report_id,
         generated_at: now,
-        platform: "Cerulean Ledger".into(),
+        platform: "Goya Ledger".into(),
         version: env!("CARGO_PKG_VERSION").to_string(),
         summary,
         checks: results,
@@ -51,7 +51,7 @@ mod tests {
         let report = generate_report(results, summary);
 
         assert!(report.report_id.starts_with("CMP-"));
-        assert_eq!(report.platform, "Cerulean Ledger");
+        assert_eq!(report.platform, "Goya Ledger");
         assert!(!report.content_hash.is_empty());
         assert!(report.checks.len() >= 20);
     }

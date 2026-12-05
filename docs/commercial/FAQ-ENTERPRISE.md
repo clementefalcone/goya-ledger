@@ -1,12 +1,12 @@
 # Preguntas frecuentes — Evaluacion empresarial
 
-Documento para equipos de TI, compliance y gerencia que evaluan Cerulean Ledger como plataforma de registros verificables.
+Documento para equipos de TI, compliance y gerencia que evaluan Goya Ledger como plataforma de registros verificables.
 
 ---
 
 ## 1. ¿Quedamos atados al proveedor?
 
-No. Cerulean esta disenado para que usted mantenga el control en todo momento:
+No. Goya esta disenado para que usted mantenga el control en todo momento:
 
 - **Codigo abierto** — El software completo esta disponible publicamente. Si algun dia dejamos de operar, su equipo (o cualquier tercero) puede mantener la red sin nuestra participacion.
 - **Sus datos, su infraestructura** — Los nodos corren en sus propios servidores. No alojamos su informacion ni controlamos su red.
@@ -19,7 +19,7 @@ No. Cerulean esta disenado para que usted mantenga el control en todo momento:
 POST /api/v1/forensic/export
 
 # Formato: JSON + firmas criptograficas verificables sin la plataforma
-# Fork del repositorio y sigue operando — sin dependencia de Cerulean
+# Fork del repositorio y sigue operando — sin dependencia de Goya
 # Contenedores OCI estandar — migra a cualquier Docker/Kubernetes
 ```
 
@@ -96,21 +96,21 @@ Rendimiento demostrado:
 
 ## 4. ¿Como se integra con nuestros sistemas actuales?
 
-De la misma forma que cualquier servicio moderno. Si su ERP, CRM o sistema de trazabilidad puede hacer una llamada HTTP (y practicamente todos pueden), se integra con Cerulean.
+De la misma forma que cualquier servicio moderno. Si su ERP, CRM o sistema de trazabilidad puede hacer una llamada HTTP (y practicamente todos pueden), se integra con Goya.
 
 **Ejemplos concretos:**
 
-- Su ERP emite una orden de compra → Cerulean registra el hash como evidencia inmutable
+- Su ERP emite una orden de compra → Goya registra el hash como evidencia inmutable
 - Su sistema de RRHH verifica un titulo profesional → consulta directa, respuesta en milisegundos
 - Su plataforma de compliance valida un mensaje financiero → respuesta inmediata con detalle de errores
-- Ocurre un evento de seguridad → Cerulean notifica automaticamente a su sistema de monitoreo (SIEM)
+- Ocurre un evento de seguridad → Goya notifica automaticamente a su sistema de monitoreo (SIEM)
 
 **Opciones de conexion:**
 - API REST directa (la mas simple — funciona con cualquier lenguaje)
 - SDKs listos para TypeScript y Python
 - Webhooks para notificaciones automaticas hacia sus sistemas
 
-No se requiere reemplazar ni modificar sus sistemas actuales. Cerulean se acopla como una capa adicional de verificacion.
+No se requiere reemplazar ni modificar sus sistemas actuales. Goya se acopla como una capa adicional de verificacion.
 
 **Detalle tecnico:**
 
@@ -238,7 +238,7 @@ docker compose up -d
 
 ## Resumen en una frase
 
-> Cerulean no es una plataforma donde usted entra — es infraestructura que usted opera. Sus datos, sus servidores, estandares abiertos. Si manana no existimos, su red sigue funcionando.
+> Goya no es una plataforma donde usted entra — es infraestructura que usted opera. Sus datos, sus servidores, estandares abiertos. Si manana no existimos, su red sigue funcionando.
 
 ---
 

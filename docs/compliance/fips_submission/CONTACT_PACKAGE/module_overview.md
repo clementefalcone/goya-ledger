@@ -6,7 +6,7 @@
 
 ## 1. Architecture
 
-**pqc_crypto_module** is a standalone Rust crate (`crates/pqc_crypto_module/`) that encapsulates all cryptographic operations for the Cerulean Ledger DLT platform. It is compiled as a library (`rlib`) and linked into the main application binary. The module has no runtime dependencies outside of the OS-provided entropy source.
+**pqc_crypto_module** is a standalone Rust crate (`crates/pqc_crypto_module/`) that encapsulates all cryptographic operations for the Goya Ledger DLT platform. It is compiled as a library (`rlib`) and linked into the main application binary. The module has no runtime dependencies outside of the OS-provided entropy source.
 
 **Language**: Rust (Edition 2021)
 **Type**: Software cryptographic module

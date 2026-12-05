@@ -116,7 +116,7 @@ This is verified by:
 
 ## 6. Migration Path
 
-The intended migration path for Cerulean Ledger:
+The intended migration path for Goya Ledger:
 
 1. **Phase 1 (current)**: Both approved and legacy algorithms available. Legacy used only for verifying pre-existing blocks.
 2. **Phase 2**: All new operations use approved algorithms. Legacy used only for historical verification.

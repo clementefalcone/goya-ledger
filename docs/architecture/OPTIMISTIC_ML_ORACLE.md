@@ -2,7 +2,7 @@
 
 ## Problem
 
-Cerulean's intelligence module (anomaly detection, risk scoring, pattern recognition) runs
+Goya's intelligence module (anomaly detection, risk scoring, pattern recognition) runs
 computations locally on the node. There is no cryptographic proof that a specific model
 produced a specific output. Clients must trust the node blindly.
 
@@ -10,13 +10,13 @@ Protocols like Ora (opML), Bittensor, Modulus Labs, and Giza solve this by makin
 inference verifiable on-chain — either optimistically (dispute-based) or cryptographically
 (zkML).
 
-This design adds an **Optimistic ML Oracle** layer to Cerulean, reusing the existing oracle
+This design adds an **Optimistic ML Oracle** layer to Goya, reusing the existing oracle
 system, staking, and reputation infrastructure.
 
 ## How It Works
 
 ```
-  Oracle                    Cerulean Node                  Challenger
+  Oracle                    Goya Node                  Challenger
     |                           |                              |
     |-- submit_inference() ---->|                              |
     |   (model_hash, input,     |                              |
@@ -164,7 +164,7 @@ Consistent with the `alias:register:{commitment}` pattern already in the codebas
 
 ## Comparison with Other Protocols
 
-| Aspect | Cerulean opML | Ora (opML) | Modulus (zkML) | Bittensor |
+| Aspect | Goya opML | Ora (opML) | Modulus (zkML) | Bittensor |
 |--------|--------------|------------|----------------|-----------|
 | Proof type | Optimistic (dispute) | Optimistic (dispute) | ZK-SNARK | Consensus |
 | Latency | dispute_window | dispute_window | Proof gen (~min) | Block time |

@@ -4,7 +4,7 @@
 **Vigencia:** 30 dias corridos desde la fecha de emision
 **Moneda:** Dolares estadounidenses (USD), valores netos
 **Cliente:** Ambioteck
-**Proveedor:** Cerulean Ledger
+**Proveedor:** Goya Ledger
 
 ---
 
@@ -12,13 +12,13 @@
 
 Propuesta de infraestructura blockchain como capa de trazabilidad, auditoria e inmutabilidad para la plataforma de inteligencia satelital y monitoreo ambiental de Ambioteck, orientada a proyectos de mineria en Argentina.
 
-Cerulean Ledger provee el ledger permisionado donde se registran de forma inmutable las mediciones IoT hidricas (AquaTrace), los resultados de modelos de IA satelital, y los pasaportes ESG (AquaPassport) que las mineras presentan ante reguladores provinciales (DPA), la Secretaria de Mineria y rondas de financiamiento internacional (IFC/BID/PE).
+Goya Ledger provee el ledger permisionado donde se registran de forma inmutable las mediciones IoT hidricas (AquaTrace), los resultados de modelos de IA satelital, y los pasaportes ESG (AquaPassport) que las mineras presentan ante reguladores provinciales (DPA), la Secretaria de Mineria y rondas de financiamiento internacional (IFC/BID/PE).
 
 **Contexto regulatorio:** La Ley de Glaciares, el regimen RIGI y las exigencias ESG del financiamiento internacional requieren evidencia objetiva, continua y auditable. El blockchain transforma datos de sensores y modelos de IA en registros legalmente verificables que no pueden ser alterados retroactivamente.
 
 ---
 
-## 2. Rol de Cerulean Ledger en la solucion
+## 2. Rol de Goya Ledger en la solucion
 
 | Servicio Ambioteck | Rol blockchain | Valor para la minera |
 |---|---|---|
@@ -33,7 +33,7 @@ Cerulean Ledger provee el ledger permisionado donde se registran de forma inmuta
 
 ### Red permisionada por proyecto minero
 
-Cada proyecto minero opera en un **canal aislado** (channel) dentro de la red Cerulean Ledger:
+Cada proyecto minero opera en un **canal aislado** (channel) dentro de la red Goya Ledger:
 
 - **Aislamiento de datos:** Los datos hidricos de Los Azules no son visibles desde el canal de Rincon, y viceversa.
 - **Acceso regulatorio:** Cada canal otorga acceso de lectura al DPA provincial correspondiente (San Juan, Salta, Jujuy, Catamarca, Santa Cruz) via identidad verificada.
@@ -44,19 +44,19 @@ Cada proyecto minero opera en un **canal aislado** (channel) dentro de la red Ce
 
 | Componente | Descripcion |
 |---|---|
-| Nodos validadores | Red de 3-5 nodos BFT (Ambioteck, Cerulean, opcionalmente la minera y el regulador) |
+| Nodos validadores | Red de 3-5 nodos BFT (Ambioteck, Goya, opcionalmente la minera y el regulador) |
 | API de ingestion | Endpoints REST para recibir datos IoT (sensores Aguartec), resultados de IA, y documentos EIA |
 | API de consulta | Endpoints de lectura para dashboards, auditoria regulatoria, y verificacion ESG |
 | Almacenamiento persistente | RocksDB con column families por tipo de dato (mediciones, certificados, hashes de modelo) |
 | Identidad descentralizada | DIDs para cada actor: operacion minera, sensor IoT, modelo de IA, regulador, auditor ESG |
 | Credenciales verificables | AquaPassport como credencial W3C verificable, emitida on-chain, verificable off-chain |
-| Explorer / Dashboard | Panel web de auditoria publica (Cerulean Ledger Explorer) adaptado al dominio minero-ambiental |
+| Explorer / Dashboard | Panel web de auditoria publica (Goya Ledger Explorer) adaptado al dominio minero-ambiental |
 
 ### Integracion con stack Ambioteck
 
 ```
 Sensores IoT (Aguartec)  ──┐
-Modelos IA satelital     ──┤──> API Ingestion ──> Cerulean Ledger ──> API Consulta ──┐
+Modelos IA satelital     ──┤──> API Ingestion ──> Goya Ledger ──> API Consulta ──┐
 Gemelo digital (HydroTwin)─┘                         |                               |
                                                      v                               v
                                               Registro inmutable              Dashboard regulador
@@ -190,13 +190,13 @@ Si Ambioteck prefiere minimizar el desembolso inicial, ofrecemos un modelo de re
 | Minimo mensual garantizado | $500 |
 | Duracion del acuerdo | 24 meses, renovable |
 
-Este modelo alinea incentivos: Cerulean Ledger invierte en el exito comercial de Ambioteck.
+Este modelo alinea incentivos: Goya Ledger invierte en el exito comercial de Ambioteck.
 
 ---
 
 ## 8. Diferenciadores tecnicos
 
-| Caracteristica | Cerulean Ledger | Alternativas (Hyperledger, cloud generico) |
+| Caracteristica | Goya Ledger | Alternativas (Hyperledger, cloud generico) |
 |---|---|---|
 | Consenso BFT nativo | Si, HotStuff-inspired | Requiere configuracion compleja |
 | Firmas post-cuanticas (ML-DSA-65) | Si, FIPS 204 | No disponible |
@@ -257,7 +257,7 @@ La siguiente tabla resume los 15 proyectos identificados y los servicios blockch
 ## 12. Garantias
 
 - Todo el codigo fuente de la capa de integracion se entrega a Ambioteck.
-- La plataforma base (Cerulean Ledger) es de codigo abierto y auditable.
+- La plataforma base (Goya Ledger) es de codigo abierto y auditable.
 - Suite de tests automatizados con cobertura superior al 80%.
 - Documentacion tecnica y de integracion incluida.
 - 2 semanas de soporte post-lanzamiento incluidas en Fase 3.
@@ -266,7 +266,7 @@ La siguiente tabla resume los 15 proyectos identificados y los servicios blockch
 
 ## 13. Contacto
 
-**Cerulean Ledger**
+**Goya Ledger**
 Contacto: [nombre]
 Email: [email]
 Telefono: [telefono]

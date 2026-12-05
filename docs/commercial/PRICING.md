@@ -1,4 +1,4 @@
-# Cerulean Ledger — Estructura de Precios
+# Goya Ledger — Estructura de Precios
 
 **Fecha:** 2026-05-08
 **Estado:** Borrador para revisión interna
@@ -41,7 +41,7 @@ Cotización según alcance. Incluye módulo de compliance ISO 20022 + ISO 3166 +
 
 | Modelo | Incluye | Precio |
 |---|---|---|
-| **SaaS** | Cerulean hospedado, backups, actualizaciones, monitoring | Desde $99/mes |
+| **SaaS** | Goya hospedado, backups, actualizaciones, monitoring | Desde $99/mes |
 | **On-premise** | Licencia + instalación + soporte | Desde $2,000/mes |
 | **Consorcio** | Red compartida entre N organizaciones | $500/org/mes (mín 3 orgs) |
 

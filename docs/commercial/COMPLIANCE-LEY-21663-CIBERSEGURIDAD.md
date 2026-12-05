@@ -1,10 +1,10 @@
-# Cerulean Ledger y la Ley 21.663 de Ciberseguridad
+# Goya Ledger y la Ley 21.663 de Ciberseguridad
 
 ## Su organización ya debe cumplir. Nosotros le ayudamos.
 
 La **Ley 21.663 — Ley Marco de Ciberseguridad e Infraestructura Crítica de la Información** entró en vigencia en 2024 y aplica a todas las organizaciones que operan servicios esenciales o infraestructura crítica en Chile. Las multas por incumplimiento van desde 5.000 hasta 40.000 UTM.
 
-Cerulean Ledger no es solo compatible con la ley — **fue diseñado para superarla**.
+Goya Ledger no es solo compatible con la ley — **fue diseñado para superarla**.
 
 ---
 
@@ -14,7 +14,7 @@ Cerulean Ledger no es solo compatible con la ley — **fue diseñado para supera
 
 **Lo que dice la ley:** Los datos críticos no deben poder ser alterados sin detección. Se exigen mecanismos que garanticen la integridad de registros y comunicaciones.
 
-**Lo que entregamos:** Cada registro en Cerulean Ledger queda sellado criptográficamente. Cualquier alteración — por mínima que sea — es detectable de forma inmediata y automática. No depende de políticas internas ni de buena voluntad: la integridad está garantizada por diseño matemático.
+**Lo que entregamos:** Cada registro en Goya Ledger queda sellado criptográficamente. Cualquier alteración — por mínima que sea — es detectable de forma inmediata y automática. No depende de políticas internas ni de buena voluntad: la integridad está garantizada por diseño matemático.
 
 **Resultado para su organización:** Ante una auditoría o incidente, usted puede demostrar que sus registros no han sido alterados desde su creación. Sin discusión posible.
 
@@ -24,7 +24,7 @@ Cerulean Ledger no es solo compatible con la ley — **fue diseñado para supera
 
 **Lo que dice la ley:** Solo personas y sistemas autorizados deben acceder a información sensible. Se requieren mecanismos robustos de autenticación y control de acceso.
 
-**Lo que entregamos:** Cerulean opera con un modelo de "denegación por defecto" — nadie accede a nada a menos que esté explícitamente autorizado. Cada organización participante tiene su propio espacio aislado y solo ve la información que le corresponde. La autenticación se realiza mediante certificados digitales, no contraseñas.
+**Lo que entregamos:** Goya opera con un modelo de "denegación por defecto" — nadie accede a nada a menos que esté explícitamente autorizado. Cada organización participante tiene su propio espacio aislado y solo ve la información que le corresponde. La autenticación se realiza mediante certificados digitales, no contraseñas.
 
 **Resultado para su organización:** Cumplimiento inmediato del principio de mínimo privilegio. Separación de datos entre organizaciones sin configuración compleja.
 
@@ -34,7 +34,7 @@ Cerulean Ledger no es solo compatible con la ley — **fue diseñado para supera
 
 **Lo que dice la ley:** Toda acción relevante debe quedar registrada de forma auditable. Se debe poder reconstruir qué ocurrió, quién lo hizo, y cuándo.
 
-**Lo que entregamos:** Cada operación en Cerulean Ledger queda firmada digitalmente con la identidad del autor, con fecha y hora, y vinculada a un registro permanente e inalterable. Un auditor externo puede verificar cualquier operación sin necesidad de acceder al sistema completo.
+**Lo que entregamos:** Cada operación en Goya Ledger queda firmada digitalmente con la identidad del autor, con fecha y hora, y vinculada a un registro permanente e inalterable. Un auditor externo puede verificar cualquier operación sin necesidad de acceder al sistema completo.
 
 **Resultado para su organización:** Trail de auditoría completo, verificable por terceros, disponible en tiempo real. Cumple con los requisitos de la ANCI y de cualquier auditor externo.
 
@@ -44,7 +44,7 @@ Cerulean Ledger no es solo compatible con la ley — **fue diseñado para supera
 
 **Lo que dice la ley:** Se deben utilizar estándares criptográficos reconocidos y actualizados. La seguridad debe reflejar el "estado del arte" de la industria.
 
-**Lo que entregamos:** Cerulean Ledger implementa los estándares más recientes del NIST (Instituto Nacional de Estándares de EE.UU.):
+**Lo que entregamos:** Goya Ledger implementa los estándares más recientes del NIST (Instituto Nacional de Estándares de EE.UU.):
 
 - **ML-DSA-65** (FIPS 204, 2024) — firmas digitales de nueva generación
 - **SHA3-256** (FIPS 202) — algoritmo de hash de última generación
@@ -70,7 +70,7 @@ Estos son los mismos estándares que están adoptando el Departamento de Defensa
 
 **Lo que dice la ley:** Se deben implementar mecanismos de detección, prevención y respuesta ante incidentes de ciberseguridad.
 
-**Lo que entregamos:** Cerulean incluye detección automática de comportamiento malicioso: si un participante intenta manipular el sistema, es detectado y aislado automáticamente. Límites de velocidad protegen contra ataques de saturación. Eventos de seguridad se emiten en tiempo real para integración con sus sistemas de monitoreo (SIEM).
+**Lo que entregamos:** Goya incluye detección automática de comportamiento malicioso: si un participante intenta manipular el sistema, es detectado y aislado automáticamente. Límites de velocidad protegen contra ataques de saturación. Eventos de seguridad se emiten en tiempo real para integración con sus sistemas de monitoreo (SIEM).
 
 **Resultado para su organización:** Detección proactiva de amenazas integrada en la plataforma, lista para conectar con su CSIRT o SOC interno.
 
@@ -80,7 +80,7 @@ Estos son los mismos estándares que están adoptando el Departamento de Defensa
 
 **Lo que dice la ley:** Las organizaciones deben establecer estructuras de gobernanza para la ciberseguridad, con roles, responsabilidades y procedimientos claros.
 
-**Lo que entregamos:** Cerulean incluye un sistema de gobernanza integrado donde las decisiones se toman mediante votación verificable entre los participantes autorizados. Cada cambio de política queda registrado, votado y auditable. No hay decisiones unilaterales opacas.
+**Lo que entregamos:** Goya incluye un sistema de gobernanza integrado donde las decisiones se toman mediante votación verificable entre los participantes autorizados. Cada cambio de política queda registrado, votado y auditable. No hay decisiones unilaterales opacas.
 
 **Resultado para su organización:** Gobernanza de seguridad auditable y transparente, demostrable ante el regulador.
 
@@ -124,10 +124,10 @@ Estos son los mismos estándares que están adoptando el Departamento de Defensa
 ## Preguntas frecuentes
 
 **"¿Necesito reemplazar mis sistemas actuales?"**
-No. Cerulean se integra con su infraestructura existente mediante APIs estándar. No reemplaza su ERP o su base de datos — agrega una capa de integridad y verificabilidad sobre ellos.
+No. Goya se integra con su infraestructura existente mediante APIs estándar. No reemplaza su ERP o su base de datos — agrega una capa de integridad y verificabilidad sobre ellos.
 
 **"¿Quién controla los datos?"**
-Usted. Cerulean se despliega en su propia infraestructura o en una nube que usted controle. No hay dependencia de terceros ni de plataformas públicas.
+Usted. Goya se despliega en su propia infraestructura o en una nube que usted controle. No hay dependencia de terceros ni de plataformas públicas.
 
 **"¿Qué pasa si la ley cambia o se agregan requisitos?"**
 La plataforma es configurable y extensible. Los algoritmos criptográficos, las políticas de acceso y las reglas de negocio se pueden actualizar sin reemplazar el sistema.
@@ -142,7 +142,7 @@ Depende del alcance. Ofrecemos desde pilotos acotados hasta despliegues multi-or
 
 ## Resumen
 
-| Requisito Ley 21.663 | Cerulean Ledger | Estado |
+| Requisito Ley 21.663 | Goya Ledger | Estado |
 |---|---|---|
 | Integridad de registros | Inmutabilidad criptográfica por diseño | Cumple |
 | Confidencialidad | Aislamiento por organización, acceso denegado por defecto | Cumple |
@@ -153,8 +153,8 @@ Depende del alcance. Ofrecemos desde pilotos acotados hasta despliegues multi-or
 | Gobernanza | Votación verificable y auditable entre participantes | Cumple |
 | Protección post-cuántica | ML-DSA-65 (firmas) + ML-KEM-768 (TLS híbrido opt-in) | Excede (no exigido) |
 
-**Cerulean Ledger no es una solución buscando un problema. Es la respuesta técnica a lo que la ley ya exige — y a lo que va a exigir mañana.**
+**Goya Ledger no es una solución buscando un problema. Es la respuesta técnica a lo que la ley ya exige — y a lo que va a exigir mañana.**
 
 ---
 
-*Documento preparado por el equipo Cerulean Ledger. Para consultas: contacto comercial disponible bajo solicitud.*
+*Documento preparado por el equipo Goya Ledger. Para consultas: contacto comercial disponible bajo solicitud.*
