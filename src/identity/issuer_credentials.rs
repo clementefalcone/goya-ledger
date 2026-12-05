@@ -1,6 +1,6 @@
 use crate::crypto::hasher::{hash_with, HashAlgorithm};
 use crate::identity::credential_ops::issue_message;
-use crate::identity::sd_jwt::{issue_sd_jwt_vc, VcClaims};
+use crate::identity::sd_jwt::{alg_to_jwt_pub, compute_kid, issue_sd_jwt_vc, VcClaims};
 use crate::identity::signing::{EcdsaP256SigningProvider, SigningProvider};
 use crate::storage::traits::Credential;
 
@@ -70,6 +70,37 @@ pub fn issue_holder_credential(
         issued_at,
         expires_at,
     })
+}
+
+pub fn post_quantum_twin(
+    credential: &str,
+    did_key: &dyn SigningProvider,
+) -> Result<String, String> {
+    let (issuer_jwt, disclosures) = credential
+        .split_once('~')
+        .ok_or("credential is not an SD-JWT: no ~ separator")?;
+    let payload_segment = issuer_jwt
+        .split('.')
+        .nth(1)
+        .ok_or("issuer JWT has no payload segment")?;
+    let header = serde_json::json!({
+        "alg": alg_to_jwt_pub(did_key.algorithm()),
+        "typ": "vc+sd-jwt",
+        "kid": compute_kid(did_key),
+    });
+    let header_segment = base64url(&serde_json::to_vec(&header).map_err(|e| e.to_string())?);
+    let signing_input = format!("{header_segment}.{payload_segment}");
+    let signature = did_key
+        .sign(signing_input.as_bytes())
+        .map_err(|e| format!("DID key could not sign the post-quantum twin: {e}"))?;
+    Ok(format!(
+        "{signing_input}.{}~{disclosures}",
+        base64url(&signature)
+    ))
+}
+
+fn base64url(bytes: &[u8]) -> String {
+    base64::Engine::encode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, bytes)
 }
 
 pub fn issuer_jwt_commitment(sd_jwt_vc: &str) -> String {
@@ -198,5 +229,33 @@ mod tests {
             &issue_message(&anchor),
             &anchor.signature
         ));
+    }
+
+    #[test]
+    fn post_quantum_twin_keeps_payload_and_disclosures_and_verifies_with_the_did_key() {
+        let credential_key = EcdsaP256SigningProvider::generate();
+        let did_key = MlDsaSigningProvider::generate();
+        let holder_jwk = serde_json::json!({ "kty": "EC", "crv": "P-256", "x": "AA", "y": "AQ" });
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let issued = issue_holder_credential(&credential_key, &draft(holder_jwk), now).unwrap();
+        let twin = post_quantum_twin(&issued.compact, &did_key).unwrap();
+        let signed_content = |credential: &str| {
+            let (jwt, disclosures) = credential.split_once('~').unwrap();
+            (
+                jwt.split('.').nth(1).unwrap().to_string(),
+                disclosures.to_string(),
+            )
+        };
+        assert_eq!(signed_content(&twin), signed_content(&issued.compact));
+        let verified = verify_sd_jwt_vc(&twin, &hex::encode(did_key.public_key())).unwrap();
+        assert_eq!(
+            verified.algorithm,
+            crate::identity::signing::SigningAlgorithm::MlDsa65
+        );
+        assert_eq!(verified.disclosed_claims.len(), 2);
+        assert!(verify_sd_jwt_vc(&twin, &hex::encode(credential_key.public_key())).is_err());
     }
 }

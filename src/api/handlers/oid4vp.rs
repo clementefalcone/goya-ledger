@@ -452,17 +452,30 @@ fn is_issued_by_anchored_issuer(
     iss: &str,
 ) -> bool {
     use crate::identity::issuer_keys::{https_url_path, issuer_path, sec1_public_key_hex};
+    use crate::identity::signing::SigningAlgorithm;
     let Some(did) = https_url_path(iss).and_then(|path| path.strip_prefix(&issuer_path(""))) else {
         return false;
     };
-    let Some(credential_key) = ledger
+    let credential_key = ledger
         .read_issuer_credential_key(did)
         .ok()
-        .and_then(|registration| sec1_public_key_hex(&registration.jwk))
-    else {
-        return false;
-    };
-    crate::identity::sd_jwt::verify_sd_jwt_vc(vp_token, &credential_key).is_ok()
+        .and_then(|registration| sec1_public_key_hex(&registration.jwk));
+    let did_key = ledger
+        .read_identity(did)
+        .ok()
+        .filter(|identity| identity.status == "active")
+        .map(|identity| identity.public_key);
+    let issuer_keys = [
+        (credential_key, SigningAlgorithm::EcdsaP256),
+        (did_key, SigningAlgorithm::MlDsa65),
+    ];
+    let is_signed_by_issuer = issuer_keys.into_iter().any(|(key, algorithm)| {
+        key.is_some_and(|key| {
+            crate::identity::sd_jwt::verify_sd_jwt_vc(vp_token, &key)
+                .is_ok_and(|verified| verified.algorithm == algorithm)
+        })
+    });
+    is_signed_by_issuer
         && ledger
             .read_credential(&crate::identity::issuer_credentials::anchor_id(vp_token))
             .is_ok_and(|anchor| anchor.issuer_did == did && anchor.revoked_at.is_none())
@@ -629,6 +642,7 @@ mod tests {
 
     struct LedgerIssuer {
         credential_key: crate::identity::signing::EcdsaP256SigningProvider,
+        did_key: crate::identity::signing::MlDsaSigningProvider,
         did: String,
         iss: String,
     }
@@ -639,9 +653,21 @@ mod tests {
 
     fn registered_issuer(ledger: &Ledger) -> LedgerIssuer {
         let credential_key = crate::identity::signing::EcdsaP256SigningProvider::generate();
-        let did = crate::identity::did::did_from_pubkey_hex(&hex::encode(
-            crate::identity::signing::MlDsaSigningProvider::generate().public_key(),
-        ));
+        let did_key = crate::identity::signing::MlDsaSigningProvider::generate();
+        let public_key = hex::encode(did_key.public_key());
+        let did = crate::identity::did::did_from_pubkey_hex(&public_key);
+        ledger_store(ledger)
+            .write_identity(
+                &serde_json::from_value(serde_json::json!({
+                    "did": did,
+                    "public_key": public_key,
+                    "created_at": 1,
+                    "updated_at": 1,
+                    "status": "active",
+                }))
+                .unwrap(),
+            )
+            .unwrap();
         ledger_store(ledger)
             .write_issuer_credential_key(&crate::storage::traits::IssuerCredentialKey {
                 did: did.clone(),
@@ -657,6 +683,7 @@ mod tests {
         );
         LedgerIssuer {
             credential_key,
+            did_key,
             did,
             iss,
         }
@@ -1129,6 +1156,29 @@ mod tests {
         .await;
         assert_eq!(status, 400);
         assert_eq!(body["error"]["code"], "VERIFICATION_FAILED");
+    }
+
+    #[actix_web::test]
+    async fn accepts_the_post_quantum_twin_signed_by_the_issuer_did_key_only() {
+        let ledger = make_ledger();
+        let issuer = registered_issuer(&ledger);
+        let store = make_store();
+        register_test_rp(&store, "v.example.com");
+        let stranger = crate::identity::signing::MlDsaSigningProvider::generate();
+        for (signer, expected_status) in [(&issuer.did_key, 200), (&stranger, 400)] {
+            let (status, body) = submit_to_fresh_request(&store, &ledger, |nonce| {
+                let vp_token = bound_sd_jwt_presentation(
+                    signer,
+                    &issuer.iss,
+                    vec![("given_name".into(), serde_json::json!("Juan"))],
+                    nonce,
+                );
+                anchor(&ledger, &issuer, &vp_token);
+                vp_token
+            })
+            .await;
+            assert_eq!(status, expected_status, "{body}");
+        }
     }
 
     #[actix_web::test]
