@@ -88,6 +88,7 @@ install_probe() {
   for id in "${VALIDATORS[@]}"; do public_ip "$id"; done | probe_ssh "sudo install -o root -g receipt-probe -m 640 /dev/stdin $PROBE_DIR/validator_hosts"
   probe_ssh "sudo install -o root -g receipt-probe -m 640 /dev/stdin $PROBE_DIR/validator_keys" < "$ROOT/validator_keys"
   probe_ssh "sudo install -o root -g receipt-probe -m 640 /dev/stdin $PROBE_DIR/attester_keys" < "$ROOT/attestation_keys"
+  probe_ssh "sudo install -o root -g receipt-probe -m 640 /dev/stdin $PROBE_DIR/mesh-ca.pem" < "$ROOT/tls/ca-cert.pem"
   probe_ssh "sudo install -o root -g receipt-probe -m 640 /dev/stdin $PROBE_DIR/probe.py" < "$HERE/probe.py"
   probe_ssh "sudo install -o root -g receipt-probe -m 750 /dev/stdin $PROBE_DIR/goya-sign" < "$TOOLS/goya-sign"
   probe_ssh "sudo install -o root -g receipt-probe -m 750 /dev/stdin $PROBE_DIR/goya-verify-receipt" < "$TOOLS/goya-verify-receipt"
