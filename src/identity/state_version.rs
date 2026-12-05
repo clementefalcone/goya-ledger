@@ -8,9 +8,7 @@ pub struct StateChange<'a> {
     pub resource: &'a str,
     pub action: &'a str,
     pub key: &'a str,
-    pub owner_did: &'a str,
     pub content: &'a str,
-    pub legacy_message: &'a str,
 }
 
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -23,16 +21,13 @@ pub struct VersionClaim {
 #[derive(Debug, PartialEq, Eq)]
 pub enum StateVersionError {
     Stale(String),
-    UnversionedAfterLock(String),
     AmbiguousKey(String),
 }
 
 impl std::fmt::Display for StateVersionError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Stale(reason)
-            | Self::UnversionedAfterLock(reason)
-            | Self::AmbiguousKey(reason) => f.write_str(reason),
+            Self::Stale(reason) | Self::AmbiguousKey(reason) => f.write_str(reason),
         }
     }
 }
@@ -65,10 +60,6 @@ fn is_unambiguous_key(key: &str) -> bool {
 
 fn resource_key(change: &StateChange) -> String {
     format!("{}/{}", change.resource, change.key)
-}
-
-fn versioned_did_key(did: &str) -> String {
-    format!("versioned-did/{did}")
 }
 
 fn retired_key_entry(did: &str, key_id: &str) -> String {
@@ -108,24 +99,12 @@ pub fn read_version(
 pub fn message_to_sign(
     store: &dyn BlockStore,
     change: &StateChange,
-    claim: Option<&VersionClaim>,
+    claim: &VersionClaim,
 ) -> Result<String, StateVersionError> {
     let stored = |key: &str| {
         store
             .read_state_version(key)
             .map_err(|e| StateVersionError::Stale(format!("reading state version {key}: {e}")))
-    };
-    let Some(claim) = claim else {
-        let is_locked = is_marked(store, &versioned_did_key(change.owner_did)).map_err(|e| {
-            StateVersionError::Stale(format!("reading the lock of {}: {e}", change.owner_did))
-        })?;
-        if is_locked {
-            return Err(StateVersionError::UnversionedAfterLock(format!(
-                "{} signs versioned changes; an unversioned {} {} is refused",
-                change.owner_did, change.resource, change.action
-            )));
-        }
-        return Ok(change.legacy_message.to_string());
     };
     if !is_unambiguous_key(change.key) {
         return Err(StateVersionError::AmbiguousKey(format!(
@@ -151,7 +130,6 @@ pub fn message_to_sign(
 pub fn record_change(
     store: &dyn BlockStore,
     change: &StateChange,
-    claim: Option<&VersionClaim>,
     signed_message: &str,
 ) -> StorageResult<StateVersion> {
     let key = resource_key(change);
@@ -164,9 +142,6 @@ pub fn record_change(
         head_hash,
     };
     store.write_state_version(&key, &next)?;
-    if claim.is_some() {
-        mark(store, &versioned_did_key(change.owner_did))?;
-    }
     Ok(next)
 }
 
@@ -179,9 +154,7 @@ mod tests {
         resource: "vault",
         action: "store",
         key: "did:goya:ab12",
-        owner_did: "did:goya:ab12",
         content: "blob",
-        legacy_message: "vault:store:legacy",
     };
 
     fn claim(version: u64, previous_hash: &str) -> VersionClaim {
@@ -191,26 +164,23 @@ mod tests {
         }
     }
 
-    fn apply(
-        store: &MemoryStore,
-        claim: Option<&VersionClaim>,
-    ) -> Result<StateVersion, StateVersionError> {
+    fn apply(store: &MemoryStore, claim: &VersionClaim) -> Result<StateVersion, StateVersionError> {
         let message = message_to_sign(store, &CHANGE, claim)?;
-        Ok(record_change(store, &CHANGE, claim, &message).unwrap())
+        Ok(record_change(store, &CHANGE, &message).unwrap())
     }
 
     #[test]
     fn only_the_next_version_after_the_stored_head_is_accepted() {
         let store = MemoryStore::new();
-        let first = apply(&store, Some(&claim(1, ""))).unwrap();
+        let first = apply(&store, &claim(1, "")).unwrap();
         assert_eq!(first.version, 1);
         for stale in [claim(1, ""), claim(0, ""), claim(3, &first.head_hash)] {
             assert!(matches!(
-                apply(&store, Some(&stale)),
+                apply(&store, &stale),
                 Err(StateVersionError::Stale(_))
             ));
         }
-        let second = apply(&store, Some(&claim(2, &first.head_hash))).unwrap();
+        let second = apply(&store, &claim(2, &first.head_hash)).unwrap();
         assert_eq!(second.version, 2);
         assert_ne!(second.head_hash, first.head_hash);
     }
@@ -218,22 +188,10 @@ mod tests {
     #[test]
     fn a_matching_version_after_another_head_is_refused() {
         let store = MemoryStore::new();
-        apply(&store, Some(&claim(1, ""))).unwrap();
+        apply(&store, &claim(1, "")).unwrap();
         assert!(matches!(
-            apply(&store, Some(&claim(2, "not-the-head"))),
+            apply(&store, &claim(2, "not-the-head")),
             Err(StateVersionError::Stale(_))
-        ));
-    }
-
-    #[test]
-    fn unversioned_changes_stop_once_the_did_signs_a_version() {
-        let store = MemoryStore::new();
-        let legacy = apply(&store, None).unwrap();
-        assert_eq!(legacy.version, 1);
-        apply(&store, Some(&claim(2, &legacy.head_hash))).unwrap();
-        assert!(matches!(
-            apply(&store, None),
-            Err(StateVersionError::UnversionedAfterLock(_))
         ));
     }
 
@@ -279,7 +237,7 @@ mod tests {
             ..CHANGE
         };
         assert!(matches!(
-            message_to_sign(&MemoryStore::new(), &ambiguous, Some(&claim(1, ""))),
+            message_to_sign(&MemoryStore::new(), &ambiguous, &claim(1, "")),
             Err(StateVersionError::AmbiguousKey(_))
         ));
     }

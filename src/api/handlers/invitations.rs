@@ -57,7 +57,7 @@ pub struct CreateInvitationRequest {
     #[serde(default)]
     pub biometric_evidence: Vec<BiometricEvidence>,
     #[serde(flatten)]
-    pub claim: Option<VersionClaim>,
+    pub claim: VersionClaim,
 }
 
 #[derive(Deserialize)]
@@ -166,7 +166,7 @@ pub async fn create_invitation(
             .collect::<Vec<_>>()
             .join(",")
     );
-    let legacy_payload = match body.signature_level {
+    let content = match body.signature_level {
         SignatureLevel::Simple => base_payload,
         _ => format!(
             "{}:{}",
@@ -178,19 +178,15 @@ pub async fn create_invitation(
         resource: "invitation",
         action: "create",
         key: &body.from_did,
-        owner_did: &body.from_did,
-        content: &legacy_payload,
-        legacy_message: &legacy_payload,
+        content: &content,
     };
     let _state_guard = lock_state_changes();
-    let sign_payload = signed_state_message(store.as_ref(), &change, body.claim.as_ref(), &req)?;
-    if body.claim.is_some()
-        && !crate::identity::operations::key_controls_did(
-            store.as_ref(),
-            &body.from_did,
-            &body.public_key,
-        )
-    {
+    let sign_payload = signed_state_message(store.as_ref(), &change, &body.claim)?;
+    if !crate::identity::operations::key_controls_did(
+        store.as_ref(),
+        &body.from_did,
+        &body.public_key,
+    ) {
         return Ok(HttpResponse::Unauthorized().json(ApiResponse::<()>::error(
             err_dto("SIGNER_MISMATCH", "public_key does not control from_did"),
             401,
@@ -227,10 +223,11 @@ pub async fn create_invitation(
             reason: e.to_string(),
         }
     })?;
-    let version = record_change(store.as_ref(), &change, body.claim.as_ref(), &sign_payload)
-        .map_err(|e| crate::api::errors::ApiError::StorageError {
+    let version = record_change(store.as_ref(), &change, &sign_payload).map_err(|e| {
+        crate::api::errors::ApiError::StorageError {
             reason: e.to_string(),
-        })?;
+        }
+    })?;
 
     Ok(HttpResponse::Ok().json(ApiResponse::success(
         serde_json::json!({
@@ -414,6 +411,7 @@ mod tests {
                 "to_commitment": "bb".repeat(32),
                 "proposal_ids": [],
                 "signature": dummy_sig(),
+                "version": 1,
             }))
             .to_request();
         let resp = test::call_service(&app, req).await;
@@ -441,6 +439,7 @@ mod tests {
                 "to_commitment": "bb".repeat(32),
                 "proposal_ids": ids,
                 "signature": dummy_sig(),
+                "version": 1,
             }))
             .to_request();
         let resp = test::call_service(&app, req).await;
@@ -467,6 +466,7 @@ mod tests {
                 "to_commitment": "cc".repeat(32),
                 "proposal_ids": [1],
                 "signature": dummy_sig(),
+                "version": 1,
             }))
             .to_request();
         let resp = test::call_service(&app, req).await;

@@ -55,6 +55,8 @@ La regla corre en la aplicación replicada de `RotateIdentity`: los cuatro valid
 3. **Se actualizan los clientes:** la wallet de Saturnus (bóveda y alias) y los SDKs. Antes de firmar leen `version` y `head_hash`.
 4. **Corte.** Al cumplirse las 2 semanas, y cuando el registro muestre que ya no llegan pedidos sin versión, el formato viejo se rechaza para todos.
 
+Estado: corte aplicado el 2026-12-05, adelantado con el registro vacío en los 4 validadores desde el despliegue. `version` es obligatorio en bóveda, alias e invitaciones; un pedido sin él recibe 400. El candado por DID y el registro de pedidos sin versión se retiraron.
+
 Recursos existentes sin versión: se tratan como versión 0 con `head_hash` vacío.
 
 ## 5. Prueba que no depende de acordarse
