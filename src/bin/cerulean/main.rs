@@ -13,11 +13,10 @@ use std::fs;
 use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
-use pqc_crypto_module::legacy::ed25519::{SigningKey, VerifyingKey};
 use pqc_crypto_module::legacy::sha256::{Digest, Sha256};
 use rust_bc::identity::credential_ops::issue_message;
 use rust_bc::identity::operations::is_signed_by;
-use rust_bc::identity::signing::{SigningProvider, SoftwareSigningProvider};
+use rust_bc::identity::signing::{MlDsaSigningProvider, SigningProvider};
 use rust_bc::storage::traits::Credential;
 use serde::{Deserialize, Serialize};
 
@@ -68,9 +67,9 @@ pub struct Wallet {
     pub did: String,
     name: String,
     org: String,
-    /// Ed25519 secret key (32 bytes, hex-encoded)
+    /// ML-DSA-65 secret key (4032 bytes, hex-encoded)
     secret_key_hex: String,
-    /// Ed25519 public key (32 bytes, hex-encoded)
+    /// ML-DSA-65 public key (1952 bytes, hex-encoded)
     pub public_key_hex: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub credential_key_hex: Option<String>,
@@ -80,6 +79,22 @@ pub struct Wallet {
 }
 
 impl Wallet {
+    fn generate(name: &str, org: &str) -> Self {
+        let key = MlDsaSigningProvider::generate();
+        let public_key = key.public_key();
+        let secret_key = key.export_key_bytes().split_off(public_key.len());
+        let public_key_hex = hex::encode(&public_key);
+        Self {
+            did: rust_bc::identity::did::did_from_pubkey_hex(&public_key_hex),
+            name: name.to_string(),
+            org: org.to_string(),
+            secret_key_hex: hex::encode(secret_key),
+            public_key_hex,
+            credential_key_hex: None,
+            credentials: Vec::new(),
+        }
+    }
+
     fn wallet_dir() -> PathBuf {
         dirs_next().join("wallet.json")
     }
@@ -103,14 +118,18 @@ impl Wallet {
         fs::write(Self::wallet_dir(), json).map_err(|e| format!("write wallet: {e}"))
     }
 
-    pub fn did_key(&self) -> Result<SoftwareSigningProvider, String> {
-        let bytes = hex::decode(&self.secret_key_hex).map_err(|e| format!("decode key: {e}"))?;
-        let arr: [u8; 32] = bytes
-            .try_into()
-            .map_err(|_| "invalid key length".to_string())?;
-        Ok(SoftwareSigningProvider::from_key(SigningKey::from_bytes(
-            &arr,
-        )))
+    pub fn did_key(&self) -> Result<MlDsaSigningProvider, String> {
+        let decode = |hex_key: &str| hex::decode(hex_key).map_err(|e| format!("decode key: {e}"));
+        MlDsaSigningProvider::from_keys(
+            &decode(&self.public_key_hex)?,
+            &decode(&self.secret_key_hex)?,
+        )
+        .map_err(|e| {
+            format!(
+                "wallet {} does not hold an ML-DSA-65 key ({e}); classical identities are frozen, run `cerulean init` with a new wallet",
+                self.did
+            )
+        })
     }
 
     pub fn sign_hex(&self, message: &str) -> Result<String, String> {
@@ -160,17 +179,7 @@ fn cmd_init(node: &str, name: &str, org: &str) -> Result<(), String> {
         ));
     }
 
-    let signing_key = pqc_crypto_module::legacy::ed25519::generate_signing_key();
-    let verifying_key: VerifyingKey = (&signing_key).into();
-    let wallet = Wallet {
-        did: rust_bc::identity::did::did_from_pubkey_hex(&hex::encode(verifying_key.to_bytes())),
-        name: name.to_string(),
-        org: org.to_string(),
-        secret_key_hex: hex::encode(signing_key.to_bytes()),
-        public_key_hex: hex::encode(verifying_key.to_bytes()),
-        credential_key_hex: None,
-        credentials: Vec::new(),
-    };
+    let wallet = Wallet::generate(name, org);
 
     let now_ts = now_secs();
     let body = serde_json::json!({
@@ -354,5 +363,40 @@ fn main() {
     if let Err(e) = result {
         eprintln!("Error: {e}");
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_new_wallet_signs_with_the_ml_dsa_key_its_did_derives_from() {
+        let wallet = Wallet::generate("Issuer", "org");
+        let reloaded: Wallet =
+            serde_json::from_str(&serde_json::to_string(&wallet).unwrap()).unwrap();
+        let signature = reloaded.sign_hex("identity:register:x").unwrap();
+        assert_eq!(
+            reloaded.did_key().unwrap().algorithm(),
+            rust_bc::identity::signing::SigningAlgorithm::MlDsa65
+        );
+        assert!(is_signed_by(
+            &reloaded.public_key_hex,
+            "identity:register:x",
+            &signature
+        ));
+        assert_eq!(
+            reloaded.did,
+            rust_bc::identity::did::did_from_pubkey_hex(&reloaded.public_key_hex)
+        );
+    }
+
+    #[test]
+    fn a_classical_wallet_is_refused_with_a_way_out() {
+        let mut wallet = Wallet::generate("Issuer", "org");
+        wallet.secret_key_hex = "11".repeat(32);
+        wallet.public_key_hex = "22".repeat(32);
+        let error = wallet.sign_hex("x").unwrap_err();
+        assert!(error.contains("cerulean init"), "{error}");
     }
 }
