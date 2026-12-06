@@ -290,75 +290,6 @@ pub fn stress_compliance(ops: u64) -> ModuleStressResult {
     }
 }
 
-/// Stress test: Governance (proposal submit + vote cycle).
-pub fn stress_governance(ops: u64) -> ModuleStressResult {
-    use crate::governance::params::ParamRegistry;
-    use crate::governance::proposals::{ProposalAction, ProposalStore, SubmitParams};
-    use crate::governance::voting::{VoteOption, VoteStore};
-
-    let proposals = ProposalStore::new();
-    let votes = VoteStore::new();
-    let params = ParamRegistry::with_defaults();
-    let deposit = params.get_u64("proposal_deposit", 10_000);
-    let voting_period = params.get_u64("voting_period_blocks", 17_280);
-
-    let mut latencies = Vec::with_capacity(ops as usize);
-    let mut errors: u64 = 0;
-
-    let start = Instant::now();
-    for i in 0..ops {
-        let op_start = Instant::now();
-
-        let action = ProposalAction::TextProposal {
-            title: format!("stress-{i}"),
-            description: "stress test".into(),
-        };
-        match proposals.submit(SubmitParams {
-            proposer: "stress-proposer",
-            action,
-            description: "stress",
-            deposit,
-            required_deposit: deposit,
-            current_height: i,
-            voting_period,
-        }) {
-            Ok(pid) => {
-                let _ = votes.cast_vote(
-                    pid,
-                    &format!("voter-{i}"),
-                    VoteOption::Yes,
-                    1,
-                    i,
-                    i + voting_period,
-                );
-            }
-            Err(_) => errors += 1,
-        }
-
-        latencies.push(op_start.elapsed().as_micros() as u64);
-    }
-    let duration = start.elapsed();
-
-    latencies.sort_unstable();
-    let ops_per_sec = ops as f64 / duration.as_secs_f64();
-
-    ModuleStressResult {
-        module: "governance".into(),
-        operations: ops,
-        duration_ms: duration.as_millis() as u64,
-        ops_per_sec,
-        p50_us: percentile(&latencies, 50.0),
-        p99_us: percentile(&latencies, 99.0),
-        errors,
-        // Rate limiting causes expected rejections — not failures
-        status: if ops_per_sec > 1_000.0 {
-            StressStatus::Pass
-        } else {
-            StressStatus::Degraded
-        },
-    }
-}
-
 /// Stress test: Forensic engine (timeline build + evidence package).
 pub fn stress_forensic(ops: u64) -> ModuleStressResult {
     use crate::audit::AuditEntry;
@@ -604,7 +535,6 @@ pub fn run_full_stress(ops_per_module: u64) -> StressReport {
         stress_anomaly(ops_per_module),
         stress_risk(ops_per_module),
         stress_compliance(ops_per_module),
-        stress_governance(ops_per_module),
         stress_identity(ops_per_module),
         stress_credential(ops_per_module),
         stress_forensic(ops_per_module),
@@ -678,14 +608,6 @@ mod tests {
     }
 
     #[test]
-    fn governance_stress_completes() {
-        let r = stress_governance(50);
-        assert_eq!(r.module, "governance");
-        // Some errors expected from rate limiting — just verify it ran
-        assert!(r.operations == 50);
-    }
-
-    #[test]
     fn identity_stress_completes() {
         let r = stress_identity(200);
         assert_eq!(r.module, "identity");
@@ -718,8 +640,8 @@ mod tests {
     #[test]
     fn full_stress_report_has_all_modules() {
         let report = run_full_stress(50);
-        assert_eq!(report.total_modules, 10);
-        assert_eq!(report.results.len(), 10);
+        assert_eq!(report.total_modules, 9);
+        assert_eq!(report.results.len(), 9);
         assert!(report.report_id.starts_with("STR-"));
     }
 
@@ -899,62 +821,6 @@ mod tests {
         );
     }
 
-    /// 64 threads hammering governance: proposals + votes simultaneously
-    #[test]
-    fn torture_governance_concurrent_votes() {
-        use crate::governance::proposals::{ProposalAction, ProposalStore, SubmitParams};
-        use crate::governance::voting::{VoteOption, VoteStore};
-
-        let proposals = Arc::new(ProposalStore::new());
-        let votes = Arc::new(VoteStore::new());
-
-        // Submit proposals from main thread (need sequential heights for rate limit)
-        for i in 0..100u64 {
-            let _ = proposals.submit(SubmitParams {
-                proposer: &format!("proposer-{}", i % 10),
-                action: ProposalAction::TextProposal {
-                    title: format!("torture-{i}"),
-                    description: "stress".into(),
-                },
-                description: "torture",
-                deposit: 10_000,
-                required_deposit: 10_000,
-                current_height: i * 200, // spacing for rate limit
-                voting_period: 100_000,
-            });
-        }
-
-        // 64 threads each casting 5,000 votes across random proposals
-        let threads: Vec<_> = (0..64)
-            .map(|t| {
-                let v = Arc::clone(&votes);
-                std::thread::spawn(move || {
-                    let mut cast = 0u64;
-                    for i in 0..5_000u64 {
-                        let proposal_id = (i % 100) + 1;
-                        let voter = format!("voter-t{t}-{i}");
-                        if v.cast_vote(proposal_id, &voter, VoteOption::Yes, 1, 10, 200_000)
-                            .is_ok()
-                        {
-                            cast += 1;
-                        }
-                    }
-                    cast
-                })
-            })
-            .collect();
-
-        let total_cast: u64 = threads.into_iter().map(|t| t.join().unwrap()).sum();
-        // Should have many successful votes (duplicates rejected, but unique voter+proposal combos work)
-        assert!(total_cast > 0, "no votes cast in torture test");
-
-        // Tally should not panic across all proposals
-        for pid in 1..=100u64 {
-            let tally = votes.tally(pid, 10_000_000, 33, 67);
-            assert!(tally.total_voted_power <= 320_000); // max 64 threads × 5000 votes capped by unique voters
-        }
-    }
-
     /// 64 threads × 25,000 block writes = 1,600,000 concurrent storage ops
     #[test]
     fn torture_storage_1_6m_concurrent() {
@@ -1048,34 +914,13 @@ mod tests {
         // If we reach here without panic, crypto is thread-safe
     }
 
-    /// Mixed workload: identity + credential + governance simultaneously
+    /// Mixed workload: identity + credential simultaneously
     #[test]
-    fn torture_mixed_workload_128_threads() {
-        use crate::governance::proposals::{ProposalAction, ProposalStore, SubmitParams};
-        use crate::governance::voting::{VoteOption, VoteStore};
+    fn torture_mixed_workload_84_threads() {
         use crate::storage::memory::MemoryStore;
         use crate::storage::traits::{BlockStore, Credential, IdentityRecord};
 
         let store = Arc::new(MemoryStore::new());
-        let proposals = Arc::new(ProposalStore::new());
-        let votes = Arc::new(VoteStore::new());
-
-        // Pre-seed proposals
-        for i in 0..50u64 {
-            let _ = proposals.submit(SubmitParams {
-                proposer: "seeder",
-                action: ProposalAction::TextProposal {
-                    title: format!("mixed-{i}"),
-                    description: "mixed workload".into(),
-                },
-                description: "mixed",
-                deposit: 10_000,
-                required_deposit: 10_000,
-                current_height: i * 200,
-                voting_period: 500_000,
-            });
-        }
-
         let errors = Arc::new(std::sync::atomic::AtomicU64::new(0));
 
         // 42 threads: identity writes
@@ -1133,23 +978,6 @@ mod tests {
             })
         }));
 
-        // 44 threads: voting
-        threads.extend((0..44).map(|t| {
-            let v = Arc::clone(&votes);
-            std::thread::spawn(move || {
-                for i in 0..10_000u64 {
-                    let _ = v.cast_vote(
-                        (i % 50) + 1,
-                        &format!("mix-voter-t{t}-{i}"),
-                        VoteOption::Yes,
-                        1,
-                        10,
-                        600_000,
-                    );
-                }
-            })
-        }));
-
         for t in threads {
             t.join().unwrap();
         }
@@ -1157,7 +985,7 @@ mod tests {
         let total_errors = errors.load(std::sync::atomic::Ordering::Relaxed);
         assert_eq!(
             total_errors, 0,
-            "mixed torture: {total_errors} errors across 128 threads × 10K ops"
+            "mixed torture: {total_errors} errors across 84 threads × 10K ops"
         );
     }
 
@@ -1274,98 +1102,6 @@ mod tests {
             total_errors, 0,
             "commitment torture: {total_errors} errors in 320K prove+verify"
         );
-    }
-
-    /// Governance full lifecycle: 64 threads doing propose → vote → tally in parallel
-    #[test]
-    fn torture_governance_full_lifecycle() {
-        use crate::governance::proposals::{ProposalAction, ProposalStore, SubmitParams};
-        use crate::governance::voting::{VoteOption, VoteStore};
-
-        let proposals = Arc::new(ProposalStore::new());
-        let votes = Arc::new(VoteStore::new());
-
-        // Phase 1: 64 threads submit proposals concurrently (each with unique height)
-        let p = Arc::clone(&proposals);
-        let submit_threads: Vec<_> = (0..64)
-            .map(|t| {
-                let store = Arc::clone(&p);
-                std::thread::spawn(move || {
-                    let mut submitted = 0u64;
-                    for i in 0..100u64 {
-                        let height = (t * 10_000) + (i * 200);
-                        if store
-                            .submit(SubmitParams {
-                                proposer: &format!("org-{t}"),
-                                action: ProposalAction::TextProposal {
-                                    title: format!("prop-t{t}-{i}"),
-                                    description: "lifecycle torture".into(),
-                                },
-                                description: "torture",
-                                deposit: 10_000,
-                                required_deposit: 10_000,
-                                current_height: height,
-                                voting_period: 1_000_000,
-                            })
-                            .is_ok()
-                        {
-                            submitted += 1;
-                        }
-                    }
-                    submitted
-                })
-            })
-            .collect();
-
-        let total_submitted: u64 = submit_threads.into_iter().map(|t| t.join().unwrap()).sum();
-        assert!(total_submitted > 0, "no proposals submitted");
-
-        // Phase 2: 64 threads vote on all proposals
-        let all_proposals = proposals.list_all();
-        let proposal_ids: Vec<u64> = all_proposals.iter().map(|p| p.id).collect();
-        let ids = Arc::new(proposal_ids);
-
-        let vote_threads: Vec<_> = (0..64)
-            .map(|t| {
-                let v = Arc::clone(&votes);
-                let pids = Arc::clone(&ids);
-                std::thread::spawn(move || {
-                    let mut cast = 0u64;
-                    for (idx, &pid) in pids.iter().enumerate() {
-                        let voter = format!("voter-t{t}-p{idx}");
-                        let option = match t % 3 {
-                            0 => VoteOption::Yes,
-                            1 => VoteOption::No,
-                            _ => VoteOption::Abstain,
-                        };
-                        if v.cast_vote(pid, &voter, option, 100, 10, 2_000_000).is_ok() {
-                            cast += 1;
-                        }
-                    }
-                    cast
-                })
-            })
-            .collect();
-
-        let total_votes: u64 = vote_threads.into_iter().map(|t| t.join().unwrap()).sum();
-        assert!(total_votes > 0, "no votes cast in lifecycle torture");
-
-        // Phase 3: tally all proposals — must not panic
-        for &pid in ids.iter() {
-            let tally = votes.tally(pid, 10_000_000, 33, 67);
-            // Verify arithmetic didn't overflow
-            assert!(
-                tally.yes_power.checked_add(tally.no_power).is_some(),
-                "tally overflow on proposal {pid}"
-            );
-            assert!(
-                tally
-                    .total_voted_power
-                    .checked_add(tally.total_staked_power)
-                    .is_some(),
-                "total overflow on proposal {pid}"
-            );
-        }
     }
 
     /// Compliance: 64 threads running regulatory checks simultaneously

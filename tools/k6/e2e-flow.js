@@ -6,9 +6,6 @@
  *   2. Create person identity
  *   3. Issue credential (institution → person)
  *   4. Verify credential exists
- *   5. Submit governance proposal
- *   6. Cast vote on proposal
- *   7. Check tally
  *   8. Query audit trail
  *   9. Check regulatory compliance
  *  10. Verify platform integrity
@@ -125,59 +122,6 @@ export default function () {
     });
   });
   flowErrors.add(!ok);
-
-  sleep(0.1);
-
-  // ── Step 5: Submit governance proposal ─────────────────────────────────
-  let proposalId = null;
-
-  ok = group('5-submit-proposal', () => {
-    const res = http.post(`${API}/governance/proposals`, JSON.stringify({
-      proposer: `e2e-proposer-${uid}`,
-      description: `E2E test proposal ${uid}`,
-      deposit: 10000,
-      action: { type: 'text', title: `E2E proposal ${uid}`, description: 'Automated E2E test' },
-    }), { headers: HEADERS });
-    const passed = check(res, {
-      'proposal submitted': (r) => r.status >= 200 && r.status < 300,
-    });
-    if (passed) {
-      try { proposalId = JSON.parse(res.body).data.id; } catch {}
-    }
-    return passed;
-  });
-  flowErrors.add(!ok);
-
-  sleep(0.1);
-
-  // ── Step 6: Cast vote ──────────────────────────────────────────────────
-  if (proposalId) {
-    ok = group('6-cast-vote', () => {
-      const res = http.post(`${API}/governance/proposals/${proposalId}/vote`, JSON.stringify({
-        voter: `e2e-voter-${uid}`,
-        option: 'Yes',
-      }), { headers: HEADERS });
-      return check(res, {
-        'vote cast': (r) => r.status >= 200 && r.status < 300,
-      });
-    });
-    flowErrors.add(!ok);
-
-    sleep(0.1);
-
-    // ── Step 7: Check tally ──────────────────────────────────────────────
-    ok = group('7-check-tally', () => {
-      const res = http.get(`${API}/governance/proposals/${proposalId}/tally`);
-      return check(res, {
-        'tally returned': (r) => r.status === 200,
-        'tally has votes': (r) => {
-          try { return JSON.parse(r.body).data.total_voted_power > 0; }
-          catch { return false; }
-        },
-      });
-    });
-    flowErrors.add(!ok);
-  }
 
   sleep(0.1);
 

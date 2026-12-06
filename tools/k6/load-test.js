@@ -32,7 +32,6 @@ const errorRate = new Rate('errors');
 const healthLatency = new Trend('health_latency', true);
 const mineLatency = new Trend('mine_latency', true);
 const identityLatency = new Trend('identity_latency', true);
-const governanceLatency = new Trend('governance_latency', true);
 const rateLimited = new Counter('rate_limited');
 
 // ── Scenarios ────────────────────────────────────────────────────────────────
@@ -162,25 +161,6 @@ function testListCredentials() {
   errorRate.add(!ok);
 }
 
-function testGovernance() {
-  const res = http.get(`${API}/governance/proposals`);
-  if (isRateLimited(res)) return;
-  governanceLatency.add(res.timings.duration);
-  const ok = check(res, {
-    'governance: status 200': (r) => r.status === 200,
-  });
-  errorRate.add(!ok);
-}
-
-function testGovernanceParams() {
-  const res = http.get(`${API}/governance/params`);
-  if (isRateLimited(res)) return;
-  const ok = check(res, {
-    'params: status 200': (r) => r.status === 200,
-  });
-  errorRate.add(!ok);
-}
-
 function testRegulatoryChecks() {
   const res = http.get(`${API}/regulatory/checks`);
   if (isRateLimited(res)) return;
@@ -251,37 +231,6 @@ function testForensicIntegrity() {
   errorRate.add(!ok);
 }
 
-function testSubmitProposal() {
-  const payload = JSON.stringify({
-    proposer: `k6-proposer-${__VU}`,
-    description: `Load test proposal from VU ${__VU} iter ${__ITER}`,
-    deposit: 10000,
-    action: { type: 'text', title: `k6-proposal-${Date.now()}`, description: 'Load test' },
-  });
-  const res = http.post(`${API}/governance/proposals`, payload, { headers: HEADERS });
-  if (isRateLimited(res)) return;
-  // 400 = governance rate limit (1 per 100 blocks per proposer) — expected, not an error
-  const ok = check(res, {
-    'proposal: not server error': (r) => r.status < 500,
-  });
-  errorRate.add(res.status >= 500);
-}
-
-function testCastVote() {
-  const payload = JSON.stringify({
-    voter: `k6-voter-${__VU}-${__ITER}`,
-    option: ['Yes', 'No', 'Abstain'][Math.floor(Math.random() * 3)],
-  });
-  // Vote on proposal 1 (seeded)
-  const res = http.post(`${API}/governance/proposals/1/vote`, payload, { headers: HEADERS });
-  if (isRateLimited(res)) return;
-  // 400 = already voted or proposal not found — not a server error
-  const ok = check(res, {
-    'vote: not server error': (r) => r.status < 500,
-  });
-  errorRate.add(!ok);
-}
-
 function testIssueCredential() {
   // Create issuer identity first, then credential
   const slug = `k6-issuer-${__VU}-${__ITER}-${Date.now()}`;
@@ -336,14 +285,6 @@ export default function () {
     group('identity-create', testCreateIdentity);
   } else if (roll < 0.56) {
     group('credential-issue', testIssueCredential);
-  } else if (roll < 0.62) {
-    group('proposal-submit', testSubmitProposal);
-  } else if (roll < 0.70) {
-    group('vote-cast', testCastVote);
-  } else if (roll < 0.75) {
-    group('governance-read', testGovernance);
-  } else if (roll < 0.80) {
-    group('governance-params', testGovernanceParams);
   } else if (roll < 0.84) {
     group('oracle-status', testOracleStatus);
   } else if (roll < 0.88) {

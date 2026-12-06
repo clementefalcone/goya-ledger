@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/clementeaf/goya-ledger/actions/workflows/ci.yml/badge.svg)](https://github.com/clementeaf/goya-ledger/actions/workflows/ci.yml)
 
-Blockchain platform with post-quantum cryptography. Identity, notarization, wallet, and governance — all from a desktop app.
+Blockchain platform with post-quantum cryptography. Identity, notarization, and wallet — all from a desktop app.
 
 ## What can you do?
 
@@ -18,9 +18,6 @@ Paste a hash to check if it was notarized — timestamp, signer, block height.
 ### Wallet
 View your balance, request testnet tokens (faucet), send signed transfers to other identities, and browse transaction history.
 
-### Governance
-Browse active proposals, create new ones, cast signed votes, and view the tally. Every vote is cryptographically bound to your identity.
-
 ## How it works
 
 ```
@@ -32,7 +29,7 @@ Your Mac                           GOYA Network
 │ • Notarize   │                  │ • Consensus  │
 │ • Verify     │                  │ • Storage    │
 │ • Wallet     │                  │ • API        │
-│ • Governance │                  │              │
+│              │                  │              │
 │              │                  │ RocksDB      │
 │ Keys stored  │                  │ persistent   │
 │ locally in   │                  │              │
@@ -73,9 +70,6 @@ cargo test --test service_e2e             # 12 E2E tests against live seed node
 | `GET /api/v1/accounts/{address}` | Balance and nonce |
 | `POST /api/v1/transactions` | Submit a signed transfer |
 | `GET /api/v1/wallets/{address}/transactions` | Transaction history |
-| `POST /api/v1/governance/proposals` | Create a proposal |
-| `POST /api/v1/governance/proposals/{id}/vote` | Cast a signed vote |
-| `GET /api/v1/governance/proposals/{id}/tally` | View vote results |
 | `GET /api/v1/health` | Node health and chain height |
 
 ### Architecture

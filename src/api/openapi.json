@@ -18,7 +18,6 @@
     { "name": "Chaincode", "description": "Chaincode lifecycle" },
     { "name": "Private Data", "description": "Private data collections" },
     { "name": "Discovery", "description": "Peer discovery service" },
-    { "name": "Governance", "description": "On-chain governance proposals and voting" },
     { "name": "Interop", "description": "W3C DID Resolution, Verifiable Credentials, JSON-LD export" },
     { "name": "ACL", "description": "Access control lists" },
     { "name": "MSP", "description": "Membership service provider" },
@@ -348,12 +347,6 @@
       "get": { "tags": ["Audit"], "summary": "Export audit log as CSV", "parameters": [{ "name": "from", "in": "query", "schema": { "type": "string", "format": "date-time" } }, { "name": "to", "in": "query", "schema": { "type": "string", "format": "date-time" } }], "responses": { "200": { "description": "CSV file", "content": { "text/csv": {} } } }
       }
     },
-    "/proposals": {
-      "post": { "tags": ["Gateway"], "summary": "Simulate proposal (local endorsement)", "responses": { "200": { "description": "Proposal result" } } }
-    },
-    "/transactions/submit": {
-      "post": { "tags": ["Gateway"], "summary": "Submit endorsed transaction to ordering", "responses": { "202": { "description": "Submitted to ordering" } } }
-    },
     "/wallets/create": {
       "post": { "tags": ["Wallets"], "summary": "Create new wallet", "responses": { "200": { "description": "Wallet created" } } }
     },
@@ -368,25 +361,6 @@
     },
     "/chain/verify": {
       "get": { "tags": ["Chain"], "summary": "Verify chain integrity", "responses": { "200": { "description": "Verification result" } } }
-    },
-    "/governance/params": {
-      "get": { "tags": ["Governance"], "summary": "List protocol parameters", "responses": { "200": { "description": "Parameter list" } } }
-    },
-    "/governance/proposals": {
-      "get": { "tags": ["Governance"], "summary": "List all proposals", "responses": { "200": { "description": "Proposal list" } } },
-      "post": { "tags": ["Governance"], "summary": "Submit a governance proposal", "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["proposer", "description", "deposit", "action"], "properties": { "proposer": { "type": "string" }, "description": { "type": "string", "maxLength": 4096 }, "deposit": { "type": "integer" }, "action": { "type": "object" } } } } } }, "responses": { "200": { "description": "Proposal created" } } }
-    },
-    "/governance/proposals/{id}": {
-      "get": { "tags": ["Governance"], "summary": "Get proposal by ID", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }], "responses": { "200": { "description": "Proposal detail" }, "404": { "description": "Not found" } } }
-    },
-    "/governance/proposals/{id}/vote": {
-      "post": { "tags": ["Governance"], "summary": "Cast a signed vote", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }], "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["voter", "option"], "properties": { "voter": { "type": "string", "description": "DID of the voter" }, "option": { "type": "string", "enum": ["Yes", "No", "Abstain"] }, "signature": { "type": "string", "description": "Ed25519 signature (hex) over vote payload" }, "public_key": { "type": "string", "description": "Ed25519 public key (hex)" } } } } } }, "responses": { "200": { "description": "Vote accepted, returns tally" }, "400": { "description": "Validation error or signature failure" } } }
-    },
-    "/governance/proposals/{id}/tally": {
-      "get": { "tags": ["Governance"], "summary": "Get vote tally (aggregates only)", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }], "responses": { "200": { "description": "Tally result" } } }
-    },
-    "/governance/proposals/{id}/export": {
-      "get": { "tags": ["Interop"], "summary": "Export election results as JSON-LD (schema.org VoteAction)", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }], "responses": { "200": { "description": "JSON-LD export", "content": { "application/ld+json": {} } } } }
     },
     "/did/{did}": {
       "get": { "tags": ["Interop"], "summary": "W3C DID Resolution — returns DID Document", "parameters": [{ "name": "did", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "DID Document (did-core)", "content": { "application/did+ld+json": {} } }, "404": { "description": "DID not found" } } }

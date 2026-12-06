@@ -150,7 +150,7 @@ Certificates issued under this CPS shall not be used for:
 
 #### 1.5.1 Organization Administering the Document
 
-Goya Ledger PKI Team, operating under the governance framework defined in `src/governance/`.
+Goya Ledger PKI Team.
 
 #### 1.5.2 Contact Information
 

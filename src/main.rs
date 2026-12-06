@@ -25,7 +25,6 @@ mod evm_compat;
 mod forensic;
 mod forensic_pentest;
 mod gateway;
-mod governance;
 mod identity;
 mod inference;
 mod intelligence;
@@ -741,43 +740,6 @@ async fn async_main_inner() -> std::io::Result<()> {
     node_for_server.private_data_store = Some(private_data_store.clone());
     node_for_server.collection_registry = Some(collection_registry.clone());
 
-    // Hydrate governance stores from persistent storage
-    let proposal_store = {
-        let ps = Arc::new(governance::proposals::ProposalStore::new());
-        match gateway_store.list_proposals() {
-            Ok(proposals) => {
-                let count = proposals.len();
-                for p in proposals {
-                    ps.load_proposal(p);
-                }
-                if count > 0 {
-                    log::info!("Hydrated {count} governance proposals from store");
-                }
-            }
-            Err(e) => log::warn!("Failed to load proposals from store: {e}"),
-        }
-        ps
-    };
-    let vote_store = {
-        let vs = Arc::new(governance::voting::VoteStore::new());
-        // Load votes for all known proposals
-        if let Ok(proposals) = gateway_store.list_proposals() {
-            let mut total = 0usize;
-            for p in &proposals {
-                if let Ok(votes) = gateway_store.list_votes(p.id) {
-                    for v in votes {
-                        vs.load_vote(v);
-                        total += 1;
-                    }
-                }
-            }
-            if total > 0 {
-                log::info!("Hydrated {total} governance votes from store");
-            }
-        }
-        vs
-    };
-
     let economics_state = std::sync::Arc::new(std::sync::Mutex::new(
         crate::tokenomics::economics::EconomicsState::default(),
     ));
@@ -875,22 +837,6 @@ async fn async_main_inner() -> std::io::Result<()> {
             {
                 Arc::new(crate::audit::MemoryAuditStore::new()) as Arc<dyn crate::audit::AuditStore>
             }
-        }),
-        proposal_store: Some(proposal_store),
-        vote_store: Some(vote_store),
-        param_registry: Some({
-            let reg = Arc::new(governance::params::ParamRegistry::with_defaults());
-            // Override voting period from env for demo/testnet (default: 17280 blocks ~3 days)
-            if let Ok(vp) = std::env::var("GOVERNANCE_VOTING_PERIOD") {
-                if let Ok(blocks) = vp.parse::<u64>() {
-                    reg.set(
-                        governance::params::keys::VOTING_PERIOD_BLOCKS,
-                        governance::params::ParamValue::U64(blocks),
-                    );
-                    log::info!("Governance voting period set to {blocks} blocks (from env)");
-                }
-            }
-            reg
         }),
         pin_store: Some(Arc::new(pin::store::MemoryPinStore::new())),
         oracle_registry: Arc::new(std::sync::Mutex::new(oracle_system::OracleRegistry::new(

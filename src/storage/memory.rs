@@ -5,10 +5,9 @@ use std::sync::Mutex;
 
 use super::errors::{StorageError, StorageResult};
 use super::traits::{
-    Acta, AliasEntry, Assembly, Block, BlockAttestation, BlockStore, ClaimStatus, Credential,
-    IdentityRecord, InferenceChallenge, InferenceClaim, Invitation, IssuerCredentialKey,
-    IssuerStatusList, NotarizationEntry, OwnershipTransfer, Scope, Session, StateVersion,
-    Transaction,
+    AliasEntry, Block, BlockAttestation, BlockStore, ClaimStatus, Credential, IdentityRecord,
+    InferenceChallenge, InferenceClaim, Invitation, IssuerCredentialKey, IssuerStatusList,
+    NotarizationEntry, OwnershipTransfer, StateVersion, Transaction,
 };
 use crate::registry::compliance::{ComplianceResult, ComplianceRule};
 use crate::registry::tokenization::AssetToken;
@@ -24,20 +23,8 @@ pub struct MemoryStore {
     issuer_credential_keys: Mutex<HashMap<String, IssuerCredentialKey>>,
     issuer_status_lists: Mutex<HashMap<(String, String), IssuerStatusList>>,
     latest_height: Mutex<u64>,
-    /// Governance proposals: id → Proposal
-    proposals: Mutex<HashMap<u64, crate::governance::proposals::Proposal>>,
-    /// Governance votes: (proposal_id, voter) → Vote
-    votes: Mutex<HashMap<(u64, String), crate::governance::voting::Vote>>,
     /// Vault: DID → encrypted wallet JSON (opaque blob)
     vault: Mutex<HashMap<String, serde_json::Value>>,
-    /// Scopes: id → Scope
-    scopes: Mutex<HashMap<String, Scope>>,
-    /// Assemblies: id → Assembly
-    assemblies: Mutex<HashMap<String, Assembly>>,
-    /// Sessions: id → Session
-    sessions: Mutex<HashMap<String, Session>>,
-    /// Actas: id → Acta
-    actas: Mutex<HashMap<String, Acta>>,
     /// Assets: id → Asset
     assets: Mutex<HashMap<String, Asset>>,
     /// Asset events: id → AssetEvent
@@ -78,13 +65,7 @@ impl MemoryStore {
             issuer_credential_keys: Mutex::new(HashMap::new()),
             issuer_status_lists: Mutex::new(HashMap::new()),
             latest_height: Mutex::new(0),
-            proposals: Mutex::new(HashMap::new()),
-            votes: Mutex::new(HashMap::new()),
             vault: Mutex::new(HashMap::new()),
-            scopes: Mutex::new(HashMap::new()),
-            assemblies: Mutex::new(HashMap::new()),
-            sessions: Mutex::new(HashMap::new()),
-            actas: Mutex::new(HashMap::new()),
             assets: Mutex::new(HashMap::new()),
             asset_events: Mutex::new(HashMap::new()),
             asset_tokens: Mutex::new(HashMap::new()),
@@ -346,60 +327,6 @@ impl BlockStore for MemoryStore {
         Ok(creds)
     }
 
-    // ── Governance persistence ─────────────────────────────────────────────
-
-    fn write_proposal(
-        &self,
-        proposal: &crate::governance::proposals::Proposal,
-    ) -> StorageResult<()> {
-        self.proposals
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(proposal.id, proposal.clone());
-        Ok(())
-    }
-
-    fn read_proposal(&self, id: u64) -> StorageResult<crate::governance::proposals::Proposal> {
-        self.proposals
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(&id)
-            .cloned()
-            .ok_or_else(|| StorageError::KeyNotFound(format!("PROPOSAL:{id:012}")))
-    }
-
-    fn list_proposals(&self) -> StorageResult<Vec<crate::governance::proposals::Proposal>> {
-        let mut all: Vec<_> = self
-            .proposals
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .values()
-            .cloned()
-            .collect();
-        all.sort_by_key(|p| p.id);
-        Ok(all)
-    }
-
-    fn write_vote(&self, vote: &crate::governance::voting::Vote) -> StorageResult<()> {
-        self.votes
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert((vote.proposal_id, vote.voter.clone()), vote.clone());
-        Ok(())
-    }
-
-    fn list_votes(&self, proposal_id: u64) -> StorageResult<Vec<crate::governance::voting::Vote>> {
-        let all: Vec<_> = self
-            .votes
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .values()
-            .filter(|v| v.proposal_id == proposal_id)
-            .cloned()
-            .collect();
-        Ok(all)
-    }
-
     fn write_vault(&self, did: &str, encrypted_wallet: &serde_json::Value) -> StorageResult<()> {
         self.vault
             .lock()
@@ -415,149 +342,6 @@ impl BlockStore for MemoryStore {
             .get(did)
             .cloned()
             .ok_or_else(|| StorageError::KeyNotFound(format!("vault:{did}")))
-    }
-
-    // ── Governance entities ─────────────────────────────────────────────
-
-    fn write_scope(&self, scope: &Scope) -> StorageResult<()> {
-        self.scopes
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(scope.id.clone(), scope.clone());
-        Ok(())
-    }
-    fn read_scope(&self, id: &str) -> StorageResult<Scope> {
-        self.scopes
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(id)
-            .cloned()
-            .ok_or_else(|| StorageError::KeyNotFound(format!("scope:{id}")))
-    }
-    fn list_scopes(&self) -> StorageResult<Vec<Scope>> {
-        Ok(self
-            .scopes
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .values()
-            .cloned()
-            .collect())
-    }
-    fn delete_scope(&self, id: &str) -> StorageResult<()> {
-        self.scopes
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(id);
-        Ok(())
-    }
-
-    fn write_assembly(&self, assembly: &Assembly) -> StorageResult<()> {
-        self.assemblies
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(assembly.id.clone(), assembly.clone());
-        Ok(())
-    }
-    fn read_assembly(&self, id: &str) -> StorageResult<Assembly> {
-        self.assemblies
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(id)
-            .cloned()
-            .ok_or_else(|| StorageError::KeyNotFound(format!("assembly:{id}")))
-    }
-    fn list_assemblies(&self) -> StorageResult<Vec<Assembly>> {
-        Ok(self
-            .assemblies
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .values()
-            .cloned()
-            .collect())
-    }
-    fn list_assemblies_by_scope(&self, scope_id: &str) -> StorageResult<Vec<Assembly>> {
-        Ok(self
-            .assemblies
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .values()
-            .filter(|a| a.scope_id == scope_id)
-            .cloned()
-            .collect())
-    }
-
-    fn delete_assembly(&self, id: &str) -> StorageResult<()> {
-        self.assemblies
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(id);
-        Ok(())
-    }
-
-    fn write_session(&self, session: &Session) -> StorageResult<()> {
-        self.sessions
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(session.id.clone(), session.clone());
-        Ok(())
-    }
-    fn read_session(&self, id: &str) -> StorageResult<Session> {
-        self.sessions
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(id)
-            .cloned()
-            .ok_or_else(|| StorageError::KeyNotFound(format!("session:{id}")))
-    }
-    fn list_sessions_by_assembly(&self, assembly_id: &str) -> StorageResult<Vec<Session>> {
-        Ok(self
-            .sessions
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .values()
-            .filter(|s| s.assembly_id == assembly_id)
-            .cloned()
-            .collect())
-    }
-
-    fn delete_session(&self, id: &str) -> StorageResult<()> {
-        self.sessions
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(id);
-        Ok(())
-    }
-
-    fn write_acta(&self, acta: &Acta) -> StorageResult<()> {
-        self.actas
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(acta.id.clone(), acta.clone());
-        Ok(())
-    }
-    fn read_acta(&self, id: &str) -> StorageResult<Acta> {
-        self.actas
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(id)
-            .cloned()
-            .ok_or_else(|| StorageError::KeyNotFound(format!("acta:{id}")))
-    }
-    fn list_actas(&self) -> StorageResult<Vec<Acta>> {
-        Ok(self
-            .actas
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .values()
-            .cloned()
-            .collect())
-    }
-    fn delete_acta(&self, id: &str) -> StorageResult<()> {
-        self.actas
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(id);
-        Ok(())
     }
 
     // ── Asset Registry ──────────────────────────────────────────────────
@@ -1194,97 +978,6 @@ mod tests {
             .credentials_by_subject_did("did:goya:ghost")
             .unwrap()
             .is_empty());
-    }
-
-    // ── Governance persistence ────────────────────────────────────────────────
-
-    fn sample_proposal(id: u64) -> crate::governance::proposals::Proposal {
-        crate::governance::proposals::Proposal {
-            id,
-            proposer: "alice".to_string(),
-            action: crate::governance::proposals::ProposalAction::TextProposal {
-                title: "Test".to_string(),
-                description: "A test proposal".to_string(),
-            },
-            status: crate::governance::proposals::ProposalStatus::Voting,
-            deposit: 100,
-            submitted_at: 10,
-            voting_ends_at: 110,
-            timelock_ends_at: None,
-            finalized_at: None,
-            description: "test".to_string(),
-        }
-    }
-
-    fn sample_vote(proposal_id: u64, voter: &str) -> crate::governance::voting::Vote {
-        crate::governance::voting::Vote {
-            voter: voter.to_string(),
-            proposal_id,
-            option: crate::governance::voting::VoteOption::Yes,
-            power: 1000,
-            voted_at: 50,
-            signature_level: Default::default(),
-            signature_algorithm: Default::default(),
-            biometric_evidence: vec![],
-        }
-    }
-
-    #[test]
-    fn write_and_read_proposal() {
-        let store = MemoryStore::new();
-        let p = sample_proposal(1);
-        store.write_proposal(&p).unwrap();
-        let fetched = store.read_proposal(1).unwrap();
-        assert_eq!(fetched.proposer, "alice");
-    }
-
-    #[test]
-    fn read_missing_proposal_returns_error() {
-        let store = MemoryStore::new();
-        assert!(store.read_proposal(999).is_err());
-    }
-
-    #[test]
-    fn list_proposals_sorted_by_id() {
-        let store = MemoryStore::new();
-        store.write_proposal(&sample_proposal(3)).unwrap();
-        store.write_proposal(&sample_proposal(1)).unwrap();
-        store.write_proposal(&sample_proposal(2)).unwrap();
-        let all = store.list_proposals().unwrap();
-        assert_eq!(all.len(), 3);
-        assert_eq!(all[0].id, 1);
-        assert_eq!(all[2].id, 3);
-    }
-
-    #[test]
-    fn write_and_list_votes() {
-        let store = MemoryStore::new();
-        store.write_vote(&sample_vote(1, "alice")).unwrap();
-        store.write_vote(&sample_vote(1, "bob")).unwrap();
-        store.write_vote(&sample_vote(2, "alice")).unwrap();
-        let votes = store.list_votes(1).unwrap();
-        assert_eq!(votes.len(), 2);
-        assert!(votes.iter().all(|v| v.proposal_id == 1));
-    }
-
-    #[test]
-    fn list_votes_empty_for_unknown_proposal() {
-        let store = MemoryStore::new();
-        assert!(store.list_votes(999).unwrap().is_empty());
-    }
-
-    #[test]
-    fn proposal_update_overwrites() {
-        let store = MemoryStore::new();
-        let mut p = sample_proposal(1);
-        store.write_proposal(&p).unwrap();
-        p.status = crate::governance::proposals::ProposalStatus::Passed;
-        store.write_proposal(&p).unwrap();
-        let fetched = store.read_proposal(1).unwrap();
-        assert_eq!(
-            fetched.status,
-            crate::governance::proposals::ProposalStatus::Passed
-        );
     }
 
     #[test]

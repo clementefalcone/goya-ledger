@@ -41,7 +41,7 @@ Blockchain node (Rust/Actix-Web 4) with HTTP API.
 - **Light Client** (`src/light_client/`): `NodeMode` (Full/Light) selects routes at startup. `SeedProxy` forwards to remote node. `LocalIdentityStore` persists DIDs as JSON. Activated via `NODE_MODE=light`.
 - **Desktop App** (`tauri-app/`): Tauri v2 macOS app wrapping the light client. Commands in `src/commands.rs`, frontend in `frontend/`.
 
-Other subsystems: bridge, governance, EVM (revm), chaincode, channels, oracles, compliance, tokenomics, intelligence, audit. See `docs/architecture/`.
+Other subsystems: bridge, EVM (revm), chaincode, channels, oracles, compliance, tokenomics, intelligence, audit. See `docs/architecture/`.
 
 ## Key conventions
 
