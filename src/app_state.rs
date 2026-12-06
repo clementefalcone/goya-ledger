@@ -95,8 +95,6 @@ pub struct AppState {
     pub pairwise_secret: Option<Vec<u8>>,
     /// Cross-chain bridge engine.
     pub bridge_engine: Arc<crate::bridge::protocol::BridgeEngine>,
-    /// Pluggable proof verifier for zkML inference claims.
-    pub proof_verifier: Arc<dyn crate::inference::proof::ProofVerifier>,
     /// RFC 3161 Time Stamping Authority provider.
     pub tsa_provider: Option<Arc<crate::tsa::TsaProvider>>,
     /// Registration Authority store (Ley 19.799 Art. 15).
@@ -213,7 +211,6 @@ impl AppState {
             block_wake: Arc::new(tokio::sync::Notify::new()),
             pairwise_secret: None,
             bridge_engine: Arc::new(crate::bridge::protocol::BridgeEngine::new()),
-            proof_verifier: Arc::new(crate::inference::proof::MultiVerifier::new()),
             tsa_provider: None,
             ra_store: None,
             identity_verifier: None,

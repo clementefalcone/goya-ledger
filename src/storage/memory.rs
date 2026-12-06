@@ -5,9 +5,9 @@ use std::sync::Mutex;
 
 use super::errors::{StorageError, StorageResult};
 use super::traits::{
-    AliasEntry, Block, BlockAttestation, BlockStore, ClaimStatus, Credential, IdentityRecord,
-    InferenceChallenge, InferenceClaim, Invitation, IssuerCredentialKey, IssuerStatusList,
-    NotarizationEntry, OwnershipTransfer, StateVersion, Transaction,
+    AliasEntry, Block, BlockAttestation, BlockStore, Credential, IdentityRecord, Invitation,
+    IssuerCredentialKey, IssuerStatusList, NotarizationEntry, OwnershipTransfer, StateVersion,
+    Transaction,
 };
 use crate::registry::compliance::{ComplianceResult, ComplianceRule};
 use crate::registry::tokenization::AssetToken;
@@ -37,10 +37,6 @@ pub struct MemoryStore {
     compliance_results: Mutex<HashMap<String, ComplianceResult>>,
     /// Alias registry: commitment → AliasEntry
     aliases: Mutex<HashMap<String, AliasEntry>>,
-    /// Inference claims: claim_id → InferenceClaim
-    inference_claims: Mutex<HashMap<String, InferenceClaim>>,
-    /// Inference challenges: challenge_id → InferenceChallenge
-    inference_challenges: Mutex<HashMap<String, InferenceChallenge>>,
     /// Invitations: id → Invitation
     invitations: Mutex<HashMap<String, Invitation>>,
     /// Notarizations: id → NotarizationEntry
@@ -72,8 +68,6 @@ impl MemoryStore {
             compliance_rules: Mutex::new(HashMap::new()),
             compliance_results: Mutex::new(HashMap::new()),
             aliases: Mutex::new(HashMap::new()),
-            inference_claims: Mutex::new(HashMap::new()),
-            inference_challenges: Mutex::new(HashMap::new()),
             invitations: Mutex::new(HashMap::new()),
             notarizations: Mutex::new(HashMap::new()),
             ownership_transfers: Mutex::new(HashMap::new()),
@@ -543,66 +537,6 @@ impl BlockStore for MemoryStore {
             .unwrap_or_else(|e| e.into_inner())
             .remove(commitment);
         Ok(())
-    }
-
-    // ── Inference Claims ────────────────────────────────────────────────
-
-    fn write_inference_claim(&self, claim: &InferenceClaim) -> StorageResult<()> {
-        self.inference_claims
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(claim.id.clone(), claim.clone());
-        Ok(())
-    }
-
-    fn read_inference_claim(&self, id: &str) -> StorageResult<InferenceClaim> {
-        self.inference_claims
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(id)
-            .cloned()
-            .ok_or_else(|| StorageError::KeyNotFound(format!("inference_claim:{id}")))
-    }
-
-    fn list_inference_claims(
-        &self,
-        status: Option<&ClaimStatus>,
-        oracle_id: Option<&str>,
-        model_hash: Option<&str>,
-    ) -> StorageResult<Vec<InferenceClaim>> {
-        let claims = self
-            .inference_claims
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        let results = claims
-            .values()
-            .filter(|c| status.is_none_or(|s| &c.status == s))
-            .filter(|c| oracle_id.is_none_or(|o| c.oracle_id == o))
-            .filter(|c| model_hash.is_none_or(|m| c.model_hash == m))
-            .cloned()
-            .collect();
-        Ok(results)
-    }
-
-    fn write_inference_challenge(&self, challenge: &InferenceChallenge) -> StorageResult<()> {
-        self.inference_challenges
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(challenge.id.clone(), challenge.clone());
-        Ok(())
-    }
-
-    fn list_challenges_by_claim(&self, claim_id: &str) -> StorageResult<Vec<InferenceChallenge>> {
-        let challenges = self
-            .inference_challenges
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        let results = challenges
-            .values()
-            .filter(|c| c.claim_id == claim_id)
-            .cloned()
-            .collect();
-        Ok(results)
     }
 
     // ── Invitations ─────────────────────────────────────────────────────

@@ -5,11 +5,11 @@ use crate::api::handlers::evm;
 use crate::api::handlers::{
     acl, airdrop, algorithm_quarantine, alias, audit, billing, blocks, bridge, chain, chaincode,
     channels, compliance, compliance_auto, contact, contracts, credentials, crl, discovery, events,
-    forensic, gateway, identity, identity_session, identity_vault, inference, intelligence,
-    interop, invitations, issuers, legal_oracle, lexchain, msp, network, notarize, ocsp, oid4vci,
-    oid4vp, oracle, organizations, pentest, pin, policy, private_data, ra, registry, regulatory,
-    savings, snapshots, staking, stats, stress, stripe, tokenization, tokenomics, transactions,
-    tsa, tsl, utilities, vault, wallets, zkp,
+    forensic, gateway, identity, identity_session, identity_vault, intelligence, interop,
+    invitations, issuers, legal_oracle, lexchain, msp, network, notarize, ocsp, oid4vci, oid4vp,
+    oracle, organizations, pentest, pin, policy, private_data, ra, registry, regulatory, savings,
+    snapshots, staking, stats, stress, stripe, tokenization, tokenomics, transactions, tsa, tsl,
+    utilities, vault, wallets, zkp,
 };
 
 /// API routes configuration
@@ -204,11 +204,6 @@ impl ApiRoutes {
             .service(bridge::get_transfer_status)
             .service(bridge::list_chains)
             .service(bridge::get_balances);
-        // Inference (Optimistic ML Oracle)
-        cfg.service(inference::finalize_inference)
-            .service(inference::list_claims)
-            .service(inference::get_claim)
-            .service(inference::list_models);
         // Staking (validator registration, unstaking, queries)
         cfg.service(staking::get_validators)
             .service(staking::get_validator)

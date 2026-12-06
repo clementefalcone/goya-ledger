@@ -174,9 +174,6 @@ All endpoints that accept cryptographic signatures support both FES and FEA:
 |---|---|---|
 | `POST /notarize` | `notarize:{s}:{h}` | `notarize_fea:{s}:{h}:{bio}` |
 | `POST /notarize/{h}/transfer` | `transfer_doc:{h}:{n}:{f}:{t}` | `transfer_fea:{h}:{n}:{f}:{t}:{bio}` |
-| `POST /inference/submit` | `inference:submit:{m}:{o}` | `inference:submit:{m}:{o}:{bio}` |
-| `POST /inference/submit-proven` | `inference:submit:{m}:{o}` | `inference:submit:{m}:{o}:{bio}` |
-| `POST /inference/challenge` | `challenge:{id}:{h}` | `challenge:{id}:{h}:{bio}` |
 | `POST /alias/register` | `alias:register:{c}` | `alias:register:{c}:{bio}` |
 | `POST /alias/revoke` | `alias:revoke:{c}` | `alias:revoke:{c}:{bio}` |
 | `POST /governance/invitations` | `{to}:{ids}` | `{to}:{ids}:{bio}` |

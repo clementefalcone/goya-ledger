@@ -26,7 +26,6 @@ mod forensic;
 mod forensic_pentest;
 mod gateway;
 mod identity;
-mod inference;
 mod intelligence;
 mod legal_oracle;
 mod lexchain;
@@ -863,7 +862,6 @@ async fn async_main_inner() -> std::io::Result<()> {
             .filter(|s| !s.is_empty())
             .map(|s| crate::identity::pairwise::parse_secret(&s).unwrap_or_else(|e| panic!("{e}"))),
         bridge_engine: Arc::new(crate::bridge::protocol::BridgeEngine::new()),
-        proof_verifier: Arc::new(inference::proof::MultiVerifier::new()),
         tsa_provider: {
             let pk_hex = hex::encode(signing_provider.public_key());
             let tsa_did = crate::identity::did::did_from_pubkey_hex(&pk_hex);

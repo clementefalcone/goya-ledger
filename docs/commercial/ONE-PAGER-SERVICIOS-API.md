@@ -20,7 +20,6 @@ Registros que se alteran. Credenciales que se falsifican. Cadenas de custodia si
 | **Tokenización** | Tokens ERC-20/ERC-721 sin gestionar infraestructura | `POST /contracts/erc20/deploy`, `POST /contracts/erc721/mint` |
 | **Trazabilidad** | Cadena de custodia multi-organización con canales privados | `POST /gateway/submit`, `GET /blocks/{hash}` |
 | **Compliance** | Validación ISO 20022 y reportes regulatorios automatizados | `POST /compliance/validate`, `GET /audit/export` |
-| **Oráculos ML** | Inferencias de modelos verificables on-chain con disputas o pruebas ZK | `POST /inference/submit`, `POST /inference/submit-proven` |
 
 Todos los endpoints devuelven respuestas estandarizadas con trace ID, control de acceso (ACL) y rate limiting incluidos.
 
