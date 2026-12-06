@@ -1,16 +1,18 @@
-//! SLH-DSA-SHAKE-128s signing and verification (FIPS 205).
+//! SLH-DSA signing and verification (FIPS 205), in two parameter sets:
+//! SHAKE-128s for block seals and SHAKE-128f for identity keys.
 //!
 //! Hash-based backup signature scheme. Independent security assumption
 //! from ML-DSA (lattice) — survives even if lattice problems fall.
 
 use rand::RngCore;
 use slh_dsa::signature::Keypair;
-use slh_dsa::{Shake128s, Signature, SigningKey, VerifyingKey};
+use slh_dsa::{ParameterSet, Shake128f, Shake128s, Signature, SigningKey, VerifyingKey};
 
 use crate::approved_mode::require_approved;
 use crate::errors::CryptoError;
 
 pub const SIG_BYTES: usize = 7856;
+pub const SIG_BYTES_128F: usize = 17088;
 pub const PK_BYTES: usize = 32;
 pub const SK_BYTES: usize = 64;
 const SEED_BYTES: usize = 16;
@@ -69,9 +71,17 @@ pub fn generate_keypair() -> Result<SlhDsaKeyPair, CryptoError> {
 }
 
 pub fn generate_keypair_raw() -> SlhDsaKeyPair {
+    random_keypair::<Shake128s>()
+}
+
+pub fn generate_keypair_128f_raw() -> SlhDsaKeyPair {
+    random_keypair::<Shake128f>()
+}
+
+fn random_keypair<P: ParameterSet>() -> SlhDsaKeyPair {
     let mut seeds = [0u8; 3 * SEED_BYTES];
     rand::rngs::OsRng.fill_bytes(&mut seeds);
-    let keypair = keypair_from_seeds(
+    let keypair = keypair_from_seeds::<P>(
         &seeds[..SEED_BYTES],
         &seeds[SEED_BYTES..2 * SEED_BYTES],
         &seeds[2 * SEED_BYTES..],
@@ -80,8 +90,12 @@ pub fn generate_keypair_raw() -> SlhDsaKeyPair {
     keypair
 }
 
-fn keypair_from_seeds(sk_seed: &[u8], sk_prf: &[u8], pk_seed: &[u8]) -> SlhDsaKeyPair {
-    let signing_key = SigningKey::<Shake128s>::slh_keygen_internal(sk_seed, sk_prf, pk_seed);
+fn keypair_from_seeds<P: ParameterSet>(
+    sk_seed: &[u8],
+    sk_prf: &[u8],
+    pk_seed: &[u8],
+) -> SlhDsaKeyPair {
+    let signing_key = SigningKey::<P>::slh_keygen_internal(sk_seed, sk_prf, pk_seed);
     SlhDsaKeyPair {
         public_key: SlhDsaPublicKey(signing_key.verifying_key().to_vec()),
         private_key: SlhDsaPrivateKey(signing_key.to_vec()),
@@ -100,18 +114,32 @@ pub fn sign_message_raw(
     private_key: &SlhDsaPrivateKey,
     message: &[u8],
 ) -> Result<SlhDsaSignature, CryptoError> {
-    let mut additional_randomness = [0u8; SEED_BYTES];
-    rand::rngs::OsRng.fill_bytes(&mut additional_randomness);
-    sign_with_context(private_key, message, &[], Some(&additional_randomness))
+    sign_randomized::<Shake128s>(private_key, message)
 }
 
-fn sign_with_context(
+pub fn sign_message_128f_raw(
+    private_key: &SlhDsaPrivateKey,
+    message: &[u8],
+) -> Result<SlhDsaSignature, CryptoError> {
+    sign_randomized::<Shake128f>(private_key, message)
+}
+
+fn sign_randomized<P: ParameterSet>(
+    private_key: &SlhDsaPrivateKey,
+    message: &[u8],
+) -> Result<SlhDsaSignature, CryptoError> {
+    let mut additional_randomness = [0u8; SEED_BYTES];
+    rand::rngs::OsRng.fill_bytes(&mut additional_randomness);
+    sign_with_context::<P>(private_key, message, &[], Some(&additional_randomness))
+}
+
+fn sign_with_context<P: ParameterSet>(
     private_key: &SlhDsaPrivateKey,
     message: &[u8],
     context: &[u8],
     additional_randomness: Option<&[u8]>,
 ) -> Result<SlhDsaSignature, CryptoError> {
-    let signing_key = SigningKey::<Shake128s>::try_from(private_key.0.as_slice())
+    let signing_key = SigningKey::<P>::try_from(private_key.0.as_slice())
         .map_err(|_| CryptoError::InvalidKey("invalid SLH-DSA secret key".into()))?;
     let signature = signing_key
         .try_sign_with_context(message, context, additional_randomness)
@@ -133,18 +161,26 @@ pub fn verify_signature_raw(
     message: &[u8],
     signature: &SlhDsaSignature,
 ) -> Result<(), CryptoError> {
-    verify_with_context(public_key, message, &[], signature)
+    verify_with_context::<Shake128s>(public_key, message, &[], signature)
 }
 
-fn verify_with_context(
+pub fn verify_signature_128f_raw(
+    public_key: &SlhDsaPublicKey,
+    message: &[u8],
+    signature: &SlhDsaSignature,
+) -> Result<(), CryptoError> {
+    verify_with_context::<Shake128f>(public_key, message, &[], signature)
+}
+
+fn verify_with_context<P: ParameterSet>(
     public_key: &SlhDsaPublicKey,
     message: &[u8],
     context: &[u8],
     signature: &SlhDsaSignature,
 ) -> Result<(), CryptoError> {
-    let verifying_key = VerifyingKey::<Shake128s>::try_from(public_key.0.as_slice())
+    let verifying_key = VerifyingKey::<P>::try_from(public_key.0.as_slice())
         .map_err(|_| CryptoError::InvalidKey("invalid SLH-DSA public key".into()))?;
-    let signature = Signature::<Shake128s>::try_from(signature.0.as_slice())
+    let signature = Signature::<P>::try_from(signature.0.as_slice())
         .map_err(|_| CryptoError::InvalidSignature)?;
     verifying_key
         .try_verify_with_context(message, context, &signature)
@@ -186,6 +222,17 @@ mod tests {
     }
 
     #[test]
+    fn shake128f_signs_its_own_size_and_never_verifies_as_128s() {
+        let kp = generate_keypair_128f_raw();
+        let sig = sign_message_128f_raw(&kp.private_key, b"identity").unwrap();
+        assert_eq!(sig.as_bytes().len(), SIG_BYTES_128F);
+        verify_signature_128f_raw(&kp.public_key, b"identity", &sig).unwrap();
+        assert!(verify_signature_raw(&kp.public_key, b"identity", &sig).is_err());
+        let seal = sign_message_raw(&generate_keypair_raw().private_key, b"identity").unwrap();
+        assert!(verify_signature_128f_raw(&kp.public_key, b"identity", &seal).is_err());
+    }
+
+    #[test]
     fn private_key_debug_redacted() {
         let kp = generate_keypair_raw();
         let dbg = format!("{:?}", kp.private_key);
@@ -209,7 +256,7 @@ mod tests {
             let cases = vectors["keyGen"].as_array().unwrap();
             assert_eq!(cases.len(), 10);
             for case in cases {
-                let keypair = keypair_from_seeds(
+                let keypair = keypair_from_seeds::<Shake128s>(
                     &bytes(case, "skSeed"),
                     &bytes(case, "skPrf"),
                     &bytes(case, "pkSeed"),
@@ -238,7 +285,7 @@ mod tests {
                 let additional_randomness = case["additionalRandomness"]
                     .as_str()
                     .map(|value| hex::decode(value).unwrap());
-                let signature = sign_with_context(
+                let signature = sign_with_context::<Shake128s>(
                     &SlhDsaPrivateKey(bytes(case, "sk")),
                     &bytes(case, "message"),
                     &bytes(case, "context"),
@@ -260,7 +307,7 @@ mod tests {
             let cases = vectors["sigVer"].as_array().unwrap();
             assert_eq!(cases.len(), 14);
             for case in cases {
-                let verified = verify_with_context(
+                let verified = verify_with_context::<Shake128s>(
                     &SlhDsaPublicKey(bytes(case, "pk")),
                     &bytes(case, "message"),
                     &bytes(case, "context"),

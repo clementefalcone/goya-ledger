@@ -53,20 +53,54 @@ pub fn verify_mldsa65(public_key_hex: &str, message: &[u8], signature_hex: &str)
 
 /// Verify an SLH-DSA-SHAKE-128s (FIPS 205) signature over a message.
 pub fn verify_slhdsa128s(public_key_hex: &str, message: &[u8], signature_hex: &str) -> bool {
-    let pub_bytes = match hex::decode(public_key_hex) {
-        Ok(b) if b.len() == 32 => b,
-        _ => return false,
+    verify_slhdsa(
+        public_key_hex,
+        message,
+        signature_hex,
+        pqc_crypto_module::slhdsa::SIG_BYTES,
+        pqc_crypto_module::slhdsa::verify_signature_raw,
+    )
+}
+
+pub fn verify_slhdsa128f(public_key_hex: &str, message: &[u8], signature_hex: &str) -> bool {
+    verify_slhdsa(
+        public_key_hex,
+        message,
+        signature_hex,
+        pqc_crypto_module::slhdsa::SIG_BYTES_128F,
+        pqc_crypto_module::slhdsa::verify_signature_128f_raw,
+    )
+}
+
+fn verify_slhdsa(
+    public_key_hex: &str,
+    message: &[u8],
+    signature_hex: &str,
+    signature_bytes: usize,
+    verify: fn(
+        &pqc_crypto_module::slhdsa::SlhDsaPublicKey,
+        &[u8],
+        &pqc_crypto_module::slhdsa::SlhDsaSignature,
+    ) -> Result<(), pqc_crypto_module::errors::CryptoError>,
+) -> bool {
+    let Some(public_key) = hex::decode(public_key_hex)
+        .ok()
+        .and_then(|bytes| pqc_crypto_module::slhdsa::SlhDsaPublicKey::from_bytes(&bytes).ok())
+    else {
+        return false;
     };
-    let sig_bytes = match hex::decode(signature_hex) {
-        Ok(b) if b.len() == 7856 => b,
-        _ => return false,
+    let Some(signature) = hex::decode(signature_hex)
+        .ok()
+        .filter(|bytes| bytes.len() == signature_bytes)
+    else {
+        return false;
     };
-    let pk = match pqc_crypto_module::slhdsa::SlhDsaPublicKey::from_bytes(&pub_bytes) {
-        Ok(pk) => pk,
-        Err(_) => return false,
-    };
-    let sig = pqc_crypto_module::slhdsa::SlhDsaSignature(sig_bytes);
-    pqc_crypto_module::slhdsa::verify_signature_raw(&pk, message, &sig).is_ok()
+    verify(
+        &public_key,
+        message,
+        &pqc_crypto_module::slhdsa::SlhDsaSignature(signature),
+    )
+    .is_ok()
 }
 
 /// Verify an RSA PKCS#1 v1.5 SHA-256 signature over a message.
