@@ -205,35 +205,50 @@ pub fn check_register(
     record: &IdentityRecord,
     signatures: Option<&OwnerSignatures>,
 ) -> Result<Change, IdentityOpError> {
-    if !did_matches_pubkey(&record.did, &record.public_key) {
-        return Err(IdentityOpError::Invalid(format!(
-            "did {} is not derived from its public_key",
-            record.did
-        )));
-    }
-    if record.status != "active" {
-        return Err(IdentityOpError::Invalid(format!(
-            "new identities must be active, got {:?}",
-            record.status
-        )));
-    }
-    if !record.civil_anchors.is_empty() {
-        return Err(IdentityOpError::Invalid(format!(
-            "identity {} cannot register with a civil anchor; an issuer binds it afterwards",
-            record.did
-        )));
-    }
-    if record.recovery_commitment.as_deref() == Some(record.did.as_str()) {
-        return Err(IdentityOpError::Invalid(format!(
-            "recovery commitment of {} must not be its own signing key",
-            record.did
-        )));
-    }
-    if record.secondary_key.is_some() && !is_ml_dsa_key(&record.public_key) {
-        return Err(IdentityOpError::Invalid(format!(
-            "hybrid identity {} needs an ML-DSA-65 primary key",
-            record.did
-        )));
+    let did = &record.did;
+    let registration_rules = [
+        (
+            did_matches_pubkey(did, &record.public_key),
+            format!("did {did} is not derived from its public_key"),
+        ),
+        (
+            record.status == "active",
+            format!("new identities must be active, got {:?}", record.status),
+        ),
+        (
+            record.civil_anchors.is_empty(),
+            format!("identity {did} cannot register with a civil anchor; an issuer binds it afterwards"),
+        ),
+        (
+            record.vault_entries.is_empty(),
+            format!("identity {did} cannot register with vault entries; signed vault operations add them afterwards"),
+        ),
+        (
+            record.migrated_from.is_none(),
+            format!("identity {did} cannot register as migrated from another identity"),
+        ),
+        (
+            record.created_at == record.updated_at,
+            format!("identity {did} must register with created_at equal to updated_at"),
+        ),
+        (
+            is_label_of_key(record.signature_algorithm.as_deref(), &record.public_key),
+            format!(
+                "signature_algorithm {:?} of {did} does not name the algorithm of its public_key",
+                record.signature_algorithm
+            ),
+        ),
+        (
+            record.recovery_commitment.as_deref() != Some(did.as_str()),
+            format!("recovery commitment of {did} must not be its own signing key"),
+        ),
+        (
+            record.secondary_key.is_none() || is_ml_dsa_key(&record.public_key),
+            format!("hybrid identity {did} needs an ML-DSA-65 primary key"),
+        ),
+    ];
+    if let Some((_, reason)) = registration_rules.into_iter().find(|(holds, _)| !holds) {
+        return Err(IdentityOpError::Invalid(reason));
     }
     require_live_algorithm(store, &record.public_key)?;
     let message = with_secondary_key(
@@ -398,6 +413,30 @@ pub fn check_rotate(
         &format!("the new second key of {}", request.did),
     )?;
     Ok(Change::Write)
+}
+
+fn is_label_of_key(label: Option<&str>, public_key_hex: &str) -> bool {
+    let algorithm = crate::signature::verify::infer_algorithm_from_key(public_key_hex);
+    label.is_none_or(|label| {
+        algorithm.is_some_and(|algorithm| {
+            label == format!("{algorithm:?}") || label == algorithm.to_string()
+        })
+    })
+}
+
+pub const REGISTRATION_CLOCK_SKEW_SECS: u64 = 600;
+
+pub fn require_registration_time(
+    record: &IdentityRecord,
+    registered_at: u64,
+) -> Result<(), IdentityOpError> {
+    if record.created_at.abs_diff(registered_at) <= REGISTRATION_CLOCK_SKEW_SECS {
+        return Ok(());
+    }
+    Err(IdentityOpError::Invalid(format!(
+        "identity {} says it was created at {}, but it is registered at {registered_at}",
+        record.did, record.created_at
+    )))
 }
 
 fn is_ml_dsa_key(public_key_hex: &str) -> bool {
@@ -753,6 +792,65 @@ mod tests {
     }
 
     #[test]
+    fn register_rejects_fields_its_signature_does_not_cover() {
+        let store = MemoryStore::new();
+        let owner = Owner::ed25519();
+        let signature = owner.sign(&register_message(&owner.did, None));
+        let unsigned_changes = [
+            IdentityRecord {
+                vault_entries: vec![crate::storage::traits::VaultEntry {
+                    entry_id: "ab01".to_string(),
+                    kind: crate::storage::traits::VaultEntryKind::Device,
+                    label: "injected".to_string(),
+                    sealed_key: "ab".repeat(32),
+                    added_at: 10,
+                    revoked_at: None,
+                }],
+                ..owner.record()
+            },
+            IdentityRecord {
+                migrated_from: Some("did:goya:other".to_string()),
+                ..owner.record()
+            },
+            IdentityRecord {
+                updated_at: 11,
+                ..owner.record()
+            },
+            IdentityRecord {
+                signature_algorithm: Some("MlDsa65".to_string()),
+                ..owner.record()
+            },
+        ];
+        for record in unsigned_changes {
+            assert!(
+                matches!(
+                    check_register(&store, &record, Some(&OwnerSignatures::owner(&signature))),
+                    Err(IdentityOpError::Invalid(_))
+                ),
+                "{record:?}"
+            );
+        }
+        let labelled = IdentityRecord {
+            signature_algorithm: Some("Ed25519".to_string()),
+            ..owner.record()
+        };
+        assert_eq!(
+            check_register(&store, &labelled, Some(&OwnerSignatures::owner(&signature))).unwrap(),
+            Change::Write
+        );
+    }
+
+    #[test]
+    fn registration_time_must_match_the_record_within_the_clock_skew() {
+        let record = Owner::ed25519().record();
+        assert!(require_registration_time(&record, 10 + REGISTRATION_CLOCK_SKEW_SECS).is_ok());
+        assert!(matches!(
+            require_registration_time(&record, 11 + REGISTRATION_CLOCK_SKEW_SECS),
+            Err(IdentityOpError::Invalid(_))
+        ));
+    }
+
+    #[test]
     fn register_twice_with_same_record_is_idempotent() {
         let store = MemoryStore::new();
         let owner = Owner::ed25519();
@@ -768,6 +866,7 @@ mod tests {
         owner.register_on(&store);
         let altered = IdentityRecord {
             created_at: 99,
+            updated_at: 99,
             ..owner.record()
         };
         let signature = owner.sign(&register_message(&owner.did, None));
