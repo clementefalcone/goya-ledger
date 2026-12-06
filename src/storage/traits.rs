@@ -805,6 +805,12 @@ pub trait BlockStore: Send + Sync {
         &self,
     ) -> StorageResult<crate::crypto::quarantine::AlgorithmQuarantine>;
 
+    fn chain_state_digest(&self) -> StorageResult<String> {
+        Err(super::errors::StorageError::CheckpointError(
+            "the chain state digest is defined over the RocksDB column families".to_string(),
+        ))
+    }
+
     /// Batch write operations (atomic)
     fn write_batch(&self, blocks: &[Block], txs: &[Transaction]) -> StorageResult<()>;
 
@@ -1364,6 +1370,9 @@ impl<T: BlockStore> BlockStore for Arc<T> {
         &self,
     ) -> StorageResult<crate::crypto::quarantine::AlgorithmQuarantine> {
         (**self).read_algorithm_quarantine()
+    }
+    fn chain_state_digest(&self) -> StorageResult<String> {
+        (**self).chain_state_digest()
     }
     fn write_batch(&self, blocks: &[Block], txs: &[Transaction]) -> StorageResult<()> {
         (**self).write_batch(blocks, txs)

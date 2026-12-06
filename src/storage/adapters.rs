@@ -187,6 +187,41 @@ impl RocksDbBlockStore {
     /// Flush the WAL (Write-Ahead Log) to ensure all pending writes are
     /// persisted to SST files on disk. Call this before shutdown to prevent
     /// data loss.
+    pub fn chain_state_entries(
+        &self,
+    ) -> StorageResult<Vec<crate::storage::chain_state::ChainStateEntry>> {
+        let mut entries = Vec::new();
+        for rule in &crate::storage::chain_state::CHAIN_STATE {
+            let cf = self.db.cf_handle(rule.column_family).ok_or_else(|| {
+                StorageError::ColumnFamilyNotFound(rule.column_family.to_string())
+            })?;
+            for item in self.db.prefix_iterator_cf(&cf, rule.key_prefix) {
+                let (key, value) = item.map_err(|e| StorageError::RocksDbError(e.to_string()))?;
+                if !key.starts_with(rule.key_prefix) {
+                    break;
+                }
+                entries.push(crate::storage::chain_state::ChainStateEntry {
+                    column_family: rule.column_family,
+                    key: key.to_vec(),
+                    value: value.to_vec(),
+                });
+            }
+        }
+        Ok(entries)
+    }
+
+    pub fn clear_chain_state(&self) -> StorageResult<()> {
+        for entry in self.chain_state_entries()? {
+            let cf = self.db.cf_handle(entry.column_family).ok_or_else(|| {
+                StorageError::ColumnFamilyNotFound(entry.column_family.to_string())
+            })?;
+            self.db
+                .delete_cf(&cf, &entry.key)
+                .map_err(|e| StorageError::RocksDbError(e.to_string()))?;
+        }
+        Ok(())
+    }
+
     pub fn flush_wal(&self) -> StorageResult<()> {
         self.db
             .flush_wal(true)
@@ -708,6 +743,12 @@ impl BlockStore for RocksDbBlockStore {
                 .map_err(|e| StorageError::DeserializationError(e.to_string())),
             None => Ok(Default::default()),
         }
+    }
+
+    fn chain_state_digest(&self) -> StorageResult<String> {
+        Ok(crate::storage::chain_state::digest_chain_state(
+            &self.chain_state_entries()?,
+        ))
     }
 
     fn list_credentials(&self) -> StorageResult<Vec<Credential>> {

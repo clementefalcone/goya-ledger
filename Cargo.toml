@@ -116,3 +116,7 @@ path = "src/bin/goya_verify_receipt.rs"
 [[bin]]
 name = "pairwise-subjects"
 path = "src/bin/pairwise_subjects.rs"
+
+[[bin]]
+name = "rebuild-chain-state"
+path = "src/bin/rebuild_chain_state.rs"

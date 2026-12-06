@@ -64,7 +64,6 @@ pub enum StorageError {
     #[error("Schema version mismatch: expected {expected}, got {actual}")]
     SchemaMismatch { expected: u32, actual: u32 },
 
-    #[allow(dead_code)]
     /// Checkpoint error
     #[error("Checkpoint error: {0}")]
     CheckpointError(String),
