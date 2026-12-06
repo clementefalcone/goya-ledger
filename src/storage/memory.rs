@@ -9,9 +9,6 @@ use super::traits::{
     IssuerCredentialKey, IssuerStatusList, NotarizationEntry, OwnershipTransfer, StateVersion,
     Transaction,
 };
-use crate::registry::compliance::{ComplianceResult, ComplianceRule};
-use crate::registry::tokenization::AssetToken;
-use crate::registry::types::{Asset, AssetEvent};
 
 /// In-memory store backed by HashMaps; safe for concurrent use via Mutex.
 pub struct MemoryStore {
@@ -25,16 +22,6 @@ pub struct MemoryStore {
     latest_height: Mutex<u64>,
     /// Vault: DID → encrypted wallet JSON (opaque blob)
     vault: Mutex<HashMap<String, serde_json::Value>>,
-    /// Assets: id → Asset
-    assets: Mutex<HashMap<String, Asset>>,
-    /// Asset events: id → AssetEvent
-    asset_events: Mutex<HashMap<String, AssetEvent>>,
-    /// Asset tokens: id → AssetToken
-    asset_tokens: Mutex<HashMap<String, AssetToken>>,
-    /// Compliance rules: id → ComplianceRule
-    compliance_rules: Mutex<HashMap<String, ComplianceRule>>,
-    /// Compliance results: id → ComplianceResult
-    compliance_results: Mutex<HashMap<String, ComplianceResult>>,
     /// Alias registry: commitment → AliasEntry
     aliases: Mutex<HashMap<String, AliasEntry>>,
     /// Invitations: id → Invitation
@@ -62,11 +49,6 @@ impl MemoryStore {
             issuer_status_lists: Mutex::new(HashMap::new()),
             latest_height: Mutex::new(0),
             vault: Mutex::new(HashMap::new()),
-            assets: Mutex::new(HashMap::new()),
-            asset_events: Mutex::new(HashMap::new()),
-            asset_tokens: Mutex::new(HashMap::new()),
-            compliance_rules: Mutex::new(HashMap::new()),
-            compliance_results: Mutex::new(HashMap::new()),
             aliases: Mutex::new(HashMap::new()),
             invitations: Mutex::new(HashMap::new()),
             notarizations: Mutex::new(HashMap::new()),
@@ -336,152 +318,6 @@ impl BlockStore for MemoryStore {
             .get(did)
             .cloned()
             .ok_or_else(|| StorageError::KeyNotFound(format!("vault:{did}")))
-    }
-
-    // ── Asset Registry ──────────────────────────────────────────────────
-
-    fn write_asset(&self, asset: &Asset) -> StorageResult<()> {
-        self.assets
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(asset.id.clone(), asset.clone());
-        Ok(())
-    }
-    fn read_asset(&self, id: &str) -> StorageResult<Asset> {
-        self.assets
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(id)
-            .cloned()
-            .ok_or_else(|| StorageError::KeyNotFound(format!("asset:{id}")))
-    }
-    fn list_assets(&self) -> StorageResult<Vec<Asset>> {
-        Ok(self
-            .assets
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .values()
-            .cloned()
-            .collect())
-    }
-    fn delete_asset(&self, id: &str) -> StorageResult<()> {
-        self.assets
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(id);
-        Ok(())
-    }
-
-    fn write_asset_event(&self, event: &AssetEvent) -> StorageResult<()> {
-        self.asset_events
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(event.id.clone(), event.clone());
-        Ok(())
-    }
-    fn read_asset_event(&self, id: &str) -> StorageResult<AssetEvent> {
-        self.asset_events
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(id)
-            .cloned()
-            .ok_or_else(|| StorageError::KeyNotFound(format!("asset_event:{id}")))
-    }
-    fn list_asset_events(&self, asset_id: &str) -> StorageResult<Vec<AssetEvent>> {
-        Ok(self
-            .asset_events
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .values()
-            .filter(|e| e.asset_id == asset_id)
-            .cloned()
-            .collect())
-    }
-
-    // ── RWA Tokenization ────────────────────────────────────────────────
-
-    fn write_asset_token(&self, token: &AssetToken) -> StorageResult<()> {
-        self.asset_tokens
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(token.id.clone(), token.clone());
-        Ok(())
-    }
-    fn read_asset_token(&self, id: &str) -> StorageResult<AssetToken> {
-        self.asset_tokens
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(id)
-            .cloned()
-            .ok_or_else(|| StorageError::KeyNotFound(format!("token:{id}")))
-    }
-    fn list_asset_tokens(&self) -> StorageResult<Vec<AssetToken>> {
-        Ok(self
-            .asset_tokens
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .values()
-            .cloned()
-            .collect())
-    }
-    fn delete_asset_token(&self, id: &str) -> StorageResult<()> {
-        self.asset_tokens
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(id);
-        Ok(())
-    }
-
-    // ── Compliance Automation ───────────────────────────────────────────
-
-    fn write_compliance_rule(&self, rule: &ComplianceRule) -> StorageResult<()> {
-        self.compliance_rules
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(rule.id.clone(), rule.clone());
-        Ok(())
-    }
-    fn read_compliance_rule(&self, id: &str) -> StorageResult<ComplianceRule> {
-        self.compliance_rules
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(id)
-            .cloned()
-            .ok_or_else(|| StorageError::KeyNotFound(format!("rule:{id}")))
-    }
-    fn list_compliance_rules(&self) -> StorageResult<Vec<ComplianceRule>> {
-        Ok(self
-            .compliance_rules
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .values()
-            .cloned()
-            .collect())
-    }
-    fn delete_compliance_rule(&self, id: &str) -> StorageResult<()> {
-        self.compliance_rules
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(id);
-        Ok(())
-    }
-
-    fn write_compliance_result(&self, result: &ComplianceResult) -> StorageResult<()> {
-        self.compliance_results
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(result.id.clone(), result.clone());
-        Ok(())
-    }
-    fn list_compliance_results(&self, asset_id: &str) -> StorageResult<Vec<ComplianceResult>> {
-        Ok(self
-            .compliance_results
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .values()
-            .filter(|r| r.asset_id == asset_id)
-            .cloned()
-            .collect())
     }
 
     // ── Alias Registry ──────────────────────────────────────────────────

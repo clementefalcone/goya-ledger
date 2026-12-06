@@ -46,7 +46,6 @@ mod pki_chain;
 mod pki_lifecycle;
 mod pki_policy;
 mod private_data;
-mod registry;
 mod regulatory;
 mod signature;
 mod smart_contracts;
@@ -917,12 +916,6 @@ async fn async_main_inner() -> std::io::Result<()> {
         ),
     };
     log::info!("LexChain engine initialized");
-
-    // Telemetry adapter: polls external APIs and ingests into Asset Registry.
-    // Activated by TELEMETRY_SOURCE_URL env var.
-    if let Some(adapter_config) = registry::adapter::AdapterConfig::from_env() {
-        registry::adapter::spawn_telemetry_poller(adapter_config, gateway_store.clone());
-    }
 
     // Oracle demo feed: simulated price data for sandbox demos.
     let demo_config = oracle_demo::DemoFeedConfig::from_env();

@@ -80,47 +80,7 @@ Data structure for the frontend that offers Goya Ledger services. Each service i
 
 ---
 
-### 3. Registro de Activos y Tokenizacion
-
-**slug:** `assets`
-**tagline:** Registro on-chain con trazabilidad completa
-**description:** Registro de activos del mundo real (RWA) en blockchain con historial de eventos inmutable. Tokenizacion con ciclo de vida completo y compliance automatizado conforme a estandares internacionales.
-
-**capabilities:**
-- Registro de activos con metadata extensible
-- Historial de eventos por activo
-- Tokenizacion RWA (Real World Assets)
-- Compliance automatizado: ISO 4217, ISO 20022, ISO 3166, ERC-3643
-- Transferencia de propiedad trazable
-- Motor de reglas de compliance configurable
-
-**endpoints:**
-
-| Method | Path | Description |
-|--------|------|-------------|
-| POST | `/api/v1/registry/assets` | Registrar activo |
-| GET | `/api/v1/registry/assets` | Listar activos |
-| GET | `/api/v1/registry/assets/{id}` | Obtener activo |
-| GET | `/api/v1/registry/assets/{id}/events` | Historial de eventos |
-| POST | `/api/v1/tokenization/mint` | Crear token |
-| POST | `/api/v1/tokenization/transfer` | Transferir token |
-| POST | `/api/v1/tokenization/burn` | Destruir token |
-| GET | `/api/v1/tokenization/{id}` | Estado del token |
-| POST | `/api/v1/compliance/check` | Verificar compliance |
-| GET | `/api/v1/compliance/rules` | Listar reglas activas |
-
-**use_cases:**
-- Bienes raices tokenizados
-- Arte y coleccionables
-- Commodities y materias primas
-- Instrumentos financieros
-- Inventario y supply chain
-
-**tiers:** Business, Enterprise
-
----
-
-### 4. Smart Contracts
+### 3. Smart Contracts
 
 **slug:** `contracts`
 **tagline:** Dos motores de ejecucion: Wasm y EVM
@@ -159,7 +119,7 @@ Data structure for the frontend that offers Goya Ledger services. Each service i
 
 ---
 
-### 5. Red Multi-Organizacion
+### 4. Red Multi-Organizacion
 
 **slug:** `network`
 **tagline:** Infraestructura permisionada para consorcios
@@ -198,7 +158,7 @@ Data structure for the frontend that offers Goya Ledger services. Each service i
 
 ---
 
-### 6. Auditoria y Compliance
+### 5. Auditoria y Compliance
 
 **slug:** `audit`
 **tagline:** Trazabilidad completa para reguladores
@@ -238,7 +198,7 @@ Data structure for the frontend that offers Goya Ledger services. Each service i
 
 ---
 
-### 7. Vault de Secretos
+### 6. Vault de Secretos
 
 **slug:** `vault`
 **tagline:** Almacenamiento seguro de wallets con recuperacion ciega
@@ -269,7 +229,7 @@ Data structure for the frontend that offers Goya Ledger services. Each service i
 
 ---
 
-### 8. Bridge Cross-Chain
+### 7. Bridge Cross-Chain
 
 **slug:** `bridge`
 **tagline:** Transferencias cross-chain con verificacion Merkle
@@ -322,7 +282,7 @@ Data structure for the frontend that offers Goya Ledger services. Each service i
 **precio_sugerido:** Consultar
 **sla:** 99.5% disponibilidad
 **soporte:** 4 horas respuesta (critico)
-**servicios:** Starter + Activos, Compliance, Vault
+**servicios:** Starter + Compliance, Vault
 **limites:**
 - 500 requests/minuto
 - 50 requests/segundo
