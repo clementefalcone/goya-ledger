@@ -99,6 +99,7 @@ const CF_BLOCK_ATTESTATIONS: &str = "block_attestations";
 const CF_STATE_VERSIONS: &str = "state_versions";
 
 const META_LATEST_HEIGHT: &[u8] = b"latest_height";
+const META_ALGORITHM_QUARANTINE: &[u8] = b"algorithm_quarantine";
 
 const ALL_CFS: &[&str] = &[
     CF_BLOCKS,
@@ -681,6 +682,31 @@ impl BlockStore for RocksDbBlockStore {
             None => Err(StorageError::KeyNotFound(format!(
                 "issuer_status_list:{did}/{list_id}"
             ))),
+        }
+    }
+
+    fn write_algorithm_quarantine(
+        &self,
+        state: &crate::crypto::quarantine::AlgorithmQuarantine,
+    ) -> StorageResult<()> {
+        let value = serde_json::to_vec(state)
+            .map_err(|e| StorageError::SerializationError(e.to_string()))?;
+        self.db
+            .put_cf(&self.cf_meta()?, META_ALGORITHM_QUARANTINE, value)
+            .map_err(|e| StorageError::RocksDbError(e.to_string()))
+    }
+
+    fn read_algorithm_quarantine(
+        &self,
+    ) -> StorageResult<crate::crypto::quarantine::AlgorithmQuarantine> {
+        match self
+            .db
+            .get_cf(&self.cf_meta()?, META_ALGORITHM_QUARANTINE)
+            .map_err(|e| StorageError::RocksDbError(e.to_string()))?
+        {
+            Some(bytes) => serde_json::from_slice(&bytes)
+                .map_err(|e| StorageError::DeserializationError(e.to_string())),
+            None => Ok(Default::default()),
         }
     }
 
@@ -2838,6 +2864,29 @@ mod tests {
         assert!(reopened
             .read_issuer_status_list("did:goya:issuer", "suspensions")
             .is_err());
+    }
+
+    #[test]
+    fn algorithm_quarantine_starts_empty_and_survives_reopening() {
+        let dir = TempDir::new().unwrap();
+        let store = RocksDbBlockStore::new(dir.path()).unwrap();
+        assert_eq!(
+            store.read_algorithm_quarantine().unwrap(),
+            crate::crypto::quarantine::AlgorithmQuarantine::default()
+        );
+        let state = crate::crypto::quarantine::AlgorithmQuarantine {
+            quarantined: vec![crate::identity::signing::SigningAlgorithm::Ed25519],
+            orders: Vec::new(),
+        };
+        store.write_algorithm_quarantine(&state).unwrap();
+        drop(store);
+        assert_eq!(
+            RocksDbBlockStore::new(dir.path())
+                .unwrap()
+                .read_algorithm_quarantine()
+                .unwrap(),
+            state
+        );
     }
 
     // ── Block operations ─────────────────────────────────────────────────────

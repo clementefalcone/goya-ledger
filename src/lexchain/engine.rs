@@ -313,6 +313,8 @@ pub fn check_signature(
     }
     let algorithm = crate::signature::verify::infer_algorithm_from_key(&envelope.public_key)
         .unwrap_or_default();
+    crate::crypto::quarantine::require_not_quarantined(store, algorithm)
+        .map_err(|e| LexChainError::SignatureError(e.to_string()))?;
     let is_bound_to_this_contract = envelope.level == party.signature_level
         && envelope.content_hash == contract.content_hash
         && envelope.signature_algorithm == algorithm

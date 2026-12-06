@@ -466,6 +466,14 @@ pub async fn cast_governance_vote(
         return Ok(HttpResponse::BadRequest().json(ApiResponse::<()>::error(e, 400)));
     }
 
+    if body.signature.is_some() {
+        let identities = crate::api::handlers::channels::get_channel_store(&state, "default")?;
+        crate::api::handlers::algorithm_quarantine::require_live_algorithm(
+            identities.as_ref(),
+            body.signature_algorithm,
+        )?;
+    }
+
     let vote_store = match &state.vote_store {
         Some(s) => s,
         None => {

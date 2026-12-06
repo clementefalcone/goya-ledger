@@ -1,4 +1,4 @@
-use crate::identity::operations::{is_signed_by, Change, IdentityOpError};
+use crate::identity::operations::{is_signed_by, require_live_algorithm, Change, IdentityOpError};
 use crate::storage::errors::{StorageError, StorageResult};
 use crate::storage::traits::{BlockStore, CivilAnchor, IdentityRecord};
 
@@ -66,6 +66,7 @@ fn read_active_signer(
             record.status
         )));
     }
+    require_live_algorithm(store, &record.public_key)?;
     if !is_signed_by(&record.public_key, message, signature) {
         return Err(IdentityOpError::BadSignature(format!(
             "signature over {message:?} does not verify against the key of {did}"

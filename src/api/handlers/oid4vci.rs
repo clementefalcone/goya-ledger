@@ -1234,6 +1234,8 @@ pub async fn credential_offer_endpoint(
         &body.credential_configuration_id,
         body.issued_at,
     );
+    crate::identity::operations::require_live_algorithm(store.as_ref(), &body.issuer_public_key)
+        .map_err(crate::api::handlers::identity::identity_op_error)?;
     if !key_controls_identity(store.as_ref(), &body.issuer_did, &body.issuer_public_key)
         || !is_signed_by(&body.issuer_public_key, &message, &body.signature)
     {

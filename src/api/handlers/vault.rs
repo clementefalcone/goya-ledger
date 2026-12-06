@@ -118,6 +118,8 @@ pub async fn vault_store(
     };
     let _state_guard = lock_state_changes();
     let message = signed_state_message(store.as_ref(), &change, &body.claim)?;
+    crate::identity::operations::require_live_algorithm(store.as_ref(), &body.public_key)
+        .map_err(crate::api::handlers::identity::identity_op_error)?;
     if !crate::identity::operations::is_signed_by(&body.public_key, &message, &body.signature) {
         return Ok(HttpResponse::Unauthorized().json(ApiResponse::<()>::error(
             err_dto(&format!(
@@ -165,6 +167,8 @@ pub async fn vault_read(
     let trace = uuid::Uuid::new_v4().to_string();
     let channel = channel_id_from_req(&req);
     let store = get_channel_store(&state, channel)?;
+    crate::identity::operations::require_live_algorithm(store.as_ref(), &body.public_key)
+        .map_err(crate::api::handlers::identity::identity_op_error)?;
 
     let is_fresh = take_challenge(&body.challenge, &body.did);
     let is_owner = key_owns_vault_did(store.as_ref(), &body.did, &body.public_key);

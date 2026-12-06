@@ -112,6 +112,35 @@ that the validator took part in committing that block, not that it holds a
 valid copy, so a block committed while one validator was down keeps 3 of 4
 seals. This is a deliberate design decision.
 
+## Algorithm quarantine
+
+If a signature algorithm is broken, an order signed by the algorithm
+authority quarantines it: from the block that carries the order, every new
+user operation signed with that algorithm is refused with
+`422 ALGORITHM_QUARANTINED`. Another signed order lifts it. Both orders stay
+on chain; `GET /api/v1/crypto/algorithms` shows the state and the history.
+
+- The authority signs with SLH-DSA-SHAKE-128f (hash-based), so an order
+  survives a break of ML-DSA. Its public key is fixed in the node code. An
+  order names the chain by its genesis hash and carries a strictly
+  increasing sequence, so it cannot be replayed on another chain or twice.
+- Quarantine is per algorithm: quarantining ES256 leaves ML-DSA untouched
+  and the other way round. SLH-DSA cannot be quarantined, so a quarantine can
+  always be lifted.
+- History stays valid. Seals, quorum certificates, receipts and anything
+  anchored before the order still verify, and a node that resyncs from
+  genesis reapplies every block in order and reaches the same state.
+- While ML-DSA is quarantined, a hybrid identity (ML-DSA + SLH-DSA) can still
+  protect itself with its SLH-DSA signature alone: revoke, commit a recovery
+  key if it has none yet, add or revoke vault entries. It cannot register,
+  upgrade or rotate (so an existing recovery commitment cannot be replaced),
+  and it cannot log in. Identities with ML-DSA alone are frozen.
+
+**Scope: this protects the application layer, not consensus.** Validators
+vote and certify blocks with ML-DSA. If ML-DSA were really broken, BFT votes
+could be forged until the validator keys migrate; quarantine does not change
+that. It covers user operations only.
+
 ## Post-quantum TLS (mesh encryption)
 
 All validator traffic rides a hybrid post-quantum TLS channel
@@ -138,3 +167,4 @@ the mesh off, remove the `TLS_*` lines from each `env` and restart.
 - Validator keys are files on disk (600, dedicated user, encrypted volume on AWS). Moving them to AWS KMS, which signs ML-DSA, needs a new signing provider.
 - The TLS channel is encrypted and server-authenticated but not certificate-mutual; decoupling P2P TLS from the API would allow full mutual-cert TLS on the mesh without locking the API.
 - All four validators are operated by Goya; the section above is the path to the first independent one.
+- Algorithm quarantine covers user operations, not consensus votes (see above). It applies to the `default` channel, the only one on mainnet; creating another channel needs an operator TLS identity.

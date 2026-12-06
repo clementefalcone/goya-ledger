@@ -2,6 +2,7 @@
 
 pub mod acl;
 pub mod airdrop;
+pub mod algorithm_quarantine;
 pub mod alias;
 pub mod audit;
 pub mod billing;
