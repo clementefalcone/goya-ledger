@@ -1,4 +1,4 @@
-use crate::identity::operations::{is_signed_by, Change, IdentityOpError};
+use crate::identity::operations::{require_owner, Change, IdentityOpError, OwnerSignatures};
 use crate::storage::errors::StorageResult;
 use crate::storage::traits::{BlockStore, IdentityRecord, VaultEntry, VaultEntryKind};
 
@@ -6,6 +6,7 @@ pub struct AddVaultEntryRequest<'a> {
     pub did: &'a str,
     pub entry: &'a VaultEntry,
     pub owner_signature: &'a str,
+    pub secondary_signature: Option<&'a str>,
 }
 
 pub struct RevokeVaultEntryRequest<'a> {
@@ -13,6 +14,7 @@ pub struct RevokeVaultEntryRequest<'a> {
     pub entry_id: &'a str,
     pub revoked_at: u64,
     pub owner_signature: &'a str,
+    pub secondary_signature: Option<&'a str>,
 }
 
 const MAX_LABEL_CHARS: usize = 64;
@@ -60,20 +62,6 @@ fn read_active_owner(store: &dyn BlockStore, did: &str) -> Result<IdentityRecord
         )));
     }
     Ok(record)
-}
-
-fn require_owner_signature(
-    record: &IdentityRecord,
-    message: &str,
-    signature: &str,
-) -> Result<(), IdentityOpError> {
-    if is_signed_by(&record.public_key, message, signature) {
-        return Ok(());
-    }
-    Err(IdentityOpError::BadSignature(format!(
-        "signature over {message:?} does not verify against the key of {}",
-        record.did
-    )))
 }
 
 fn validate_entry(entry: &VaultEntry) -> Result<(), IdentityOpError> {
@@ -135,10 +123,13 @@ pub fn check_add_vault_entry(
 ) -> Result<Change, IdentityOpError> {
     validate_entry(request.entry)?;
     let record = read_active_owner(store, request.did)?;
-    require_owner_signature(
+    require_owner(
         &record,
         &add_vault_entry_message(request.did, request.entry),
-        request.owner_signature,
+        &OwnerSignatures {
+            owner: request.owner_signature,
+            secondary: request.secondary_signature,
+        },
     )?;
     match record
         .vault_entries
@@ -165,10 +156,13 @@ pub fn check_revoke_vault_entry(
     request: &RevokeVaultEntryRequest,
 ) -> Result<Change, IdentityOpError> {
     let record = read_active_owner(store, request.did)?;
-    require_owner_signature(
+    require_owner(
         &record,
         &revoke_vault_entry_message(request.did, request.entry_id),
-        request.owner_signature,
+        &OwnerSignatures {
+            owner: request.owner_signature,
+            secondary: request.secondary_signature,
+        },
     )?;
     let entry = record
         .vault_entries
@@ -263,6 +257,7 @@ mod tests {
                 signature_algorithm: Some("MlDsa65".to_string()),
                 civil_anchors: Vec::new(),
                 recovery_commitment: None,
+                secondary_key: None,
                 vault_entries: Vec::new(),
             })
             .unwrap();
@@ -287,6 +282,7 @@ mod tests {
             &AddVaultEntryRequest {
                 did: &owner.did,
                 entry,
+                secondary_signature: None,
                 owner_signature: &signature,
             },
         )
@@ -300,6 +296,7 @@ mod tests {
                 did: &owner.did,
                 entry_id,
                 revoked_at: 20,
+                secondary_signature: None,
                 owner_signature: &signature,
             },
         )
@@ -338,6 +335,7 @@ mod tests {
             &AddVaultEntryRequest {
                 did: &owner.did,
                 entry: &swapped,
+                secondary_signature: None,
                 owner_signature: &signature,
             },
         );
@@ -358,6 +356,7 @@ mod tests {
             &AddVaultEntryRequest {
                 did: &owner.did,
                 entry: &relabeled,
+                secondary_signature: None,
                 owner_signature: &signature,
             },
         );
@@ -398,6 +397,7 @@ mod tests {
             &AddVaultEntryRequest {
                 did: &owner.did,
                 entry: &other,
+                secondary_signature: None,
                 owner_signature: &signature,
             },
         );
@@ -448,6 +448,7 @@ mod tests {
                 &AddVaultEntryRequest {
                     did: &owner.did,
                     entry: &entry,
+                    secondary_signature: None,
                     owner_signature: &signature,
                 },
             );
@@ -518,6 +519,7 @@ mod tests {
                 did: &owner.did,
                 entry_id: "bb02",
                 revoked_at: 20,
+                secondary_signature: None,
                 owner_signature: &signature,
             },
         );

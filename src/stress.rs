@@ -478,6 +478,7 @@ pub fn stress_identity(ops: u64) -> ModuleStressResult {
             signature_algorithm: None,
             civil_anchors: Vec::new(),
             recovery_commitment: None,
+            secondary_key: None,
             vault_entries: Vec::new(),
         };
 
@@ -534,6 +535,7 @@ pub fn stress_credential(ops: u64) -> ModuleStressResult {
             signature_algorithm: None,
             civil_anchors: Vec::new(),
             recovery_commitment: None,
+            secondary_key: None,
             vault_entries: Vec::new(),
         })
         .unwrap();
@@ -772,6 +774,7 @@ mod tests {
                             signature_algorithm: None,
                             civil_anchors: Vec::new(),
                             recovery_commitment: None,
+                            secondary_key: None,
                             vault_entries: Vec::new(),
                         };
                         if s.write_identity(&rec).is_err() {
@@ -832,6 +835,7 @@ mod tests {
                 signature_algorithm: None,
                 civil_anchors: Vec::new(),
                 recovery_commitment: None,
+                secondary_key: None,
                 vault_entries: Vec::new(),
             })
             .unwrap();
@@ -1091,6 +1095,7 @@ mod tests {
                             signature_algorithm: None,
                             civil_anchors: Vec::new(),
                             recovery_commitment: None,
+                            secondary_key: None,
                             vault_entries: Vec::new(),
                         };
                         if s.write_identity(&rec).is_err() {
@@ -1508,6 +1513,7 @@ mod tests {
                             signature_algorithm: None,
                             civil_anchors: Vec::new(),
                             recovery_commitment: None,
+                            secondary_key: None,
                             vault_entries: Vec::new(),
                         };
                         if s.write_identity(&rec).is_err() {
@@ -1554,6 +1560,7 @@ mod tests {
                 signature_algorithm: None,
                 civil_anchors: Vec::new(),
                 recovery_commitment: None,
+                secondary_key: None,
                 vault_entries: Vec::new(),
             })
             .unwrap();
@@ -1683,6 +1690,7 @@ mod tests {
                             signature_algorithm: None,
                             civil_anchors: Vec::new(),
                             recovery_commitment: None,
+                            secondary_key: None,
                             vault_entries: Vec::new(),
                         };
                         if s.write_identity(&rec).is_err() {

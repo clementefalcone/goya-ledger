@@ -214,6 +214,7 @@ mod tests {
                 signature_algorithm: Some("MlDsa65".to_string()),
                 civil_anchors: Vec::new(),
                 recovery_commitment: None,
+                secondary_key: None,
                 vault_entries: Vec::new(),
             })
             .unwrap();

@@ -395,6 +395,7 @@ mod tests {
                 signature_algorithm: None,
                 civil_anchors: Vec::new(),
                 recovery_commitment: None,
+                secondary_key: None,
                 vault_entries: Vec::new(),
             };
 
