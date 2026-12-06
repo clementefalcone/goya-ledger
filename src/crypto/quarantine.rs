@@ -408,4 +408,33 @@ mod tests {
             Err(IdentityOpError::Invalid(_))
         ));
     }
+
+    #[test]
+    fn an_order_signed_by_the_noble_authority_tool_verifies_on_the_node() {
+        let vector: serde_json::Value = serde_json::from_str(include_str!(
+            "../../tests/fixtures/algorithm_authority_noble_vector.json"
+        ))
+        .unwrap();
+        let order: QuarantineOrder = serde_json::from_value(vector["order"].clone()).unwrap();
+        let chain_id = vector["chain_id"].as_str().unwrap();
+        let message = order_message(chain_id, &order);
+        assert_eq!(message, vector["message"].as_str().unwrap());
+        assert!(crate::signature::verify::verify_slhdsa128f(
+            vector["authority_public_key"].as_str().unwrap(),
+            message.as_bytes(),
+            &order.authority_signature,
+        ));
+        let tampered = order_message(
+            chain_id,
+            &QuarantineOrder {
+                sequence: order.sequence + 1,
+                ..order.clone()
+            },
+        );
+        assert!(!crate::signature::verify::verify_slhdsa128f(
+            vector["authority_public_key"].as_str().unwrap(),
+            tampered.as_bytes(),
+            &order.authority_signature,
+        ));
+    }
 }
