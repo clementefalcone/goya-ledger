@@ -11,7 +11,7 @@ use std::sync::{Arc, RwLock};
 
 use actix_web::{test, web, App};
 use rust_bc::{
-    api::{errors::ApiResponse, routes::ApiRoutes},
+    api::{errors::ApiResponse, handlers::inference},
     storage::{
         traits::{ClaimStatus, InferenceChallenge, InferenceClaim, OutputTolerance},
         BlockStore, MemoryStore,
@@ -194,6 +194,17 @@ async fn storage_combined_filters() {
     assert_eq!(filtered[0].id, "c1");
 }
 
+fn inference_routes() -> actix_web::Scope {
+    web::scope("/api/v1")
+        .service(inference::submit_inference)
+        .service(inference::submit_proven)
+        .service(inference::challenge_inference)
+        .service(inference::finalize_inference)
+        .service(inference::list_claims)
+        .service(inference::get_claim)
+        .service(inference::list_models)
+}
+
 // ── HTTP Endpoint Tests ──────────────────────────────────────────────────────
 
 #[actix_web::test]
@@ -203,7 +214,7 @@ async fn http_list_claims_empty() {
     let app = test::init_service(
         App::new()
             .app_data(web::Data::new(state))
-            .configure(ApiRoutes::configure),
+            .service(inference_routes()),
     )
     .await;
 
@@ -225,7 +236,7 @@ async fn http_get_claim_not_found() {
     let app = test::init_service(
         App::new()
             .app_data(web::Data::new(state))
-            .configure(ApiRoutes::configure),
+            .service(inference_routes()),
     )
     .await;
 
@@ -244,7 +255,7 @@ async fn http_submit_bad_hash_rejected() {
     let app = test::init_service(
         App::new()
             .app_data(web::Data::new(state))
-            .configure(ApiRoutes::configure),
+            .service(inference_routes()),
     )
     .await;
 
@@ -275,7 +286,7 @@ async fn http_submit_unregistered_oracle_rejected() {
     let app = test::init_service(
         App::new()
             .app_data(web::Data::new(state))
-            .configure(ApiRoutes::configure),
+            .service(inference_routes()),
     )
     .await;
 
@@ -306,7 +317,7 @@ async fn http_finalize_nonexistent_claim() {
     let app = test::init_service(
         App::new()
             .app_data(web::Data::new(state))
-            .configure(ApiRoutes::configure),
+            .service(inference_routes()),
     )
     .await;
 
@@ -329,7 +340,7 @@ async fn http_finalize_before_deadline_rejected() {
     let app = test::init_service(
         App::new()
             .app_data(web::Data::new(state))
-            .configure(ApiRoutes::configure),
+            .service(inference_routes()),
     )
     .await;
 
@@ -353,7 +364,7 @@ async fn http_finalize_after_deadline_succeeds() {
     let app = test::init_service(
         App::new()
             .app_data(web::Data::new(state))
-            .configure(ApiRoutes::configure),
+            .service(inference_routes()),
     )
     .await;
 
@@ -381,7 +392,7 @@ async fn http_finalize_already_finalized_rejected() {
     let app = test::init_service(
         App::new()
             .app_data(web::Data::new(state))
-            .configure(ApiRoutes::configure),
+            .service(inference_routes()),
     )
     .await;
 
@@ -406,7 +417,7 @@ async fn http_list_claims_with_filters() {
     let app = test::init_service(
         App::new()
             .app_data(web::Data::new(state))
-            .configure(ApiRoutes::configure),
+            .service(inference_routes()),
     )
     .await;
 
@@ -451,7 +462,7 @@ async fn http_models_endpoint() {
     let app = test::init_service(
         App::new()
             .app_data(web::Data::new(state))
-            .configure(ApiRoutes::configure),
+            .service(inference_routes()),
     )
     .await;
 
@@ -583,7 +594,7 @@ async fn http_challenge_finalized_claim_rejected() {
     let app = test::init_service(
         App::new()
             .app_data(web::Data::new(state))
-            .configure(ApiRoutes::configure),
+            .service(inference_routes()),
     )
     .await;
 
@@ -610,7 +621,7 @@ async fn http_challenge_after_deadline_rejected() {
     let app = test::init_service(
         App::new()
             .app_data(web::Data::new(state))
-            .configure(ApiRoutes::configure),
+            .service(inference_routes()),
     )
     .await;
 
@@ -636,7 +647,7 @@ async fn http_self_challenge_blocked() {
     let app = test::init_service(
         App::new()
             .app_data(web::Data::new(state))
-            .configure(ApiRoutes::configure),
+            .service(inference_routes()),
     )
     .await;
 
@@ -670,7 +681,7 @@ async fn http_challenge_unstaked_challenger_rejected() {
     let app = test::init_service(
         App::new()
             .app_data(web::Data::new(state))
-            .configure(ApiRoutes::configure),
+            .service(inference_routes()),
     )
     .await;
 
@@ -704,7 +715,7 @@ async fn http_challenge_succeeds_slash_oracle() {
     let app = test::init_service(
         App::new()
             .app_data(web::Data::new(state))
-            .configure(ApiRoutes::configure),
+            .service(inference_routes()),
     )
     .await;
 
@@ -746,7 +757,7 @@ async fn http_challenge_fails_same_output() {
     let app = test::init_service(
         App::new()
             .app_data(web::Data::new(state))
-            .configure(ApiRoutes::configure),
+            .service(inference_routes()),
     )
     .await;
 
@@ -779,7 +790,7 @@ async fn http_challenge_nonexistent_claim() {
     let app = test::init_service(
         App::new()
             .app_data(web::Data::new(state))
-            .configure(ApiRoutes::configure),
+            .service(inference_routes()),
     )
     .await;
 
@@ -887,7 +898,7 @@ async fn http_numeric_tolerance_within_threshold_no_fraud() {
     let app = test::init_service(
         App::new()
             .app_data(web::Data::new(state))
-            .configure(ApiRoutes::configure),
+            .service(inference_routes()),
     )
     .await;
 
@@ -926,7 +937,7 @@ async fn http_numeric_tolerance_outside_threshold_fraud() {
     let app = test::init_service(
         App::new()
             .app_data(web::Data::new(state))
-            .configure(ApiRoutes::configure),
+            .service(inference_routes()),
     )
     .await;
 
@@ -966,7 +977,7 @@ async fn http_cosine_tolerance_similar_vectors_no_fraud() {
     let app = test::init_service(
         App::new()
             .app_data(web::Data::new(state))
-            .configure(ApiRoutes::configure),
+            .service(inference_routes()),
     )
     .await;
 
@@ -1006,7 +1017,7 @@ async fn http_cosine_tolerance_different_vectors_fraud() {
     let app = test::init_service(
         App::new()
             .app_data(web::Data::new(state))
-            .configure(ApiRoutes::configure),
+            .service(inference_routes()),
     )
     .await;
 
@@ -1043,7 +1054,7 @@ async fn http_exact_tolerance_same_hash_no_fraud() {
     let app = test::init_service(
         App::new()
             .app_data(web::Data::new(state))
-            .configure(ApiRoutes::configure),
+            .service(inference_routes()),
     )
     .await;
 
@@ -1104,7 +1115,7 @@ async fn http_cosine_json_embedding_field() {
     let app = test::init_service(
         App::new()
             .app_data(web::Data::new(state))
-            .configure(ApiRoutes::configure),
+            .service(inference_routes()),
     )
     .await;
 
@@ -1178,7 +1189,7 @@ async fn http_submit_proven_valid_sha256_instant_finalized() {
     let app = test::init_service(
         App::new()
             .app_data(web::Data::new(state))
-            .configure(ApiRoutes::configure),
+            .service(inference_routes()),
     )
     .await;
 
@@ -1218,7 +1229,7 @@ async fn http_submit_proven_invalid_sha256_rejected() {
     let app = test::init_service(
         App::new()
             .app_data(web::Data::new(state))
-            .configure(ApiRoutes::configure),
+            .service(inference_routes()),
     )
     .await;
 
@@ -1249,7 +1260,7 @@ async fn http_submit_proven_unsupported_type_error() {
     let app = test::init_service(
         App::new()
             .app_data(web::Data::new(state))
-            .configure(ApiRoutes::configure),
+            .service(inference_routes()),
     )
     .await;
 
@@ -1280,7 +1291,7 @@ async fn http_submit_proven_bad_proof_hex_error() {
     let app = test::init_service(
         App::new()
             .app_data(web::Data::new(state))
-            .configure(ApiRoutes::configure),
+            .service(inference_routes()),
     )
     .await;
 
@@ -1310,7 +1321,7 @@ async fn http_submit_proven_unregistered_oracle_rejected() {
     let app = test::init_service(
         App::new()
             .app_data(web::Data::new(state))
-            .configure(ApiRoutes::configure),
+            .service(inference_routes()),
     )
     .await;
 

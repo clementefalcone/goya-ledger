@@ -82,7 +82,6 @@ mod tests {
     const ML_DSA: SigningAlgorithm = SigningAlgorithm::MlDsa65;
     const ES256: SigningAlgorithm = SigningAlgorithm::EcdsaP256;
     const GARBAGE: &str = "00";
-    const PROOF_TYPE: &str = "Sha256Commitment";
 
     struct Keyed {
         did: String,
@@ -229,20 +228,6 @@ mod tests {
                     .extend(extra.as_object().unwrap().clone());
                 body
             };
-            let inference = json!({
-                "oracle_id": "oracle-q",
-                "model_hash": "aa",
-                "model_version": "1",
-                "input_hash": "bb",
-                "input_uri": null,
-                "output": "1",
-                "output_hash": "cc",
-            });
-            let mut proven = inference.clone();
-            proven.as_object_mut().unwrap().insert(
-                "proof".to_string(),
-                json!({"proof_type": PROOF_TYPE, "proof_data": "ab"}),
-            );
             vec![
                 row(
                     "alias_register",
@@ -261,60 +246,6 @@ mod tests {
                     "/api/v1/alias/revoke".into(),
                     ED25519,
                     explicit(ED25519, ed, json!({"commitment": "cd".repeat(32)})),
-                ),
-                row(
-                    "cast_governance_vote",
-                    Method::POST,
-                    "/api/v1/governance/proposals/1/vote".into(),
-                    ED25519,
-                    explicit(ED25519, ed, json!({"voter": ed.did, "option": "Yes"})),
-                ),
-                row(
-                    "submit_inference",
-                    Method::POST,
-                    "/api/v1/inference/submit".into(),
-                    ED25519,
-                    explicit(ED25519, ed, inference.clone()),
-                ),
-                row(
-                    "submit_proven",
-                    Method::POST,
-                    "/api/v1/inference/submit-proven".into(),
-                    ED25519,
-                    explicit(ED25519, ed, proven),
-                ),
-                row(
-                    "challenge_inference",
-                    Method::POST,
-                    "/api/v1/inference/challenge".into(),
-                    ED25519,
-                    explicit(
-                        ED25519,
-                        ed,
-                        json!({"claim_id": "claim-q", "challenger_id": "challenger-q", "challenger_output": "2", "challenger_output_hash": "dd"}),
-                    ),
-                ),
-                row(
-                    "create_invitation",
-                    Method::POST,
-                    "/api/v1/governance/invitations".into(),
-                    ED25519,
-                    explicit(
-                        ED25519,
-                        ed,
-                        json!({"from_did": ed.did, "to_commitment": "cd".repeat(32), "proposal_ids": [1]}),
-                    ),
-                ),
-                row(
-                    "respond_invitation",
-                    Method::POST,
-                    "/api/v1/governance/invitations/respond".into(),
-                    ED25519,
-                    explicit(
-                        ED25519,
-                        ed,
-                        json!({"invitation_id": "invitation-q", "accepted": true}),
-                    ),
                 ),
                 row(
                     "submit_notarization",
@@ -492,12 +423,6 @@ mod tests {
                 .uri(&$row.path)
                 .set_json(&$row.body)
                 .to_request();
-            actix_web::HttpMessage::extensions_mut(&request).insert(
-                crate::api::errors::TlsIdentity {
-                    org_id: "quarantine-test".to_string(),
-                    role: Some(crate::msp::MspRole::Client),
-                },
-            );
             let response = test::call_service($app, request).await;
             let status = response.status().as_u16();
             let body: Value =
@@ -514,22 +439,7 @@ mod tests {
     #[actix_web::test]
     async fn every_signed_route_refuses_only_its_quarantined_algorithm_and_still_refuses_bad_signatures(
     ) {
-        let acl = crate::acl::MemoryAclProvider::new();
-        crate::acl::AclProvider::set_acl(&acl, "peer/Propose", "quarantine-test").unwrap();
-        let policies = crate::endorsement::policy_store::MemoryPolicyStore::new();
-        crate::endorsement::policy_store::PolicyStore::set_policy(
-            &policies,
-            "quarantine-test",
-            &crate::endorsement::policy::EndorsementPolicy::AnyOf(vec![
-                "quarantine-test".to_string()
-            ]),
-        )
-        .unwrap();
-        let state = web::Data::new(AppState {
-            acl_provider: Some(Arc::new(acl)),
-            policy_store: Some(Arc::new(policies)),
-            ..AppState::test_default()
-        });
+        let state = web::Data::new(AppState::test_default());
         let fixture = Fixture::seed(&state);
         let app = test::init_service(
             App::new()

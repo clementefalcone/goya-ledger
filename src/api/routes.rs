@@ -108,7 +108,6 @@ impl ApiRoutes {
             .service(registry::get_asset)
             .service(registry::update_asset)
             .service(registry::remove_asset)
-            .service(registry::create_asset_event)
             .service(registry::create_asset_events_batch)
             .service(registry::list_asset_events)
             .service(registry::get_asset_event)
@@ -137,7 +136,6 @@ impl ApiRoutes {
             .service(transactions::get_tx_by_id)
             .service(blocks::explorer_list_blocks)
             .service(blocks::explorer_get_block)
-            .service(proposals::submit_proposal)
             .service(proposals::submit_endorsed_transaction)
             .service(channels::create_channel)
             .service(channels::list_channels)
@@ -182,7 +180,6 @@ impl ApiRoutes {
             .service(governance::submit_governance_proposal)
             .service(governance::list_governance_proposals)
             .service(governance::get_governance_proposal)
-            .service(governance::cast_governance_vote)
             .service(governance::get_governance_votes)
             .service(governance::get_voter_history)
             .service(governance::tally_governance_votes)
@@ -243,10 +240,7 @@ impl ApiRoutes {
             .service(bridge::list_chains)
             .service(bridge::get_balances);
         // Inference (Optimistic ML Oracle)
-        cfg.service(inference::submit_inference)
-            .service(inference::submit_proven)
-            .service(inference::challenge_inference)
-            .service(inference::finalize_inference)
+        cfg.service(inference::finalize_inference)
             .service(inference::list_claims)
             .service(inference::get_claim)
             .service(inference::list_models);
@@ -334,9 +328,7 @@ impl ApiRoutes {
             .service(oid4vp::get_request)
             .service(oid4vp::submit_response);
         // Invitations (governance proposal invitations via alias)
-        cfg.service(invitations::create_invitation)
-            .service(invitations::list_invitations)
-            .service(invitations::respond_invitation);
+        cfg.service(invitations::list_invitations);
         // Contracts (ERC-20 + NFT/ERC-721)
         cfg.service(contracts::deploy_contract_debug)
             .service(contracts::deploy_contract)
