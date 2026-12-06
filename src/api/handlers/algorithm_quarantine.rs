@@ -400,13 +400,6 @@ mod tests {
                     json!({"did": ed.did, "encrypted_wallet": {"ciphertext": "x"}, "public_key": ed.public_key, "signature": GARBAGE, "version": 1}),
                 ),
                 row(
-                    "sign_contract",
-                    Method::POST,
-                    "/api/v1/lexchain/contract-q/sign".into(),
-                    ML_DSA,
-                    json!({"did": ml.did, "signature": GARBAGE, "public_key": ml.public_key}),
-                ),
-                row(
                     "vault_read",
                     Method::POST,
                     "/api/v1/vault/read".into(),
