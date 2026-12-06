@@ -196,15 +196,21 @@ pub enum TxPayload {
     },
     SignedTransfer {
         nonce: u64,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        signature: String,
     },
     SavingsLock {
         unlock_at: u64,
         nonce: u64,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        signature: String,
     },
     SavingsRelease {
         owner: String,
         lock_id: String,
         nonce: u64,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        signature: String,
     },
     QuarantineAlgorithm {
         order: crate::crypto::quarantine::QuarantineOrder,
@@ -1179,7 +1185,10 @@ pub trait BlockStore: Send + Sync {
         let mut balance: i128 = 0;
         for h in 0..=latest {
             let txs = self.transactions_by_block_height(h).unwrap_or_default();
-            for tx in &txs {
+            for tx in txs
+                .iter()
+                .filter(|tx| tx.state != crate::transaction::value::INVALID_PAYLOAD)
+            {
                 if tx.output_recipient == address {
                     balance += i128::from(tx.amount);
                 }
@@ -1199,7 +1208,10 @@ pub trait BlockStore: Send + Sync {
         let mut result = Vec::new();
         for h in 0..=latest {
             let txs = self.transactions_by_block_height(h).unwrap_or_default();
-            for tx in txs {
+            for tx in txs
+                .into_iter()
+                .filter(|tx| tx.state != crate::transaction::value::INVALID_PAYLOAD)
+            {
                 if tx.input_did == address || tx.output_recipient == address {
                     result.push(tx);
                 }

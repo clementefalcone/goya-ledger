@@ -5,6 +5,7 @@ pub mod mvcc;
 pub mod parallel;
 pub mod proposal;
 pub mod rwset;
+pub mod value;
 
 use crate::identity::{
     civil_anchor, credential_ops, issuer_keys, operations, recovery_commitment, status_lists,
@@ -191,6 +192,20 @@ pub fn apply_tx_payload(store: &dyn BlockStore, tx: &Transaction) -> StorageResu
         Some(TxPayload::PublishIssuerStatusList { status_list }) => {
             status_lists::apply_publish_status_list(store, status_list)
         }
+        Some(TxPayload::SignedTransfer { nonce, signature }) => {
+            value::apply_signed_transfer(store, tx, *nonce, signature)
+        }
+        Some(TxPayload::SavingsLock {
+            unlock_at,
+            nonce,
+            signature,
+        }) => value::apply_savings_lock(store, tx, *unlock_at, *nonce, signature),
+        Some(TxPayload::SavingsRelease {
+            owner,
+            lock_id,
+            nonce,
+            signature,
+        }) => value::apply_savings_release(store, tx, owner, lock_id, *nonce, signature),
         Some(TxPayload::QuarantineAlgorithm { order }) => crate::crypto::quarantine::apply_order(
             store,
             order,

@@ -6,6 +6,7 @@ use crate::api::handlers::channels::get_channel_store;
 use crate::api::handlers::transactions::{admit_signed_transaction, now_secs, SignedOperation};
 use crate::app_state::AppState;
 use crate::storage::traits::{Transaction, TxPayload};
+use crate::transaction::value::{savings_lock_message, savings_release_message, vault_address};
 
 #[derive(Debug, Deserialize)]
 pub struct SavingsLockRequest {
@@ -41,10 +42,6 @@ pub struct SavingsEntry {
     pub unlock_at: u64,
     pub locked_at: u64,
     pub status: SavingsStatus,
-}
-
-fn vault_address(lock_id: &str) -> String {
-    format!("savings:{lock_id}")
 }
 
 fn pending_transaction(
@@ -91,15 +88,13 @@ pub async fn lock_savings(
         TxPayload::SavingsLock {
             unlock_at: req.unlock_at,
             nonce: req.nonce,
+            signature: req.signature.clone(),
         },
     );
     tx.output_recipient = vault_address(&tx.id);
     let operation = SignedOperation {
         signer: &req.did,
-        message: format!(
-            "savings_lock:{}:{}:{}:{}",
-            req.did, req.amount, req.unlock_at, req.nonce
-        ),
+        message: savings_lock_message(&req.did, req.amount, req.unlock_at, req.nonce),
         signature: &req.signature,
         nonce: req.nonce,
     };
@@ -157,11 +152,12 @@ pub async fn release_savings(
             owner: req.did.clone(),
             lock_id: req.lock_id.clone(),
             nonce: req.nonce,
+            signature: req.signature.clone(),
         },
     );
     let operation = SignedOperation {
         signer: &req.did,
-        message: format!("savings_release:{}:{}:{}", req.did, req.lock_id, req.nonce),
+        message: savings_release_message(&req.did, &req.lock_id, req.nonce),
         signature: &req.signature,
         nonce: req.nonce,
     };

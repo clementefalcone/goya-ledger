@@ -100,7 +100,10 @@ async fn accounts_returns_balance_and_nonce() {
         .write_transaction(&tx("t1", "genesis", "alice", 100, 0))
         .unwrap();
     let signed = |id: &str, to: &str, amount: u64, nonce: u64| Transaction {
-        payload: Some(TxPayload::SignedTransfer { nonce }),
+        payload: Some(TxPayload::SignedTransfer {
+            nonce,
+            signature: String::new(),
+        }),
         ..tx(id, "alice", to, amount, nonce + 1)
     };
     store
