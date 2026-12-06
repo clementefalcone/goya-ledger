@@ -63,6 +63,7 @@ pub struct MemoryStore {
     /// LexChain contracts: id → LexContract
     lexcontracts: Mutex<HashMap<String, crate::lexchain::types::LexContract>>,
     block_attestations: Mutex<HashMap<(u64, String), BlockAttestation>>,
+    algorithm_quarantine: Mutex<crate::crypto::quarantine::AlgorithmQuarantine>,
     state_versions: Mutex<HashMap<String, StateVersion>>,
 }
 
@@ -97,6 +98,7 @@ impl MemoryStore {
             ownership_transfers: Mutex::new(HashMap::new()),
             lexcontracts: Mutex::new(HashMap::new()),
             block_attestations: Mutex::new(HashMap::new()),
+            algorithm_quarantine: Mutex::new(Default::default()),
             state_versions: Mutex::new(HashMap::new()),
         }
     }
@@ -248,6 +250,27 @@ impl BlockStore for MemoryStore {
             .get(&(did.to_string(), list_id.to_string()))
             .cloned()
             .ok_or_else(|| StorageError::KeyNotFound(format!("issuer_status_list:{did}/{list_id}")))
+    }
+
+    fn write_algorithm_quarantine(
+        &self,
+        state: &crate::crypto::quarantine::AlgorithmQuarantine,
+    ) -> StorageResult<()> {
+        *self
+            .algorithm_quarantine
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = state.clone();
+        Ok(())
+    }
+
+    fn read_algorithm_quarantine(
+        &self,
+    ) -> StorageResult<crate::crypto::quarantine::AlgorithmQuarantine> {
+        Ok(self
+            .algorithm_quarantine
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone())
     }
 
     fn list_credentials(&self) -> StorageResult<Vec<Credential>> {

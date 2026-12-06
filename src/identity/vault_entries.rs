@@ -124,6 +124,7 @@ pub fn check_add_vault_entry(
     validate_entry(request.entry)?;
     let record = read_active_owner(store, request.did)?;
     require_owner(
+        store,
         &record,
         &add_vault_entry_message(request.did, request.entry),
         &OwnerSignatures {
@@ -157,6 +158,7 @@ pub fn check_revoke_vault_entry(
 ) -> Result<Change, IdentityOpError> {
     let record = read_active_owner(store, request.did)?;
     require_owner(
+        store,
         &record,
         &revoke_vault_entry_message(request.did, request.entry_id),
         &OwnerSignatures {

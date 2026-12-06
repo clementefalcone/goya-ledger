@@ -4,7 +4,40 @@ use std::path::{Path, PathBuf};
 const SWEEP_TABLE: &str = "tools/arena/scenarios/replay-sweep.json";
 const ROUTE_MACROS: [&str; 4] = ["#[post(\"", "#[put(\"", "#[delete(\"", "#[patch(\""];
 
-const UNSWEPT_SIGNED_HANDLERS: [(&str, &str); 10] = [
+const QUARANTINE_TABLE: &str = "src/api/handlers/algorithm_quarantine.rs";
+
+const QUARANTINE_EXEMPT_HANDLERS: [(&str, &str); 6] = [
+    (
+        "order_algorithm_quarantine",
+        "the algorithm authority signs with SLH-DSA-SHAKE-128f, which cannot be quarantined, so a quarantine can always be lifted",
+    ),
+    (
+        "verify_signature",
+        "verifies an existing signature and stores nothing; quarantine never invalidates history",
+    ),
+    (
+        "verify_subject_signature",
+        "verifies an existing pairwise signature and stores nothing; quarantine never invalidates history",
+    ),
+    (
+        "verify_timestamp",
+        "verifies an existing timestamp token and stores nothing; quarantine never invalidates history",
+    ),
+    (
+        "submit_proposal",
+        "open finding: its body carries a signature field the handler never verifies",
+    ),
+    (
+        "create_asset_event",
+        "open finding: its body carries a signature field the handler never verifies",
+    ),
+];
+
+const UNSWEPT_SIGNED_HANDLERS: [(&str, &str); 11] = [
+    (
+        "order_algorithm_quarantine",
+        "a replayed order is refused with 409 by its sequence and writes nothing; the Arena cannot sign SLH-DSA yet",
+    ),
     (
         "upgrade_identity",
         "replaying the same upgrade answers already_hybrid and writes nothing, another key is refused with 409; the Arena cannot sign SLH-DSA yet",
@@ -179,13 +212,14 @@ fn swept_handlers(root: &Path) -> BTreeSet<String> {
         .collect()
 }
 
-#[test]
-fn every_signed_route_is_swept_for_replay_or_has_a_stated_reason() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let sources: Vec<String> = rust_files(&root.join("src"))
+fn sources(root: &Path) -> Vec<String> {
+    rust_files(&root.join("src"))
         .iter()
         .map(|path| std::fs::read_to_string(path).unwrap())
-        .collect();
+        .collect()
+}
+
+fn scanned_signed_handlers(sources: &[String]) -> BTreeSet<String> {
     let structs: BTreeMap<String, StructFields> = sources
         .iter()
         .flat_map(|source| parse_structs(source))
@@ -199,6 +233,61 @@ fn every_signed_route_is_swept_for_replay_or_has_a_stated_reason() {
         handlers.contains("vault_store") && handlers.contains("store_write_credential"),
         "the scan stopped finding known signed routes: {handlers:?}"
     );
+    handlers
+}
+
+fn quarantine_table_handlers(root: &Path) -> BTreeSet<String> {
+    let path = root.join(QUARANTINE_TABLE);
+    let text = std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("reading {}: {e}", path.display()));
+    text.split("row(")
+        .skip(1)
+        .filter_map(|call| {
+            let quoted = call.trim_start().strip_prefix('"')?;
+            Some(quoted[..quoted.find('"')?].to_string())
+        })
+        .collect()
+}
+
+#[test]
+fn every_signed_route_refuses_its_quarantined_algorithm_or_has_a_stated_exemption() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let sources = sources(root);
+    let handlers = scanned_signed_handlers(&sources);
+    let table = quarantine_table_handlers(root);
+    let exempt: BTreeSet<String> = QUARANTINE_EXEMPT_HANDLERS
+        .iter()
+        .map(|(handler, _)| handler.to_string())
+        .collect();
+    let unguarded: Vec<&String> = handlers
+        .iter()
+        .filter(|handler| !table.contains(*handler) && !exempt.contains(*handler))
+        .collect();
+    assert!(
+        unguarded.is_empty(),
+        "signed routes missing from the quarantine table in {QUARANTINE_TABLE}: {unguarded:?}"
+    );
+    let both: Vec<&String> = table.intersection(&exempt).collect();
+    assert!(both.is_empty(), "handlers both tested and exempt: {both:?}");
+    let unknown: Vec<&String> = table
+        .iter()
+        .chain(&exempt)
+        .filter(|handler| {
+            !sources
+                .iter()
+                .any(|source| source.contains(&format!("async fn {handler}(")))
+        })
+        .collect();
+    assert!(
+        unknown.is_empty(),
+        "quarantine table or exemptions name handlers that do not exist: {unknown:?}"
+    );
+}
+
+#[test]
+fn every_signed_route_is_swept_for_replay_or_has_a_stated_reason() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let handlers = scanned_signed_handlers(&sources(root));
 
     let swept = swept_handlers(root);
     let unswept: BTreeSet<String> = UNSWEPT_SIGNED_HANDLERS

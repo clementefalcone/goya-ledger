@@ -70,6 +70,9 @@ pub enum ApiError {
 
     #[error("Forbidden: {reason}")]
     Forbidden { reason: String },
+
+    #[error("{algorithm} is quarantined: new operations signed with it are refused")]
+    AlgorithmQuarantined { algorithm: String },
 }
 
 impl ApiError {
@@ -92,6 +95,7 @@ impl ApiError {
             ApiError::PaymentRequired { .. } => "PAYMENT_REQUIRED".to_string(),
             ApiError::RateLimited => "RATE_LIMITED".to_string(),
             ApiError::Forbidden { .. } => "FORBIDDEN".to_string(),
+            ApiError::AlgorithmQuarantined { .. } => "ALGORITHM_QUARANTINED".to_string(),
         }
     }
 
@@ -116,6 +120,7 @@ impl ApiError {
             ApiError::RateLimited => StatusCode::TOO_MANY_REQUESTS,
             ApiError::Forbidden { .. } => StatusCode::FORBIDDEN,
             ApiError::Conflict { .. } => StatusCode::CONFLICT,
+            ApiError::AlgorithmQuarantined { .. } => StatusCode::UNPROCESSABLE_ENTITY,
             ApiError::CredentialExpired | ApiError::CredentialRevoked => StatusCode::BAD_REQUEST,
             ApiError::StorageError { .. }
             | ApiError::ConsensusError { .. }

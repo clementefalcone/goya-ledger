@@ -95,6 +95,10 @@ pub async fn create_invitation(
     let trace = uuid::Uuid::new_v4().to_string();
     let channel = channel_id_from_req(&req);
     let store = get_channel_store(&state, channel)?;
+    crate::api::handlers::algorithm_quarantine::require_live_algorithm(
+        store.as_ref(),
+        body.signature_algorithm,
+    )?;
 
     // Validate proposal count
     if body.proposal_ids.is_empty() {
@@ -303,6 +307,10 @@ pub async fn respond_invitation(
     let trace = uuid::Uuid::new_v4().to_string();
     let channel = channel_id_from_req(&req);
     let store = get_channel_store(&state, channel)?;
+    crate::api::handlers::algorithm_quarantine::require_live_algorithm(
+        store.as_ref(),
+        body.signature_algorithm,
+    )?;
 
     let invitation = match store.read_invitation(&body.invitation_id) {
         Ok(inv) => inv,

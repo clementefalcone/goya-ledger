@@ -56,6 +56,7 @@ pub fn apply_ownership_transfer(
     if transfers.last() == Some(transfer) {
         return Ok(());
     }
+    crate::crypto::quarantine::require_not_quarantined(store, transfer.signature_algorithm)?;
     if !verify_signature(
         transfer.signature_algorithm,
         &transfer.public_key,
@@ -91,6 +92,7 @@ pub fn apply_notarization(store: &dyn BlockStore, entry: &NotarizationEntry) -> 
         &entry.content_hash,
         &entry.biometric_evidence,
     );
+    crate::crypto::quarantine::require_not_quarantined(store, entry.signature_algorithm)?;
     if !verify_signature(
         entry.signature_algorithm,
         &entry.public_key,

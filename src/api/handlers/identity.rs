@@ -19,6 +19,9 @@ pub(crate) fn identity_op_error(error: IdentityOpError) -> ApiError {
             field: "identity".to_string(),
             reason,
         },
+        IdentityOpError::Quarantined(algorithm) => ApiError::AlgorithmQuarantined {
+            algorithm: algorithm.to_string(),
+        },
     }
 }
 
@@ -795,6 +798,12 @@ pub async fn auth_verify(
     }
 
     super::validation::require_post_quantum_key("public_key", &identity.public_key)?;
+    let signing_key = match body.reader_entry_id.as_deref() {
+        Some(entry_id) => crate::identity::reader_login::active_reader_key(&identity, entry_id)
+            .unwrap_or_default(),
+        None => identity.public_key.as_str(),
+    };
+    operations::require_live_algorithm(store.as_ref(), signing_key).map_err(identity_op_error)?;
 
     let valid = match body.reader_entry_id.as_deref() {
         Some(entry_id) => crate::identity::reader_login::is_signed_by_reader(

@@ -46,6 +46,7 @@ fn verify_account_signature(
         .ok_or_else(|| ApiError::UnauthorizedWithMessage {
             message: format!("identity {did} has no usable public key"),
         })?;
+    crate::api::handlers::algorithm_quarantine::require_live_algorithm(store, algorithm)?;
     if !crate::signature::verify_signature(
         algorithm,
         &identity.public_key,

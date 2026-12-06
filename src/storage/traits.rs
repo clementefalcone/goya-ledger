@@ -206,6 +206,9 @@ pub enum TxPayload {
         lock_id: String,
         nonce: u64,
     },
+    QuarantineAlgorithm {
+        order: crate::crypto::quarantine::QuarantineOrder,
+    },
 }
 
 impl Transaction {
@@ -787,6 +790,15 @@ pub trait BlockStore: Send + Sync {
 
     fn read_issuer_status_list(&self, did: &str, list_id: &str) -> StorageResult<IssuerStatusList>;
 
+    fn write_algorithm_quarantine(
+        &self,
+        state: &crate::crypto::quarantine::AlgorithmQuarantine,
+    ) -> StorageResult<()>;
+
+    fn read_algorithm_quarantine(
+        &self,
+    ) -> StorageResult<crate::crypto::quarantine::AlgorithmQuarantine>;
+
     /// Batch write operations (atomic)
     fn write_batch(&self, blocks: &[Block], txs: &[Transaction]) -> StorageResult<()>;
 
@@ -1329,6 +1341,17 @@ impl<T: BlockStore> BlockStore for Arc<T> {
     }
     fn read_issuer_status_list(&self, did: &str, list_id: &str) -> StorageResult<IssuerStatusList> {
         (**self).read_issuer_status_list(did, list_id)
+    }
+    fn write_algorithm_quarantine(
+        &self,
+        state: &crate::crypto::quarantine::AlgorithmQuarantine,
+    ) -> StorageResult<()> {
+        (**self).write_algorithm_quarantine(state)
+    }
+    fn read_algorithm_quarantine(
+        &self,
+    ) -> StorageResult<crate::crypto::quarantine::AlgorithmQuarantine> {
+        (**self).read_algorithm_quarantine()
     }
     fn write_batch(&self, blocks: &[Block], txs: &[Transaction]) -> StorageResult<()> {
         (**self).write_batch(blocks, txs)

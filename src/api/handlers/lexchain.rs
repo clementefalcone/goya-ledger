@@ -100,6 +100,11 @@ async fn sign_contract(
 ) -> ApiResult<HttpResponse> {
     let contract_id = path.into_inner();
     let trace_id = uuid::Uuid::new_v4().to_string();
+    crate::identity::operations::require_live_algorithm(
+        state.lexchain_store.backend(),
+        &body.public_key,
+    )
+    .map_err(crate::api::handlers::identity::identity_op_error)?;
 
     let envelope = engine::prepare_signature(&state.lexchain_store, &contract_id, &body).map_err(
         |e| match &e {

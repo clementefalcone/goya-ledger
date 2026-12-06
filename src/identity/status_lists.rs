@@ -247,6 +247,7 @@ pub fn check_publish_status_list(
     store: &dyn BlockStore,
     status_list: &IssuerStatusList,
 ) -> Result<Change, IdentityOpError> {
+    crate::crypto::quarantine::require_not_quarantined(store, SigningAlgorithm::EcdsaP256)?;
     let IssuerStatusList { did, list_id, jwt } = status_list;
     if !is_status_list_id(list_id) {
         return Err(invalid(format!(

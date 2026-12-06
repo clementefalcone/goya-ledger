@@ -167,6 +167,14 @@ pub async fn submit_notarization(
     let trace = uuid::Uuid::new_v4().to_string();
     let channel = channel_id_from_req(&req);
     let store = get_channel_store(&state, channel)?;
+    crate::api::handlers::algorithm_quarantine::require_live_algorithm(
+        store.as_ref(),
+        body.signature_algorithm,
+    )?;
+    if let Some(proof) = &body.signer_proof {
+        operations::require_live_algorithm(store.as_ref(), &proof.public_key)
+            .map_err(crate::api::handlers::identity::identity_op_error)?;
+    }
     super::validation::require_post_quantum_algorithm(
         "signature_algorithm",
         body.signature_algorithm,
@@ -711,6 +719,10 @@ pub async fn transfer_document(
     let content_hash = path.into_inner();
     let channel = channel_id_from_req(&req);
     let store = get_channel_store(&state, channel)?;
+    crate::api::handlers::algorithm_quarantine::require_live_algorithm(
+        store.as_ref(),
+        body.signature_algorithm,
+    )?;
     super::validation::require_post_quantum_algorithm(
         "signature_algorithm",
         body.signature_algorithm,
