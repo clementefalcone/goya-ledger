@@ -20,6 +20,8 @@ pub struct AddVaultEntryBody {
     pub label: String,
     pub sealed_key: String,
     pub signature: String,
+    #[serde(default)]
+    pub secondary_signature: Option<String>,
 }
 
 #[post("/identity/{did}/vault")]
@@ -50,6 +52,7 @@ pub async fn add_vault_entry(
         did: &did,
         entry: &entry,
         owner_signature: &body.signature,
+        secondary_signature: body.secondary_signature.as_deref(),
     };
     if check_add_vault_entry(store.as_ref(), &request).map_err(identity_op_error)?
         == Change::AlreadyApplied
@@ -68,6 +71,7 @@ pub async fn add_vault_entry(
         TxPayload::AddVaultEntry {
             did: did.clone(),
             entry: entry.clone(),
+            secondary_signature: body.secondary_signature.clone(),
             owner_signature: body.signature.clone(),
         },
     )
@@ -97,6 +101,7 @@ pub async fn revoke_vault_entry(
         entry_id: &entry_id,
         revoked_at,
         owner_signature: &body.signature,
+        secondary_signature: body.secondary_signature.as_deref(),
     };
     if check_revoke_vault_entry(store.as_ref(), &request).map_err(identity_op_error)?
         == Change::AlreadyApplied
@@ -116,6 +121,7 @@ pub async fn revoke_vault_entry(
             did: did.clone(),
             entry_id: entry_id.clone(),
             revoked_at,
+            secondary_signature: body.secondary_signature.clone(),
             owner_signature: body.signature.clone(),
         },
     )
@@ -130,6 +136,8 @@ pub async fn revoke_vault_entry(
 pub struct CommitRecoveryBody {
     pub recovery_commitment: String,
     pub signature: String,
+    #[serde(default)]
+    pub secondary_signature: Option<String>,
 }
 
 #[post("/identity/{did}/recovery")]
@@ -149,6 +157,7 @@ pub async fn commit_recovery_key(
         did: &did,
         recovery_commitment: &body.recovery_commitment,
         owner_signature: &body.signature,
+        secondary_signature: body.secondary_signature.as_deref(),
     };
     if check_commit_recovery(store.as_ref(), &request).map_err(identity_op_error)?
         == Change::AlreadyApplied
@@ -169,6 +178,7 @@ pub async fn commit_recovery_key(
             did: did.clone(),
             recovery_commitment: body.recovery_commitment.clone(),
             committed_at,
+            secondary_signature: body.secondary_signature.clone(),
             owner_signature: body.signature.clone(),
         },
     )
@@ -277,6 +287,7 @@ mod tests {
                 signature_algorithm: Some("MlDsa65".to_string()),
                 civil_anchors: Vec::new(),
                 recovery_commitment: None,
+                secondary_key: None,
                 vault_entries: Vec::new(),
             })
             .unwrap();
@@ -485,6 +496,7 @@ mod tests {
                 signature_algorithm: Some("MlDsa65".to_string()),
                 civil_anchors: Vec::new(),
                 recovery_commitment: None,
+                secondary_key: None,
                 vault_entries: Vec::new(),
             })
             .unwrap();

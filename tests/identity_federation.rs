@@ -58,6 +58,7 @@ fn register_tx(person: &Person) -> Transaction {
         signature_algorithm: Some("MlDsa65".to_string()),
         civil_anchors: Vec::new(),
         recovery_commitment: None,
+        secondary_key: None,
         vault_entries: Vec::new(),
     };
     tx(
@@ -65,6 +66,7 @@ fn register_tx(person: &Person) -> Transaction {
         &person.did,
         TxPayload::RegisterIdentity {
             record,
+            secondary_signature: None,
             owner_signature: Some(sign(&person.key, &register_message(&person.did, None))),
         },
     )

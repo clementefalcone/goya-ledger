@@ -100,11 +100,22 @@ pub enum TxPayload {
         record: IdentityRecord,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         owner_signature: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        secondary_signature: Option<String>,
     },
     RevokeIdentity {
         did: String,
         revoked_at: u64,
         owner_signature: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        secondary_signature: Option<String>,
+    },
+    UpgradeIdentity {
+        did: String,
+        secondary_key: SecondaryKey,
+        upgraded_at: u64,
+        owner_signature: String,
+        secondary_signature: String,
     },
     RotateIdentity {
         did: String,
@@ -114,23 +125,35 @@ pub enum TxPayload {
         rotated_at: u64,
         recovery_signature: String,
         new_key_signature: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        new_secondary_key: Option<SecondaryKey>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        current_secondary_signature: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        new_secondary_signature: Option<String>,
     },
     AddVaultEntry {
         did: String,
         entry: VaultEntry,
         owner_signature: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        secondary_signature: Option<String>,
     },
     RevokeVaultEntry {
         did: String,
         entry_id: String,
         revoked_at: u64,
         owner_signature: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        secondary_signature: Option<String>,
     },
     CommitRecoveryKey {
         did: String,
         recovery_commitment: String,
         committed_at: u64,
         owner_signature: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        secondary_signature: Option<String>,
     },
     BindCivilAnchor {
         did: String,
@@ -238,6 +261,20 @@ pub struct IdentityRecord {
     pub recovery_commitment: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub vault_entries: Vec<VaultEntry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secondary_key: Option<SecondaryKey>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum SecondaryKeyAlgorithm {
+    #[serde(rename = "SLH-DSA-SHAKE-128f")]
+    SlhDsaShake128f,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SecondaryKey {
+    pub algorithm: SecondaryKeyAlgorithm,
+    pub public_key: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -1597,6 +1634,7 @@ mod tests {
                 anchor: "cafebabe".into(),
             }],
             recovery_commitment: None,
+            secondary_key: None,
             vault_entries: Vec::new(),
         };
         let tx = Transaction {
@@ -1610,6 +1648,7 @@ mod tests {
             fee: 0,
             payload: Some(TxPayload::RegisterIdentity {
                 record: record.clone(),
+                secondary_signature: None,
                 owner_signature: Some("cafebabe".into()),
             }),
         };
@@ -1618,6 +1657,7 @@ mod tests {
         match decoded.payload.unwrap() {
             TxPayload::RegisterIdentity {
                 record: r,
+                secondary_signature: None,
                 owner_signature,
             } => {
                 assert_eq!(r.did, record.did);

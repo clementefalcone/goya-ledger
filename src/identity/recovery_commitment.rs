@@ -1,5 +1,5 @@
 use crate::identity::did::did_from_pubkey_hex;
-use crate::identity::operations::{is_signed_by, Change, IdentityOpError};
+use crate::identity::operations::{require_owner, Change, IdentityOpError, OwnerSignatures};
 use crate::storage::errors::StorageResult;
 use crate::storage::traits::{BlockStore, IdentityRecord};
 
@@ -7,6 +7,7 @@ pub struct CommitRecoveryRequest<'a> {
     pub did: &'a str,
     pub recovery_commitment: &'a str,
     pub owner_signature: &'a str,
+    pub secondary_signature: Option<&'a str>,
 }
 
 pub fn commit_recovery_message(did: &str, recovery_commitment: &str) -> String {
@@ -47,12 +48,14 @@ pub fn check_commit_recovery(
     }
     let record = read_active_owner(store, request.did)?;
     let message = commit_recovery_message(request.did, request.recovery_commitment);
-    if !is_signed_by(&record.public_key, &message, request.owner_signature) {
-        return Err(IdentityOpError::BadSignature(format!(
-            "signature over {message:?} does not verify against the key of {}",
-            request.did
-        )));
-    }
+    require_owner(
+        &record,
+        &message,
+        &OwnerSignatures {
+            owner: request.owner_signature,
+            secondary: request.secondary_signature,
+        },
+    )?;
     if request.recovery_commitment == did_from_pubkey_hex(&record.public_key) {
         return Err(IdentityOpError::Invalid(format!(
             "recovery commitment of {} must not be its own signing key",
@@ -132,6 +135,7 @@ mod tests {
                 signature_algorithm: Some("MlDsa65".to_string()),
                 civil_anchors: Vec::new(),
                 recovery_commitment: None,
+                secondary_key: None,
                 vault_entries: vec![phone_copy()],
             })
             .unwrap();
@@ -145,6 +149,7 @@ mod tests {
             &CommitRecoveryRequest {
                 did: &owner.did,
                 recovery_commitment: commitment,
+                secondary_signature: None,
                 owner_signature: &signature,
             },
             50,
@@ -211,6 +216,7 @@ mod tests {
                 &CommitRecoveryRequest {
                     did: &owner.did,
                     recovery_commitment: malformed,
+                    secondary_signature: None,
                     owner_signature: &signature,
                 },
             );

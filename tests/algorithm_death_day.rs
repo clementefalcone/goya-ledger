@@ -6,7 +6,8 @@ use rust_bc::consensus::bft::validator_registry::{RegistryVerifier, ValidatorReg
 use rust_bc::identity::did::did_from_pubkey_hex;
 use rust_bc::identity::dual_signing::{dual_sign, verify_dual};
 use rust_bc::identity::operations::{
-    apply_rotate, check_revoke, revoke_message, rotate_message, IdentityOpError, RotateRequest,
+    apply_rotate, check_revoke, revoke_message, rotate_message, IdentityOpError, OwnerSignatures,
+    RotateRequest,
 };
 use rust_bc::identity::signing::{
     MlDsaSigningProvider, SigningAlgorithm, SigningProvider, SoftwareSigningProvider,
@@ -70,6 +71,7 @@ fn register_did(store: &dyn BlockStore, id: &Identity) {
             signature_algorithm: None,
             civil_anchors: Vec::new(),
             recovery_commitment: None,
+            secondary_key: None,
             vault_entries: Vec::new(),
         })
         .unwrap();
@@ -309,6 +311,9 @@ fn phase3_identity_migration_ed25519_to_mldsa65() {
                 recovery_public_key: &recovery.pubkey_hex,
                 new_recovery_commitment: &next_recovery.did,
                 recovery_signature: &sign(recovery),
+                new_secondary_key: None,
+                current_secondary_signature: None,
+                new_secondary_signature: None,
                 new_key_signature: &sign(&new_key),
             },
             1000,
@@ -328,7 +333,11 @@ fn phase3_identity_migration_ed25519_to_mldsa65() {
                 .unwrap(),
         );
         assert!(matches!(
-            check_revoke(store.as_ref(), &old_id.did, &ed25519_signature),
+            check_revoke(
+                store.as_ref(),
+                &old_id.did,
+                &OwnerSignatures::owner(&ed25519_signature)
+            ),
             Err(IdentityOpError::BadSignature(_))
         ));
     }
@@ -1378,6 +1387,7 @@ fn phase7_migration_during_partition_then_rejoin() {
                 signature_algorithm: None,
                 civil_anchors: Vec::new(),
                 recovery_commitment: None,
+                secondary_key: None,
                 vault_entries: Vec::new(),
             })
             .unwrap();
@@ -1419,6 +1429,9 @@ fn phase7_migration_during_partition_then_rejoin() {
                 recovery_public_key: &recovery.pubkey_hex,
                 new_recovery_commitment: &next_recovery.did,
                 recovery_signature: &sign(&recovery),
+                new_secondary_key: None,
+                current_secondary_signature: None,
+                new_secondary_signature: None,
                 new_key_signature: &sign(&new_key),
             },
             1000,

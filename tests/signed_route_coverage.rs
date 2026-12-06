@@ -4,7 +4,11 @@ use std::path::{Path, PathBuf};
 const SWEEP_TABLE: &str = "tools/arena/scenarios/replay-sweep.json";
 const ROUTE_MACROS: [&str; 4] = ["#[post(\"", "#[put(\"", "#[delete(\"", "#[patch(\""];
 
-const UNSWEPT_SIGNED_HANDLERS: [(&str, &str); 9] = [
+const UNSWEPT_SIGNED_HANDLERS: [(&str, &str); 10] = [
+    (
+        "upgrade_identity",
+        "replaying the same upgrade answers already_hybrid and writes nothing, another key is refused with 409; the Arena cannot sign SLH-DSA yet",
+    ),
     (
         "verify_signature",
         "answers whether a signature verifies, stores nothing",

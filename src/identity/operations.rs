@@ -1,7 +1,7 @@
 use crate::identity::did::{did_from_pubkey_hex, did_matches_pubkey};
 use crate::identity::state_version::{is_retired_key, retire_key};
 use crate::storage::errors::{StorageError, StorageResult};
-use crate::storage::traits::{BlockStore, IdentityRecord};
+use crate::storage::traits::{BlockStore, IdentityRecord, SecondaryKey, SecondaryKeyAlgorithm};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum IdentityOpError {
@@ -33,6 +33,84 @@ pub fn register_message(did: &str, recovery_commitment: Option<&str>) -> String 
         Some(commitment) => format!("identity:register:{did}:{commitment}"),
         None => format!("identity:register:{did}"),
     }
+}
+
+pub fn with_secondary_key(message: String, secondary_key: Option<&SecondaryKey>) -> String {
+    match secondary_key {
+        Some(key) => format!(
+            "{message}:{}:{}",
+            secondary_algorithm_name(key.algorithm),
+            key.public_key
+        ),
+        None => message,
+    }
+}
+
+pub fn upgrade_message(did: &str, secondary_key: &SecondaryKey) -> String {
+    with_secondary_key(format!("identity:upgrade:{did}"), Some(secondary_key))
+}
+
+fn secondary_algorithm_name(algorithm: SecondaryKeyAlgorithm) -> &'static str {
+    match algorithm {
+        SecondaryKeyAlgorithm::SlhDsaShake128f => "SLH-DSA-SHAKE-128f",
+    }
+}
+
+fn is_signed_by_secondary(key: &SecondaryKey, message: &str, signature_hex: &str) -> bool {
+    match key.algorithm {
+        SecondaryKeyAlgorithm::SlhDsaShake128f => crate::signature::verify::verify_slhdsa128f(
+            &key.public_key,
+            message.as_bytes(),
+            signature_hex,
+        ),
+    }
+}
+
+pub struct OwnerSignatures<'a> {
+    pub owner: &'a str,
+    pub secondary: Option<&'a str>,
+}
+
+impl<'a> OwnerSignatures<'a> {
+    pub fn owner(owner: &'a str) -> Self {
+        Self {
+            owner,
+            secondary: None,
+        }
+    }
+}
+
+pub fn require_owner(
+    record: &IdentityRecord,
+    message: &str,
+    signatures: &OwnerSignatures,
+) -> Result<(), IdentityOpError> {
+    require_signature(&record.public_key, message, signatures.owner, &record.did)?;
+    require_secondary(
+        record.secondary_key.as_ref(),
+        message,
+        signatures.secondary,
+        &record.did,
+    )
+}
+
+fn require_secondary(
+    secondary_key: Option<&SecondaryKey>,
+    message: &str,
+    secondary_signature: Option<&str>,
+    signer: &str,
+) -> Result<(), IdentityOpError> {
+    let Some(key) = secondary_key else {
+        return Ok(());
+    };
+    if secondary_signature.is_some_and(|signature| is_signed_by_secondary(key, message, signature))
+    {
+        return Ok(());
+    }
+    Err(IdentityOpError::BadSignature(format!(
+        "{signer} is hybrid: {message:?} also needs a valid {} signature",
+        secondary_algorithm_name(key.algorithm)
+    )))
 }
 
 pub fn revoke_message(did: &str) -> String {
@@ -94,7 +172,7 @@ fn is_registered_before_signatures_were_required(record: &IdentityRecord) -> boo
 pub fn check_register(
     store: &dyn BlockStore,
     record: &IdentityRecord,
-    owner_signature: Option<&str>,
+    signatures: Option<&OwnerSignatures>,
 ) -> Result<Change, IdentityOpError> {
     if !did_matches_pubkey(&record.did, &record.public_key) {
         return Err(IdentityOpError::Invalid(format!(
@@ -120,13 +198,18 @@ pub fn check_register(
             record.did
         )));
     }
-    match owner_signature {
-        Some(signature) => require_signature(
-            &record.public_key,
-            &register_message(&record.did, record.recovery_commitment.as_deref()),
-            signature,
-            &record.did,
-        )?,
+    if record.secondary_key.is_some() && !is_ml_dsa_key(&record.public_key) {
+        return Err(IdentityOpError::Invalid(format!(
+            "hybrid identity {} needs an ML-DSA-65 primary key",
+            record.did
+        )));
+    }
+    let message = with_secondary_key(
+        register_message(&record.did, record.recovery_commitment.as_deref()),
+        record.secondary_key.as_ref(),
+    );
+    match signatures {
+        Some(signatures) => require_owner(record, &message, signatures)?,
         None if is_registered_before_signatures_were_required(record) => {}
         None => {
             return Err(IdentityOpError::BadSignature(format!(
@@ -148,15 +231,10 @@ pub fn check_register(
 pub fn check_revoke(
     store: &dyn BlockStore,
     did: &str,
-    owner_signature: &str,
+    signatures: &OwnerSignatures,
 ) -> Result<Change, IdentityOpError> {
     let record = read_existing(store, did)?;
-    require_signature(
-        &record.public_key,
-        &revoke_message(did),
-        owner_signature,
-        did,
-    )?;
+    require_owner(&record, &revoke_message(did), signatures)?;
     if record.status == "revoked" {
         return Ok(Change::AlreadyApplied);
     }
@@ -170,6 +248,9 @@ pub struct RotateRequest<'a> {
     pub new_recovery_commitment: &'a str,
     pub recovery_signature: &'a str,
     pub new_key_signature: &'a str,
+    pub new_secondary_key: Option<&'a SecondaryKey>,
+    pub current_secondary_signature: Option<&'a str>,
+    pub new_secondary_signature: Option<&'a str>,
 }
 
 pub fn check_rotate(
@@ -179,8 +260,15 @@ pub fn check_rotate(
     let record = read_existing(store, request.did)?;
     if record.public_key == request.new_public_key
         && record.recovery_commitment.as_deref() == Some(request.new_recovery_commitment)
+        && record.secondary_key.as_ref() == request.new_secondary_key
     {
         return Ok(Change::AlreadyApplied);
+    }
+    if record.secondary_key.is_some() != request.new_secondary_key.is_some() {
+        return Err(IdentityOpError::Invalid(format!(
+            "identity {} must rotate with a second key exactly when it already has one; a classical identity gains it only by upgrade",
+            request.did
+        )));
     }
     if record.status != "active" && record.status != "revoked" {
         return Err(IdentityOpError::Conflict(format!(
@@ -218,21 +306,38 @@ pub fn check_rotate(
     }
     let current_key_id = did_from_pubkey_hex(&record.public_key);
     let new_key_id = did_from_pubkey_hex(request.new_public_key);
-    for key_id in [new_key_id.as_str(), request.new_recovery_commitment] {
+    let current_secondary_id = record
+        .secondary_key
+        .as_ref()
+        .map(|key| did_from_pubkey_hex(&key.public_key));
+    let new_secondary_id = request
+        .new_secondary_key
+        .map(|key| did_from_pubkey_hex(&key.public_key));
+    for key_id in [new_key_id.as_str(), request.new_recovery_commitment]
+        .into_iter()
+        .chain(new_secondary_id.as_deref())
+    {
         let is_retired = is_retired_key(store, request.did, key_id).map_err(|e| {
             IdentityOpError::Conflict(format!("reading retired keys of {}: {e}", request.did))
         })?;
-        if is_retired || key_id == request.did || key_id == current_key_id {
+        if is_retired
+            || key_id == request.did
+            || key_id == current_key_id
+            || current_secondary_id.as_deref() == Some(key_id)
+        {
             return Err(IdentityOpError::Conflict(format!(
                 "key {key_id} already served identity {}; a rotation only brings keys it never used",
                 request.did
             )));
         }
     }
-    let message = rotate_message(
-        request.did,
-        request.new_public_key,
-        request.new_recovery_commitment,
+    let message = with_secondary_key(
+        rotate_message(
+            request.did,
+            request.new_public_key,
+            request.new_recovery_commitment,
+        ),
+        request.new_secondary_key,
     );
     require_signature(
         request.recovery_public_key,
@@ -246,15 +351,107 @@ pub fn check_rotate(
         request.new_key_signature,
         &format!("the new key of {}", request.did),
     )?;
+    require_secondary(
+        record.secondary_key.as_ref(),
+        &message,
+        request.current_secondary_signature,
+        &format!("the current second key of {}", request.did),
+    )?;
+    require_secondary(
+        request.new_secondary_key,
+        &message,
+        request.new_secondary_signature,
+        &format!("the new second key of {}", request.did),
+    )?;
     Ok(Change::Write)
+}
+
+fn is_ml_dsa_key(public_key_hex: &str) -> bool {
+    crate::signature::verify::infer_algorithm_from_key(public_key_hex)
+        == Some(crate::identity::signing::SigningAlgorithm::MlDsa65)
+}
+
+pub struct UpgradeRequest<'a> {
+    pub did: &'a str,
+    pub secondary_key: &'a SecondaryKey,
+    pub signatures: OwnerSignatures<'a>,
+}
+
+pub fn check_upgrade(
+    store: &dyn BlockStore,
+    request: &UpgradeRequest,
+) -> Result<Change, IdentityOpError> {
+    let record = read_existing(store, request.did)?;
+    match &record.secondary_key {
+        Some(key) if key == request.secondary_key => return Ok(Change::AlreadyApplied),
+        Some(_) => {
+            return Err(IdentityOpError::Conflict(format!(
+                "identity {} is already hybrid; its second key changes only by rotation",
+                request.did
+            )))
+        }
+        None => {}
+    }
+    if record.status != "active" {
+        return Err(IdentityOpError::Conflict(format!(
+            "identity {} is {}; only active identities upgrade",
+            request.did, record.status
+        )));
+    }
+    if !is_ml_dsa_key(&record.public_key) {
+        return Err(IdentityOpError::Invalid(format!(
+            "identity {} is not ML-DSA-65; classical identities are frozen",
+            request.did
+        )));
+    }
+    let key_id = did_from_pubkey_hex(&request.secondary_key.public_key);
+    let is_retired = is_retired_key(store, request.did, &key_id).map_err(|e| {
+        IdentityOpError::Conflict(format!("reading retired keys of {}: {e}", request.did))
+    })?;
+    if is_retired || key_id == request.did {
+        return Err(IdentityOpError::Conflict(format!(
+            "key {key_id} already served identity {}",
+            request.did
+        )));
+    }
+    let message = upgrade_message(request.did, request.secondary_key);
+    require_signature(
+        &record.public_key,
+        &message,
+        request.signatures.owner,
+        request.did,
+    )?;
+    require_secondary(
+        Some(request.secondary_key),
+        &message,
+        request.signatures.secondary,
+        request.did,
+    )?;
+    Ok(Change::Write)
+}
+
+pub fn apply_upgrade(
+    store: &dyn BlockStore,
+    request: &UpgradeRequest,
+    upgraded_at: u64,
+) -> StorageResult<()> {
+    if check_upgrade(store, request)? == Change::AlreadyApplied {
+        return Ok(());
+    }
+    let record = store.read_identity(request.did)?;
+    store.write_identity(&IdentityRecord {
+        secondary_key: Some(request.secondary_key.clone()),
+        updated_at: upgraded_at,
+        ..record
+    })
 }
 
 pub fn apply_register(
     store: &dyn BlockStore,
     record: &IdentityRecord,
-    owner_signature: Option<&str>,
+    signatures: Option<&OwnerSignatures>,
 ) -> StorageResult<()> {
-    if check_register(store, record, owner_signature)? == Change::AlreadyApplied {
+    if check_register(store, record, signatures)? == Change::AlreadyApplied {
         return Ok(());
     }
     store.write_identity(record)
@@ -264,9 +461,9 @@ pub fn apply_revoke(
     store: &dyn BlockStore,
     did: &str,
     revoked_at: u64,
-    owner_signature: &str,
+    signatures: &OwnerSignatures,
 ) -> StorageResult<()> {
-    if check_revoke(store, did, owner_signature)? == Change::AlreadyApplied {
+    if check_revoke(store, did, signatures)? == Change::AlreadyApplied {
         return Ok(());
     }
     let record = store.read_identity(did)?;
@@ -290,10 +487,14 @@ pub fn apply_rotate(
     if let Some(commitment) = &record.recovery_commitment {
         retire_key(store, request.did, commitment)?;
     }
+    if let Some(key) = &record.secondary_key {
+        retire_key(store, request.did, &did_from_pubkey_hex(&key.public_key))?;
+    }
     let new_algorithm = crate::signature::verify::infer_algorithm_from_key(request.new_public_key);
     store.write_identity(&IdentityRecord {
         public_key: request.new_public_key.to_string(),
         recovery_commitment: Some(request.new_recovery_commitment.to_string()),
+        secondary_key: request.new_secondary_key.cloned(),
         status: "active".to_string(),
         updated_at: rotated_at,
         signature_algorithm: new_algorithm.map(|algorithm| format!("{algorithm:?}")),
@@ -374,13 +575,19 @@ mod tests {
                 signature_algorithm: None,
                 civil_anchors: Vec::new(),
                 recovery_commitment: None,
+                secondary_key: None,
                 vault_entries: Vec::new(),
             }
         }
 
         fn register_on(&self, store: &dyn BlockStore) {
             let signature = self.sign(&register_message(&self.did, None));
-            apply_register(store, &self.record(), Some(&signature)).unwrap();
+            apply_register(
+                store,
+                &self.record(),
+                Some(&OwnerSignatures::owner(&signature)),
+            )
+            .unwrap();
         }
     }
 
@@ -413,6 +620,9 @@ mod tests {
                 recovery_public_key: &self.recovery_public_key,
                 new_recovery_commitment: &self.new_recovery_commitment,
                 recovery_signature: &self.recovery_signature,
+                new_secondary_key: None,
+                current_secondary_signature: None,
+                new_secondary_signature: None,
                 new_key_signature: &self.new_key_signature,
             }
         }
@@ -424,7 +634,7 @@ mod tests {
             ..owner.record()
         };
         let signature = owner.sign(&register_message(&owner.did, Some(&recovery.did)));
-        apply_register(store, &record, Some(&signature)).unwrap();
+        apply_register(store, &record, Some(&OwnerSignatures::owner(&signature))).unwrap();
     }
 
     #[test]
@@ -450,7 +660,11 @@ mod tests {
         let owner = Owner::ed25519();
         let attacker = Owner::ed25519();
         let forged = attacker.sign(&register_message(&owner.did, None));
-        let result = apply_register(&store, &owner.record(), Some(&forged));
+        let result = apply_register(
+            &store,
+            &owner.record(),
+            Some(&OwnerSignatures::owner(&forged)),
+        );
         assert!(result.is_err());
         assert!(store.read_identity(&owner.did).is_err());
     }
@@ -465,7 +679,9 @@ mod tests {
             ..victim.record()
         };
         let signature = attacker.sign(&register_message(&victim.did, None));
-        assert!(apply_register(&store, &record, Some(&signature)).is_err());
+        assert!(
+            apply_register(&store, &record, Some(&OwnerSignatures::owner(&signature))).is_err()
+        );
     }
 
     #[test]
@@ -478,7 +694,7 @@ mod tests {
         };
         let signature = owner.sign(&register_message(&owner.did, None));
         assert!(matches!(
-            check_register(&store, &record, Some(&signature)),
+            check_register(&store, &record, Some(&OwnerSignatures::owner(&signature))),
             Err(IdentityOpError::Invalid(_))
         ));
     }
@@ -496,7 +712,7 @@ mod tests {
         };
         let signature = owner.sign(&register_message(&owner.did, None));
         assert!(matches!(
-            check_register(&store, &record, Some(&signature)),
+            check_register(&store, &record, Some(&OwnerSignatures::owner(&signature))),
             Err(IdentityOpError::Invalid(_))
         ));
     }
@@ -521,7 +737,7 @@ mod tests {
         };
         let signature = owner.sign(&register_message(&owner.did, None));
         assert!(matches!(
-            check_register(&store, &altered, Some(&signature)),
+            check_register(&store, &altered, Some(&OwnerSignatures::owner(&signature))),
             Err(IdentityOpError::Conflict(_))
         ));
     }
@@ -532,7 +748,7 @@ mod tests {
         let owner = Owner::ml_dsa();
         owner.register_on(&store);
         let signature = owner.sign(&revoke_message(&owner.did));
-        apply_revoke(&store, &owner.did, 500, &signature).unwrap();
+        apply_revoke(&store, &owner.did, 500, &OwnerSignatures::owner(&signature)).unwrap();
         let record = store.read_identity(&owner.did).unwrap();
         assert_eq!(record.status, "revoked");
         assert_eq!(record.updated_at, 500);
@@ -546,7 +762,7 @@ mod tests {
         owner.register_on(&store);
         let forged = thief.sign(&revoke_message(&owner.did));
         assert!(matches!(
-            check_revoke(&store, &owner.did, &forged),
+            check_revoke(&store, &owner.did, &OwnerSignatures::owner(&forged)),
             Err(IdentityOpError::BadSignature(_))
         ));
         assert_eq!(store.read_identity(&owner.did).unwrap().status, "active");
@@ -558,7 +774,7 @@ mod tests {
         let owner = Owner::ed25519();
         let signature = owner.sign(&revoke_message(&owner.did));
         assert!(matches!(
-            check_revoke(&store, &owner.did, &signature),
+            check_revoke(&store, &owner.did, &OwnerSignatures::owner(&signature)),
             Err(IdentityOpError::NotFound(_))
         ));
     }
@@ -569,8 +785,8 @@ mod tests {
         let owner = Owner::ed25519();
         owner.register_on(&store);
         let signature = owner.sign(&revoke_message(&owner.did));
-        apply_revoke(&store, &owner.did, 500, &signature).unwrap();
-        apply_revoke(&store, &owner.did, 900, &signature).unwrap();
+        apply_revoke(&store, &owner.did, 500, &OwnerSignatures::owner(&signature)).unwrap();
+        apply_revoke(&store, &owner.did, 900, &OwnerSignatures::owner(&signature)).unwrap();
         assert_eq!(store.read_identity(&owner.did).unwrap().updated_at, 500);
     }
 
@@ -636,7 +852,13 @@ mod tests {
         let owner = Owner::ml_dsa();
         owner.register_on(&store);
         let revocation = owner.sign(&revoke_message(&owner.did));
-        apply_revoke(&store, &owner.did, 500, &revocation).unwrap();
+        apply_revoke(
+            &store,
+            &owner.did,
+            500,
+            &OwnerSignatures::owner(&revocation),
+        )
+        .unwrap();
         assert!(!key_controls_did(&store, &owner.did, &owner.public_key));
     }
 
@@ -651,7 +873,11 @@ mod tests {
         };
         let signature_without_commitment = owner.sign(&register_message(&owner.did, None));
         assert!(matches!(
-            check_register(&store, &record, Some(&signature_without_commitment)),
+            check_register(
+                &store,
+                &record,
+                Some(&OwnerSignatures::owner(&signature_without_commitment))
+            ),
             Err(IdentityOpError::BadSignature(_))
         ));
     }
@@ -666,7 +892,7 @@ mod tests {
         };
         let signature = owner.sign(&register_message(&owner.did, Some(&owner.did)));
         assert!(matches!(
-            check_register(&store, &record, Some(&signature)),
+            check_register(&store, &record, Some(&OwnerSignatures::owner(&signature))),
             Err(IdentityOpError::Invalid(_))
         ));
     }
@@ -714,7 +940,11 @@ mod tests {
         .unwrap();
         let stolen_key_revocation = owner.sign(&revoke_message(&owner.did));
         assert!(matches!(
-            check_revoke(&store, &owner.did, &stolen_key_revocation),
+            check_revoke(
+                &store,
+                &owner.did,
+                &OwnerSignatures::owner(&stolen_key_revocation)
+            ),
             Err(IdentityOpError::BadSignature(_))
         ));
     }
@@ -838,7 +1068,13 @@ mod tests {
         );
         register_with_recovery(&store, &owner, &recovery);
         let revocation = owner.sign(&revoke_message(&owner.did));
-        apply_revoke(&store, &owner.did, 500, &revocation).unwrap();
+        apply_revoke(
+            &store,
+            &owner.did,
+            500,
+            &OwnerSignatures::owner(&revocation),
+        )
+        .unwrap();
         apply_rotate(
             &store,
             &Rotation::signed(&owner, &recovery, &successor, &next).request(),
@@ -892,7 +1128,13 @@ mod tests {
         let (owner, recovery, next) = (Owner::ml_dsa(), Owner::ml_dsa(), Owner::ml_dsa());
         register_with_recovery(&store, &owner, &recovery);
         let revocation = owner.sign(&revoke_message(&owner.did));
-        apply_revoke(&store, &owner.did, 500, &revocation).unwrap();
+        apply_revoke(
+            &store,
+            &owner.did,
+            500,
+            &OwnerSignatures::owner(&revocation),
+        )
+        .unwrap();
         let same_key = Rotation::signed(&owner, &recovery, &owner, &next);
         assert!(matches!(
             check_rotate(&store, &same_key.request()),
@@ -911,11 +1153,17 @@ mod tests {
         );
         register_with_recovery(&store, &owner, &recovery);
         let revocation = owner.sign(&revoke_message(&owner.did));
-        apply_revoke(&store, &owner.did, 500, &revocation).unwrap();
+        apply_revoke(
+            &store,
+            &owner.did,
+            500,
+            &OwnerSignatures::owner(&revocation),
+        )
+        .unwrap();
         let recovered = Rotation::signed(&owner, &recovery, &successor, &next);
         apply_rotate(&store, &recovered.request(), 700).unwrap();
         assert!(matches!(
-            check_revoke(&store, &owner.did, &revocation),
+            check_revoke(&store, &owner.did, &OwnerSignatures::owner(&revocation)),
             Err(IdentityOpError::BadSignature(_))
         ));
     }
@@ -948,5 +1196,282 @@ mod tests {
         let store = MemoryStore::new();
         let owner = Owner::ed25519();
         assert!(apply_register(&store, &owner.record(), None).is_err());
+    }
+
+    struct SecondKey {
+        keypair: pqc_crypto_module::slhdsa::SlhDsaKeyPair,
+        key: SecondaryKey,
+    }
+
+    impl SecondKey {
+        fn generate() -> Self {
+            let keypair = pqc_crypto_module::slhdsa::generate_keypair_128f_raw();
+            let key = SecondaryKey {
+                algorithm: SecondaryKeyAlgorithm::SlhDsaShake128f,
+                public_key: hex::encode(keypair.public_key.as_bytes()),
+            };
+            Self { keypair, key }
+        }
+
+        fn sign(&self, message: &str) -> String {
+            hex::encode(
+                pqc_crypto_module::slhdsa::sign_message_128f_raw(
+                    &self.keypair.private_key,
+                    message.as_bytes(),
+                )
+                .unwrap()
+                .as_bytes(),
+            )
+        }
+    }
+
+    struct UpgradeSignatures {
+        owner: String,
+        secondary: Option<String>,
+    }
+
+    impl UpgradeSignatures {
+        fn by(did: &str, key: &SecondKey, owner: &Owner, secondary: Option<&SecondKey>) -> Self {
+            let message = upgrade_message(did, &key.key);
+            Self {
+                owner: owner.sign(&message),
+                secondary: secondary.map(|signer| signer.sign(&message)),
+            }
+        }
+
+        fn request<'a>(&'a self, did: &'a str, key: &'a SecondKey) -> UpgradeRequest<'a> {
+            UpgradeRequest {
+                did,
+                secondary_key: &key.key,
+                signatures: OwnerSignatures {
+                    owner: &self.owner,
+                    secondary: self.secondary.as_deref(),
+                },
+            }
+        }
+    }
+
+    fn hybrid_owner(store: &MemoryStore) -> (Owner, SecondKey) {
+        let owner = Owner::ml_dsa();
+        owner.register_on(store);
+        let second = SecondKey::generate();
+        let signatures = UpgradeSignatures::by(&owner.did, &second, &owner, Some(&second));
+        apply_upgrade(store, &signatures.request(&owner.did, &second), 50).unwrap();
+        (owner, second)
+    }
+
+    fn is_bad_signature(result: Result<Change, IdentityOpError>) -> bool {
+        matches!(result, Err(IdentityOpError::BadSignature(_)))
+    }
+
+    #[test]
+    fn an_identity_turns_hybrid_once_with_both_keys_and_never_switches_its_second_key() {
+        let store = MemoryStore::new();
+        let owner = Owner::ml_dsa();
+        owner.register_on(&store);
+        let second = SecondKey::generate();
+        let stranger = SecondKey::generate();
+        let upgrade = |key: &SecondKey, signer: &Owner, secondary: Option<&SecondKey>| {
+            let signatures = UpgradeSignatures::by(&owner.did, key, signer, secondary);
+            check_upgrade(&store, &signatures.request(&owner.did, key))
+        };
+
+        assert!(is_bad_signature(upgrade(&second, &owner, Some(&stranger))));
+        assert!(is_bad_signature(upgrade(
+            &second,
+            &Owner::ml_dsa(),
+            Some(&second)
+        )));
+        assert!(is_bad_signature(upgrade(&second, &owner, None)));
+        let signatures = UpgradeSignatures::by(&owner.did, &second, &owner, Some(&second));
+        apply_upgrade(&store, &signatures.request(&owner.did, &second), 50).unwrap();
+        assert_eq!(
+            store.read_identity(&owner.did).unwrap().secondary_key,
+            Some(second.key.clone())
+        );
+
+        assert_eq!(
+            upgrade(&second, &owner, Some(&second)),
+            Ok(Change::AlreadyApplied)
+        );
+        let other = SecondKey::generate();
+        assert!(matches!(
+            upgrade(&other, &owner, Some(&other)),
+            Err(IdentityOpError::Conflict(_))
+        ));
+
+        let classical = Owner::ed25519();
+        classical.register_on(&store);
+        let classical_upgrade =
+            UpgradeSignatures::by(&classical.did, &other, &classical, Some(&other));
+        assert!(matches!(
+            check_upgrade(&store, &classical_upgrade.request(&classical.did, &other)),
+            Err(IdentityOpError::Invalid(_))
+        ));
+    }
+
+    #[test]
+    fn a_hybrid_identity_refuses_critical_operations_signed_by_ml_dsa_alone() {
+        let store = MemoryStore::new();
+        let (owner, second) = hybrid_owner(&store);
+        let stranger = SecondKey::generate();
+        let revoke = revoke_message(&owner.did);
+        let commitment = Owner::ml_dsa().did;
+        let commit =
+            crate::identity::recovery_commitment::commit_recovery_message(&owner.did, &commitment);
+        let revoke_entry =
+            crate::identity::vault_entries::revoke_vault_entry_message(&owner.did, "aa01");
+
+        for secondary in [None, Some(stranger.sign(&revoke))] {
+            assert!(is_bad_signature(check_revoke(
+                &store,
+                &owner.did,
+                &OwnerSignatures {
+                    owner: &owner.sign(&revoke),
+                    secondary: secondary.as_deref()
+                },
+            )));
+        }
+        assert!(is_bad_signature(
+            crate::identity::recovery_commitment::check_commit_recovery(
+                &store,
+                &crate::identity::recovery_commitment::CommitRecoveryRequest {
+                    did: &owner.did,
+                    recovery_commitment: &commitment,
+                    owner_signature: &owner.sign(&commit),
+                    secondary_signature: None,
+                },
+            )
+        ));
+        let vault_revocation = |secondary: Option<&str>| {
+            crate::identity::vault_entries::check_revoke_vault_entry(
+                &store,
+                &crate::identity::vault_entries::RevokeVaultEntryRequest {
+                    did: &owner.did,
+                    entry_id: "aa01",
+                    revoked_at: 60,
+                    owner_signature: &owner.sign(&revoke_entry),
+                    secondary_signature: secondary,
+                },
+            )
+        };
+        assert!(is_bad_signature(vault_revocation(None)));
+        assert!(matches!(
+            vault_revocation(Some(&second.sign(&revoke_entry))),
+            Err(IdentityOpError::NotFound(_))
+        ));
+
+        assert_eq!(
+            check_revoke(
+                &store,
+                &owner.did,
+                &OwnerSignatures {
+                    owner: &owner.sign(&revoke),
+                    secondary: Some(&second.sign(&revoke))
+                },
+            ),
+            Ok(Change::Write)
+        );
+    }
+
+    #[test]
+    fn a_hybrid_registration_is_bound_to_its_second_key() {
+        let store = MemoryStore::new();
+        let owner = Owner::ml_dsa();
+        let second = SecondKey::generate();
+        let thief = SecondKey::generate();
+        let record = IdentityRecord {
+            secondary_key: Some(second.key.clone()),
+            ..owner.record()
+        };
+        let message = with_secondary_key(register_message(&owner.did, None), Some(&second.key));
+        let register = |record: &IdentityRecord, owner_signature: &str, secondary: Option<&str>| {
+            check_register(
+                &store,
+                record,
+                Some(&OwnerSignatures {
+                    owner: owner_signature,
+                    secondary,
+                }),
+            )
+        };
+
+        assert!(is_bad_signature(register(
+            &record,
+            &owner.sign(&register_message(&owner.did, None)),
+            Some(&second.sign(&message))
+        )));
+        assert!(is_bad_signature(register(
+            &record,
+            &owner.sign(&message),
+            None
+        )));
+        let stolen = IdentityRecord {
+            secondary_key: Some(thief.key.clone()),
+            ..owner.record()
+        };
+        assert!(is_bad_signature(register(
+            &stolen,
+            &owner.sign(&message),
+            Some(&thief.sign(&message))
+        )));
+        assert_eq!(
+            register(&record, &owner.sign(&message), Some(&second.sign(&message))),
+            Ok(Change::Write)
+        );
+    }
+
+    #[test]
+    fn a_hybrid_identity_rotates_both_keys_with_its_current_second_key() {
+        let store = MemoryStore::new();
+        let recovery = Owner::ml_dsa();
+        let (owner, second) = hybrid_owner(&store);
+        let commit = crate::identity::recovery_commitment::commit_recovery_message(
+            &owner.did,
+            &recovery.did,
+        );
+        crate::identity::recovery_commitment::apply_commit_recovery(
+            &store,
+            &crate::identity::recovery_commitment::CommitRecoveryRequest {
+                did: &owner.did,
+                recovery_commitment: &recovery.did,
+                owner_signature: &owner.sign(&commit),
+                secondary_signature: Some(&second.sign(&commit)),
+            },
+            70,
+        )
+        .unwrap();
+        let successor = Owner::ml_dsa();
+        let next = Owner::ml_dsa();
+        let new_second = SecondKey::generate();
+        let rotation = |new_secondary: Option<&SecondKey>, current_signer: Option<&SecondKey>| {
+            let message = with_secondary_key(
+                rotate_message(&owner.did, &successor.public_key, &next.did),
+                new_secondary.map(|key| &key.key),
+            );
+            let current_signature = current_signer.map(|key| key.sign(&message));
+            let new_signature = new_secondary.map(|key| key.sign(&message));
+            let request = RotateRequest {
+                did: &owner.did,
+                new_public_key: &successor.public_key,
+                recovery_public_key: &recovery.public_key,
+                new_recovery_commitment: &next.did,
+                recovery_signature: &recovery.sign(&message),
+                new_key_signature: &successor.sign(&message),
+                new_secondary_key: new_secondary.map(|key| &key.key),
+                current_secondary_signature: current_signature.as_deref(),
+                new_secondary_signature: new_signature.as_deref(),
+            };
+            apply_rotate(&store, &request, 80)
+        };
+
+        assert!(rotation(None, Some(&second)).is_err());
+        assert!(rotation(Some(&new_second), None).is_err());
+        assert!(rotation(Some(&new_second), Some(&SecondKey::generate())).is_err());
+        assert!(rotation(Some(&second), Some(&second)).is_err());
+        rotation(Some(&new_second), Some(&second)).unwrap();
+        let rotated = store.read_identity(&owner.did).unwrap();
+        assert_eq!(rotated.public_key, successor.public_key);
+        assert_eq!(rotated.secondary_key, Some(new_second.key.clone()));
     }
 }

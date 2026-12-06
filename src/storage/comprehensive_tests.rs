@@ -78,6 +78,7 @@ mod comprehensive_storage_tests {
             signature_algorithm: None,
             civil_anchors: Vec::new(),
             recovery_commitment: None,
+            secondary_key: None,
             vault_entries: Vec::new(),
         };
         assert!(store.write_identity(&identity).is_ok());
@@ -170,6 +171,7 @@ mod comprehensive_storage_tests {
             signature_algorithm: None,
             civil_anchors: Vec::new(),
             recovery_commitment: None,
+            secondary_key: None,
             vault_entries: Vec::new(),
         };
         assert!(store.write_identity(&identity).is_ok());
@@ -560,6 +562,7 @@ mod comprehensive_storage_tests {
             signature_algorithm: None,
             civil_anchors: Vec::new(),
             recovery_commitment: None,
+            secondary_key: None,
             vault_entries: Vec::new(),
         };
         assert!(store.write_identity(&identity).is_ok());
@@ -723,6 +726,7 @@ mod comprehensive_storage_tests {
             signature_algorithm: None,
             civil_anchors: Vec::new(),
             recovery_commitment: None,
+            secondary_key: None,
             vault_entries: Vec::new(),
         };
         assert!(store.write_identity(&identity).is_ok());
@@ -741,6 +745,7 @@ mod comprehensive_storage_tests {
             signature_algorithm: None,
             civil_anchors: Vec::new(),
             recovery_commitment: None,
+            secondary_key: None,
             vault_entries: Vec::new(),
         };
         assert!(store.write_identity(&identity).is_ok());

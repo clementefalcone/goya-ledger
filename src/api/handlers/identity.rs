@@ -216,8 +216,15 @@ pub async fn revoke_identity(
     let store = get_channel_store(&state, channel)?;
 
     super::validation::require_post_quantum_owner(store.as_ref(), &did)?;
-    let change = operations::check_revoke(store.as_ref(), &did, &body.signature)
-        .map_err(identity_op_error)?;
+    let change = operations::check_revoke(
+        store.as_ref(),
+        &did,
+        &operations::OwnerSignatures {
+            owner: &body.signature,
+            secondary: body.secondary_signature.as_deref(),
+        },
+    )
+    .map_err(identity_op_error)?;
     if change == operations::Change::AlreadyApplied {
         return Ok(HttpResponse::Ok().json(ApiResponse::success(
             serde_json::json!({ "did": did, "status": "already_revoked" }),
@@ -234,6 +241,7 @@ pub async fn revoke_identity(
         TxPayload::RevokeIdentity {
             did: did.clone(),
             revoked_at: now,
+            secondary_signature: body.secondary_signature.clone(),
             owner_signature: body.signature.clone(),
         },
     )
@@ -290,11 +298,75 @@ pub struct RotateKeyRequest {
     pub new_recovery_commitment: String,
     pub recovery_signature: String,
     pub new_key_signature: String,
+    #[serde(default)]
+    pub new_secondary_key: Option<crate::storage::traits::SecondaryKey>,
+    #[serde(default)]
+    pub current_secondary_signature: Option<String>,
+    #[serde(default)]
+    pub new_secondary_signature: Option<String>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct UpgradeIdentityRequest {
+    pub secondary_key: crate::storage::traits::SecondaryKey,
+    pub signature: String,
+    pub secondary_signature: String,
+}
+
+#[post("/identity/{did}/upgrade")]
+pub async fn upgrade_identity(
+    state: web::Data<AppState>,
+    path: web::Path<String>,
+    body: web::Json<UpgradeIdentityRequest>,
+    req: HttpRequest,
+) -> ApiResult<HttpResponse> {
+    let did = path.into_inner();
+    let trace_id = uuid::Uuid::new_v4().to_string();
+    let channel = channel_id_from_req(&req);
+    let store = get_channel_store(&state, channel)?;
+    let request = operations::UpgradeRequest {
+        did: &did,
+        secondary_key: &body.secondary_key,
+        signatures: operations::OwnerSignatures {
+            owner: &body.signature,
+            secondary: Some(&body.secondary_signature),
+        },
+    };
+    let change = operations::check_upgrade(store.as_ref(), &request).map_err(identity_op_error)?;
+    if change == operations::Change::AlreadyApplied {
+        return Ok(HttpResponse::Ok().json(ApiResponse::success(
+            serde_json::json!({ "did": did, "status": "already_hybrid" }),
+            trace_id,
+        )));
+    }
+
+    let now = now_secs();
+    commit_ledger_op(
+        &state,
+        store.as_ref(),
+        channel,
+        &did,
+        TxPayload::UpgradeIdentity {
+            did: did.clone(),
+            secondary_key: body.secondary_key.clone(),
+            upgraded_at: now,
+            owner_signature: body.signature.clone(),
+            secondary_signature: body.secondary_signature.clone(),
+        },
+    )
+    .await?;
+
+    Ok(HttpResponse::Ok().json(ApiResponse::success(
+        serde_json::json!({ "did": did, "status": "hybrid", "upgraded_at": now }),
+        trace_id,
+    )))
 }
 
 #[derive(Debug, serde::Deserialize)]
 pub struct OwnerActionRequest {
     pub signature: String,
+    #[serde(default)]
+    pub secondary_signature: Option<String>,
 }
 
 #[post("/identity/{did}/rotate")]
@@ -317,6 +389,9 @@ pub async fn rotate_key(
         new_recovery_commitment: &body.new_recovery_commitment,
         recovery_signature: &body.recovery_signature,
         new_key_signature: &body.new_key_signature,
+        new_secondary_key: body.new_secondary_key.as_ref(),
+        current_secondary_signature: body.current_secondary_signature.as_deref(),
+        new_secondary_signature: body.new_secondary_signature.as_deref(),
     };
     let change = operations::check_rotate(store.as_ref(), &request).map_err(identity_op_error)?;
     if change == operations::Change::AlreadyApplied {
@@ -339,6 +414,9 @@ pub async fn rotate_key(
             new_recovery_commitment: body.new_recovery_commitment.clone(),
             rotated_at: now,
             recovery_signature: body.recovery_signature.clone(),
+            new_secondary_key: body.new_secondary_key.clone(),
+            current_secondary_signature: body.current_secondary_signature.clone(),
+            new_secondary_signature: body.new_secondary_signature.clone(),
             new_key_signature: body.new_key_signature.clone(),
         },
     )
@@ -362,6 +440,8 @@ pub struct RegisterIdentityRequest {
     #[serde(flatten)]
     pub record: crate::storage::traits::IdentityRecord,
     pub signature: String,
+    #[serde(default)]
+    pub secondary_signature: Option<String>,
 }
 
 /// POST /api/v1/store/identities — persiste un IdentityRecord en el store.
@@ -371,15 +451,26 @@ pub async fn store_write_identity(
     body: web::Json<RegisterIdentityRequest>,
     req: HttpRequest,
 ) -> ApiResult<HttpResponse> {
-    let RegisterIdentityRequest { record, signature } = body.into_inner();
+    let RegisterIdentityRequest {
+        record,
+        signature,
+        secondary_signature,
+    } = body.into_inner();
     super::validation::validate_store_identity(&record)?;
     super::validation::require_post_quantum_key("public_key", &record.public_key)?;
     let trace_id = uuid::Uuid::new_v4().to_string();
     let _channel = channel_id_from_req(&req);
     enforce_channel_membership(&state, _channel, &req)?;
     let store = get_channel_store(&state, _channel)?;
-    let change = operations::check_register(store.as_ref(), &record, Some(&signature))
-        .map_err(identity_op_error)?;
+    let change = operations::check_register(
+        store.as_ref(),
+        &record,
+        Some(&operations::OwnerSignatures {
+            owner: &signature,
+            secondary: secondary_signature.as_deref(),
+        }),
+    )
+    .map_err(identity_op_error)?;
     if change == operations::Change::AlreadyApplied {
         return Err(ApiError::Conflict {
             reason: format!("identity {} already registered", record.did),
@@ -392,6 +483,7 @@ pub async fn store_write_identity(
         &record.did,
         TxPayload::RegisterIdentity {
             record: record.clone(),
+            secondary_signature,
             owner_signature: Some(signature),
         },
     )
@@ -781,6 +873,7 @@ mod tests {
             signature_algorithm: None,
             civil_anchors: Vec::new(),
             recovery_commitment: None,
+            secondary_key: None,
             vault_entries: Vec::new(),
         }
     }
@@ -810,6 +903,7 @@ mod tests {
                     &record.did,
                     TxPayload::RegisterIdentity {
                         record: record.clone(),
+                        secondary_signature: None,
                         owner_signature: Some(signature),
                     },
                 )

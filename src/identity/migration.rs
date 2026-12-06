@@ -85,6 +85,7 @@ mod tests {
             signature_algorithm: None,
             civil_anchors: Vec::new(),
             recovery_commitment: None,
+            secondary_key: None,
             vault_entries: Vec::new(),
         }
     }
@@ -119,6 +120,7 @@ mod tests {
             signature_algorithm: None,
             civil_anchors: Vec::new(),
             recovery_commitment: None,
+            secondary_key: None,
             vault_entries: Vec::new(),
         };
         store.write_identity(&rec).unwrap();
@@ -141,6 +143,7 @@ mod tests {
             signature_algorithm: None,
             civil_anchors: Vec::new(),
             recovery_commitment: None,
+            secondary_key: None,
             vault_entries: Vec::new(),
         };
         store.write_identity(&rec).unwrap();
@@ -191,6 +194,7 @@ mod tests {
             signature_algorithm: None,
             civil_anchors: Vec::new(),
             recovery_commitment: None,
+            secondary_key: None,
             vault_entries: Vec::new(),
         };
         store.write_identity(&existing).unwrap();

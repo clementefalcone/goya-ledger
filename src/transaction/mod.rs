@@ -18,12 +18,50 @@ pub fn apply_tx_payload(store: &dyn BlockStore, tx: &Transaction) -> StorageResu
         Some(TxPayload::RegisterIdentity {
             record,
             owner_signature,
-        }) => operations::apply_register(store, record, owner_signature.as_deref()),
+            secondary_signature,
+        }) => operations::apply_register(
+            store,
+            record,
+            owner_signature
+                .as_deref()
+                .map(|owner| operations::OwnerSignatures {
+                    owner,
+                    secondary: secondary_signature.as_deref(),
+                })
+                .as_ref(),
+        ),
         Some(TxPayload::RevokeIdentity {
             did,
             revoked_at,
             owner_signature,
-        }) => operations::apply_revoke(store, did, *revoked_at, owner_signature),
+            secondary_signature,
+        }) => operations::apply_revoke(
+            store,
+            did,
+            *revoked_at,
+            &operations::OwnerSignatures {
+                owner: owner_signature,
+                secondary: secondary_signature.as_deref(),
+            },
+        ),
+        Some(TxPayload::UpgradeIdentity {
+            did,
+            secondary_key,
+            upgraded_at,
+            owner_signature,
+            secondary_signature,
+        }) => operations::apply_upgrade(
+            store,
+            &operations::UpgradeRequest {
+                did,
+                secondary_key,
+                signatures: operations::OwnerSignatures {
+                    owner: owner_signature,
+                    secondary: Some(secondary_signature),
+                },
+            },
+            *upgraded_at,
+        ),
         Some(TxPayload::RotateIdentity {
             did,
             new_public_key,
@@ -32,6 +70,9 @@ pub fn apply_tx_payload(store: &dyn BlockStore, tx: &Transaction) -> StorageResu
             rotated_at,
             recovery_signature,
             new_key_signature,
+            new_secondary_key,
+            current_secondary_signature,
+            new_secondary_signature,
         }) => operations::apply_rotate(
             store,
             &operations::RotateRequest {
@@ -41,6 +82,9 @@ pub fn apply_tx_payload(store: &dyn BlockStore, tx: &Transaction) -> StorageResu
                 new_recovery_commitment,
                 recovery_signature,
                 new_key_signature,
+                new_secondary_key: new_secondary_key.as_ref(),
+                current_secondary_signature: current_secondary_signature.as_deref(),
+                new_secondary_signature: new_secondary_signature.as_deref(),
             },
             *rotated_at,
         ),
@@ -48,12 +92,14 @@ pub fn apply_tx_payload(store: &dyn BlockStore, tx: &Transaction) -> StorageResu
             did,
             entry,
             owner_signature,
+            secondary_signature,
         }) => vault_entries::apply_add_vault_entry(
             store,
             &vault_entries::AddVaultEntryRequest {
                 did,
                 entry,
                 owner_signature,
+                secondary_signature: secondary_signature.as_deref(),
             },
         ),
         Some(TxPayload::RevokeVaultEntry {
@@ -61,6 +107,7 @@ pub fn apply_tx_payload(store: &dyn BlockStore, tx: &Transaction) -> StorageResu
             entry_id,
             revoked_at,
             owner_signature,
+            secondary_signature,
         }) => vault_entries::apply_revoke_vault_entry(
             store,
             &vault_entries::RevokeVaultEntryRequest {
@@ -68,6 +115,7 @@ pub fn apply_tx_payload(store: &dyn BlockStore, tx: &Transaction) -> StorageResu
                 entry_id,
                 revoked_at: *revoked_at,
                 owner_signature,
+                secondary_signature: secondary_signature.as_deref(),
             },
         ),
         Some(TxPayload::CommitRecoveryKey {
@@ -75,12 +123,14 @@ pub fn apply_tx_payload(store: &dyn BlockStore, tx: &Transaction) -> StorageResu
             recovery_commitment,
             committed_at,
             owner_signature,
+            secondary_signature,
         }) => recovery_commitment::apply_commit_recovery(
             store,
             &recovery_commitment::CommitRecoveryRequest {
                 did,
                 recovery_commitment,
                 owner_signature,
+                secondary_signature: secondary_signature.as_deref(),
             },
             *committed_at,
         ),
@@ -199,8 +249,10 @@ mod tests {
                 signature_algorithm: None,
                 civil_anchors: Vec::new(),
                 recovery_commitment: recovery_commitment.map(str::to_string),
+                secondary_key: None,
                 vault_entries: Vec::new(),
             },
+            secondary_signature: None,
             owner_signature: Some(sign(provider, &register_message(&did, recovery_commitment))),
         })
     }
@@ -221,6 +273,7 @@ mod tests {
         let revoke = tx_with(TxPayload::RevokeIdentity {
             did: did.clone(),
             revoked_at: 200,
+            secondary_signature: None,
             owner_signature: sign(&owner, &revoke_message(&did)),
         });
         apply_on_both([&node_a, &node_b], &revoke);
@@ -255,6 +308,9 @@ mod tests {
             new_recovery_commitment: next_did,
             rotated_at: 300,
             recovery_signature: sign(&recovery, &message),
+            new_secondary_key: None,
+            current_secondary_signature: None,
+            new_secondary_signature: None,
             new_key_signature: sign(&successor, &message),
         });
         apply_on_both([&node_a, &node_b], &rotate);
@@ -265,6 +321,7 @@ mod tests {
         let stolen_key_revocation = tx_with(TxPayload::RevokeIdentity {
             did: did.clone(),
             revoked_at: 400,
+            secondary_signature: None,
             owner_signature: sign(&owner, &revoke_message(&did)),
         });
         assert!(apply_tx_payload(&node_b, &stolen_key_revocation).is_err());
@@ -281,6 +338,7 @@ mod tests {
         let forged = tx_with(TxPayload::RevokeIdentity {
             did: did.clone(),
             revoked_at: 200,
+            secondary_signature: None,
             owner_signature: sign(&thief, &revoke_message(&did)),
         });
         assert!(apply_tx_payload(&node, &forged).is_err());
@@ -343,6 +401,7 @@ mod tests {
         let add = tx_with(TxPayload::AddVaultEntry {
             did: did.clone(),
             entry: phone_copy(),
+            secondary_signature: None,
             owner_signature: sign(&owner, &add_vault_entry_message(&did, &phone_copy())),
         });
         apply_on_both([&node_a, &node_b], &add);
@@ -350,6 +409,7 @@ mod tests {
             did: did.clone(),
             entry_id: phone_copy().entry_id,
             revoked_at: 250,
+            secondary_signature: None,
             owner_signature: sign(&owner, &revoke_vault_entry_message(&did, "0378ffe5")),
         });
         apply_on_both([&node_a, &node_b], &revoke);
@@ -370,6 +430,7 @@ mod tests {
         let forged = tx_with(TxPayload::AddVaultEntry {
             did: did.clone(),
             entry: phone_copy(),
+            secondary_signature: None,
             owner_signature: sign(&thief, &add_vault_entry_message(&did, &phone_copy())),
         });
         assert!(apply_tx_payload(&node, &forged).is_err());
@@ -397,6 +458,7 @@ mod tests {
             &tx_with(TxPayload::AddVaultEntry {
                 did: did.clone(),
                 entry: phone_copy(),
+                secondary_signature: None,
                 owner_signature: sign(&owner, &add_vault_entry_message(&did, &phone_copy())),
             }),
         )
@@ -412,6 +474,9 @@ mod tests {
                 new_recovery_commitment: next_did,
                 rotated_at: 300,
                 recovery_signature: sign(&recovery, &message),
+                new_secondary_key: None,
+                current_secondary_signature: None,
+                new_secondary_signature: None,
                 new_key_signature: sign(&successor, &message),
             }),
         )
@@ -439,6 +504,7 @@ mod tests {
             did: did.clone(),
             recovery_commitment: recovery_did.clone(),
             committed_at: 200,
+            secondary_signature: None,
             owner_signature: sign(&owner, &commit_recovery_message(&did, &recovery_did)),
         });
         apply_on_both([&node_a, &node_b], &commit);
@@ -451,6 +517,9 @@ mod tests {
             new_recovery_commitment: next_did.clone(),
             rotated_at: 300,
             recovery_signature: sign(&recovery, &message),
+            new_secondary_key: None,
+            current_secondary_signature: None,
+            new_secondary_signature: None,
             new_key_signature: sign(&successor, &message),
         });
         apply_on_both([&node_a, &node_b], &rotate);
@@ -474,6 +543,7 @@ mod tests {
             did: did.clone(),
             recovery_commitment: thief_did.clone(),
             committed_at: 200,
+            secondary_signature: None,
             owner_signature: sign(&thief, &commit_recovery_message(&did, &thief_did)),
         });
         assert!(apply_tx_payload(&node, &forged).is_err());
