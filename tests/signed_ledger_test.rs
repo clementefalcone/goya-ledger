@@ -377,6 +377,7 @@ async fn release_before_unlock_is_rejected() {
         Some(TxPayload::SavingsLock {
             unlock_at: FAR_FUTURE,
             nonce: 0,
+            signature: String::new(),
         }),
     );
     ledger.store.write_transaction(&lock).unwrap();
@@ -404,6 +405,7 @@ async fn release_after_unlock_returns_funds_to_owner_only() {
         Some(TxPayload::SavingsLock {
             unlock_at: 1,
             nonce: 0,
+            signature: String::new(),
         }),
     );
     ledger.store.write_transaction(&lock).unwrap();
@@ -521,7 +523,11 @@ async fn savings_listing_reports_each_lock_status() {
             &alice.did,
             &format!("savings:{id}"),
             amount,
-            Some(TxPayload::SavingsLock { unlock_at, nonce }),
+            Some(TxPayload::SavingsLock {
+                unlock_at,
+                nonce,
+                signature: String::new(),
+            }),
         )
     };
     ledger
@@ -547,6 +553,7 @@ async fn savings_listing_reports_each_lock_status() {
                 owner: alice.did.clone(),
                 lock_id: "spent".to_string(),
                 nonce: 3,
+                signature: String::new(),
             }),
         ))
         .unwrap();

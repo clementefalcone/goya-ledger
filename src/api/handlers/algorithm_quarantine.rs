@@ -167,6 +167,7 @@ mod tests {
                     payload: Some(crate::storage::traits::TxPayload::SavingsLock {
                         unlock_at: 11,
                         nonce: 1,
+                        signature: String::new(),
                     }),
                 })
                 .unwrap();

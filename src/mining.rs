@@ -191,7 +191,7 @@ pub fn persist_block(store: &dyn BlockStore, block: &Block) -> Result<(), String
         tx.state = "confirmed".to_string();
         if let Err(e) = crate::transaction::apply_tx_payload(store, &tx) {
             log::warn!("tx {} payload rejected: {e}", tx.id);
-            tx.state = "invalid_payload".to_string();
+            tx.state = crate::transaction::value::INVALID_PAYLOAD.to_string();
         }
         store
             .write_transaction(&tx)

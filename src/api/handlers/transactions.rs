@@ -8,11 +8,11 @@ use crate::api::handlers::channels::{
 };
 use crate::api::models::CreateTransactionRequest;
 use crate::app_state::AppState;
-use crate::storage::traits::{BlockStore, Transaction, TxPayload};
+use crate::storage::traits::{Transaction, TxPayload};
 
 use super::validation::validate_store_transaction;
 
-const MINT_ACCOUNT: &str = "0";
+use crate::transaction::value::{committed_nonce, MINT_ACCOUNT};
 
 pub(crate) struct SignedOperation<'a> {
     pub signer: &'a str,
@@ -28,45 +28,14 @@ pub(crate) fn now_secs() -> u64 {
         .as_secs()
 }
 
-fn verify_account_signature(
-    store: &dyn BlockStore,
-    did: &str,
-    message: &str,
-    signature: &str,
-) -> Result<(), ApiError> {
-    let identity = store.read_identity(did).map_err(|e| ApiError::NotFound {
-        resource: format!("identity {did}: {e}"),
-    })?;
-    if identity.status != "active" {
-        return Err(ApiError::Forbidden {
-            reason: format!("identity {did} is {}", identity.status),
-        });
+fn account_error(error: crate::identity::operations::IdentityOpError) -> ApiError {
+    match error {
+        crate::identity::operations::IdentityOpError::Conflict(reason)
+        | crate::identity::operations::IdentityOpError::Invalid(reason) => {
+            ApiError::Forbidden { reason }
+        }
+        other => crate::api::handlers::identity::identity_op_error(other),
     }
-    let algorithm = crate::signature::verify::infer_algorithm_from_key(&identity.public_key)
-        .ok_or_else(|| ApiError::UnauthorizedWithMessage {
-            message: format!("identity {did} has no usable public key"),
-        })?;
-    crate::api::handlers::algorithm_quarantine::require_live_algorithm(store, algorithm)?;
-    if !crate::signature::verify_signature(
-        algorithm,
-        &identity.public_key,
-        message.as_bytes(),
-        signature,
-    ) {
-        return Err(ApiError::UnauthorizedWithMessage {
-            message: format!("{algorithm} signature over \"{message}\" does not verify for {did}"),
-        });
-    }
-    Ok(())
-}
-
-fn committed_nonce(store: &dyn BlockStore, author: &str) -> u64 {
-    store
-        .transactions_for_address(author)
-        .unwrap_or_default()
-        .iter()
-        .filter(|tx| tx.signed_author() == Some(author))
-        .count() as u64
 }
 
 fn pending_nonce(pool: &crate::transaction::mempool::TransactionPool, author: &str) -> u64 {
@@ -88,12 +57,13 @@ pub(crate) fn admit_signed_transaction(
     tx: Transaction,
 ) -> Result<Transaction, ApiError> {
     let store = get_channel_store(state, "default")?;
-    verify_account_signature(
+    crate::transaction::value::require_account_signature(
         store.as_ref(),
         operation.signer,
         &operation.message,
         operation.signature,
-    )?;
+    )
+    .map_err(account_error)?;
     let author = tx
         .signed_author()
         .ok_or_else(|| ApiError::InternalError {
@@ -127,15 +97,6 @@ pub(crate) fn admit_signed_transaction(
     Ok(tx)
 }
 
-fn mint_signer(from: &str) -> Result<String, ApiError> {
-    match from {
-        MINT_ACCOUNT => std::env::var("NOTA_ISSUER_DID").map_err(|_| ApiError::Forbidden {
-            reason: "minting from \"0\" is disabled: NOTA_ISSUER_DID is not configured".to_string(),
-        }),
-        sender => Ok(sender.to_string()),
-    }
-}
-
 pub(crate) fn admit_transfer(
     state: &AppState,
     req: &CreateTransactionRequest,
@@ -152,7 +113,7 @@ pub(crate) fn admit_transfer(
             reason: format!("sender and recipient are both {}", req.from),
         });
     }
-    let signer = mint_signer(&req.from)?;
+    let signer = crate::transaction::value::signer_of(&req.from).map_err(account_error)?;
     let tx = Transaction {
         id: uuid::Uuid::new_v4().to_string(),
         block_height: 0,
@@ -162,13 +123,15 @@ pub(crate) fn admit_transfer(
         amount: req.amount,
         state: "pending".to_string(),
         fee: 0,
-        payload: Some(TxPayload::SignedTransfer { nonce: req.nonce }),
+        payload: Some(TxPayload::SignedTransfer {
+            nonce: req.nonce,
+            signature: req.signature.clone(),
+        }),
     };
     let operation = SignedOperation {
         signer: &signer,
-        message: format!(
-            "transfer:{}:{}:{}:{}",
-            req.from, req.to, req.amount, req.nonce
+        message: crate::transaction::value::transfer_message(
+            &req.from, &req.to, req.amount, req.nonce,
         ),
         signature: &req.signature,
         nonce: req.nonce,
