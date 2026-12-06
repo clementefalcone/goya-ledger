@@ -28,26 +28,6 @@ pub fn validate_string_field(field_name: &str, value: &str) -> Result<(), ApiErr
     Ok(())
 }
 
-/// Validate all string fields in a store transaction.
-pub fn validate_store_transaction(
-    tx: &crate::storage::traits::Transaction,
-) -> Result<(), ApiError> {
-    validate_string_field("id", &tx.id)?;
-    validate_string_field("input_did", &tx.input_did)?;
-    validate_string_field("output_recipient", &tx.output_recipient)?;
-    validate_string_field("state", &tx.state)?;
-    if tx.amount != 0 || tx.payload.is_some() {
-        return Err(ApiError::ValidationError {
-            field: "transaction".to_string(),
-            reason: format!(
-                "transaction {} moves value or carries a payload; use POST /transactions or /savings",
-                tx.id
-            ),
-        });
-    }
-    Ok(())
-}
-
 /// Validate all string fields in a store identity record.
 pub fn validate_store_identity(
     rec: &crate::storage::traits::IdentityRecord,

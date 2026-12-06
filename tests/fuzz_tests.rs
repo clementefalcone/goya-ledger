@@ -49,30 +49,6 @@ proptest! {
             prop_assert!(result.is_err(), "Should reject: {:?}", &s[..s.len().min(50)]);
         }
     }
-
-    #[test]
-    fn fuzz_validate_store_transaction(
-        id in "\\PC{0,500}",
-        input_did in "\\PC{0,500}",
-        output in "\\PC{0,500}",
-        state in "\\PC{0,500}",
-        height in any::<u64>(),
-        ts in any::<u64>(),
-        amount in any::<u64>(),
-    ) {
-        let tx = rust_bc::storage::traits::Transaction {
-            id,
-            block_height: height,
-            timestamp: ts,
-            input_did,
-            output_recipient: output,
-            amount,
-            fee: 0,
-            state,
-            payload: None,
-        };
-        let _ = rust_bc::api::handlers::validation::validate_store_transaction(&tx);
-    }
 }
 
 // ── 3. Smart Contract Operations (no panic on arbitrary params) ──────────

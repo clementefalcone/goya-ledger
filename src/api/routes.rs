@@ -7,7 +7,7 @@ use crate::api::handlers::{
     channels, compliance, contact, contracts, credentials, crl, discovery, events, forensic,
     gateway, identity, identity_session, identity_vault, intelligence, interop, invitations,
     issuers, legal_oracle, lexchain, msp, network, notarize, ocsp, oid4vci, oid4vp, oracle,
-    organizations, pentest, pin, policy, private_data, ra, regulatory, savings, snapshots, staking,
+    organizations, pentest, pin, policy, private_data, regulatory, savings, snapshots, staking,
     stats, stress, stripe, tokenomics, transactions, tsa, tsl, utilities, vault, wallets, zkp,
 };
 
@@ -47,8 +47,7 @@ impl ApiRoutes {
     }
 
     fn register_store_handlers(cfg: &mut web::ServiceConfig) {
-        cfg.service(transactions::store_write_transaction)
-            .service(transactions::store_get_transaction)
+        cfg.service(transactions::store_get_transaction)
             .service(identity::revoke_identity)
             .service(identity::verify_signature)
             .service(identity::rotate_key)
@@ -218,12 +217,6 @@ impl ApiRoutes {
             .service(lexchain::list_templates)
             .service(lexchain::list_contracts)
             .service(lexchain::get_contract);
-        // Registration Authority (Ley 19.799 Art. 15)
-        cfg.service(ra::submit_proof)
-            .service(ra::approve_proof)
-            .service(ra::reject_proof)
-            .service(ra::get_proof_status)
-            .service(ra::verify_identity);
         // CP/CPS Policy (RFC 3647 / ETSI TS 102 042)
         cfg.service(policy::get_cp)
             .service(policy::get_cps)

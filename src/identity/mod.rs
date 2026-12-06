@@ -13,7 +13,6 @@ pub mod migration;
 pub mod operations;
 pub mod pairwise;
 pub mod pqc_policy;
-pub mod ra;
 pub mod reader_login;
 pub mod recovery_commitment;
 pub mod sd_jwt;

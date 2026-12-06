@@ -101,7 +101,6 @@ All endpoints use the `/api/v1` prefix. Responses follow a standard envelope:
 
 | Method | Path | ACL | Description |
 |--------|------|-----|-------------|
-| POST | `/store/transactions` | `peer/Propose` | Write transaction |
 | GET | `/store/transactions/{tx_id}` | — | Read transaction |
 
 ## Identity Store

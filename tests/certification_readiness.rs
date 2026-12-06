@@ -6,10 +6,6 @@
 use rust_bc::identity::mdoc::{
     issue_mdoc, sign_device_auth, verify_device_auth, verify_mdoc, MdocParams,
 };
-use rust_bc::identity::ra::{
-    loa_from_method, validate_emirates_id, validate_national_id, validate_rut, EidasLoA,
-    Jurisdiction, ProofingMethod,
-};
 use rust_bc::identity::sd_jwt::{issue_sd_jwt_vc, VcClaims};
 use rust_bc::identity::signing::{SigningProvider, SoftwareSigningProvider};
 use rust_bc::pki::{
@@ -131,58 +127,6 @@ fn cert_without_subject_backwards_compat() {
     let cert =
         sign_node_cert_with_subject("basic-node", &ca, 365, &SubjectIdentity::default()).unwrap();
     assert!(!cert.cert_pem.is_empty());
-}
-
-// ── LoA eIDAS (Regulation 2015/1502) ───────────────────────────────────
-
-#[test]
-fn loa_in_person_is_high() {
-    assert_eq!(loa_from_method(ProofingMethod::InPerson), EidasLoA::High);
-}
-
-#[test]
-fn loa_video_is_substantial() {
-    assert_eq!(
-        loa_from_method(ProofingMethod::VideoConference),
-        EidasLoA::Substantial
-    );
-}
-
-#[test]
-fn loa_uae_pass_is_substantial() {
-    assert_eq!(
-        loa_from_method(ProofingMethod::UaePass),
-        EidasLoA::Substantial
-    );
-}
-
-#[test]
-fn loa_remote_is_low() {
-    assert_eq!(
-        loa_from_method(ProofingMethod::RemoteAutomated),
-        EidasLoA::Low
-    );
-}
-
-// ── Multi-jurisdiction identity validation ──────────────────────────────
-
-#[test]
-fn chile_rut_validation() {
-    assert!(validate_rut("12345678-5").is_ok());
-    assert!(validate_rut("12345678-0").is_err());
-}
-
-#[test]
-fn uae_emirates_id_validation() {
-    assert!(validate_emirates_id("784-1990-1234567-6").is_ok());
-    assert!(validate_emirates_id("000-1990-1234567-6").is_err());
-}
-
-#[test]
-fn national_id_dispatch_all_jurisdictions() {
-    assert!(validate_national_id("12345678-5", Jurisdiction::Chile).is_ok());
-    assert!(validate_national_id("784-1990-1234567-6", Jurisdiction::Uae).is_ok());
-    assert!(validate_national_id("DE987654321", Jurisdiction::Eu).is_ok());
 }
 
 // ── SD-JWT VC structure ────────────────────────────────────────────────

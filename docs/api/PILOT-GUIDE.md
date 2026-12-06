@@ -199,11 +199,6 @@ done
 # Stop one orderer
 docker stop rust-bc-orderer2
 
-# Verify the network continues operating (2/3 orderers = majority)
-curl -sk -X POST "https://peer1-org1.example.com:8080/api/v1/store/transactions" \
-  -H "Content-Type: application/json" \
-  -d '{"id":"failover-test","block_height":0,"timestamp":0,"input_did":"test","output_recipient":"test","amount":1,"state":"test"}'
-
 # Restart orderer
 docker start rust-bc-orderer2
 ```

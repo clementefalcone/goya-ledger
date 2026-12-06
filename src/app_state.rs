@@ -97,10 +97,6 @@ pub struct AppState {
     pub bridge_engine: Arc<crate::bridge::protocol::BridgeEngine>,
     /// RFC 3161 Time Stamping Authority provider.
     pub tsa_provider: Option<Arc<crate::tsa::TsaProvider>>,
-    /// Registration Authority store (Ley 19.799 Art. 15).
-    pub ra_store: Option<Arc<crate::identity::ra::RaStore>>,
-    /// External identity verification provider (eIDAS Art. 26(b)).
-    pub identity_verifier: Option<Arc<dyn crate::identity::ra::IdentityVerificationProvider>>,
     /// OCSP responder (RFC 6960).
     pub ocsp_responder: Option<Arc<crate::msp::ocsp::OcspResponder>>,
     /// Certificate lifecycle manager (revoke→CRL, suspend, expiry monitoring).
@@ -212,8 +208,6 @@ impl AppState {
             pairwise_secret: None,
             bridge_engine: Arc::new(crate::bridge::protocol::BridgeEngine::new()),
             tsa_provider: None,
-            ra_store: None,
-            identity_verifier: None,
             ocsp_responder: None,
             lifecycle_manager: None,
             lexchain_store: crate::lexchain::store::LexChainStore::with_backend(
