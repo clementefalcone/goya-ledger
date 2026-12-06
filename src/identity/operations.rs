@@ -9,6 +9,7 @@ pub enum IdentityOpError {
     BadSignature(String),
     Conflict(String),
     Invalid(String),
+    Quarantined(crate::identity::signing::SigningAlgorithm),
 }
 
 impl std::fmt::Display for IdentityOpError {
@@ -18,6 +19,10 @@ impl std::fmt::Display for IdentityOpError {
             | Self::BadSignature(reason)
             | Self::Conflict(reason)
             | Self::Invalid(reason) => f.write_str(reason),
+            Self::Quarantined(algorithm) => write!(
+                f,
+                "{algorithm} is quarantined: new operations signed with it are refused"
+            ),
         }
     }
 }

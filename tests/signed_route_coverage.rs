@@ -4,7 +4,11 @@ use std::path::{Path, PathBuf};
 const SWEEP_TABLE: &str = "tools/arena/scenarios/replay-sweep.json";
 const ROUTE_MACROS: [&str; 4] = ["#[post(\"", "#[put(\"", "#[delete(\"", "#[patch(\""];
 
-const UNSWEPT_SIGNED_HANDLERS: [(&str, &str); 10] = [
+const UNSWEPT_SIGNED_HANDLERS: [(&str, &str); 11] = [
+    (
+        "order_algorithm_quarantine",
+        "a replayed order is refused with 409 by its sequence and writes nothing; the Arena cannot sign SLH-DSA yet",
+    ),
     (
         "upgrade_identity",
         "replaying the same upgrade answers already_hybrid and writes nothing, another key is refused with 409; the Arena cannot sign SLH-DSA yet",

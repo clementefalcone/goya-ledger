@@ -191,6 +191,11 @@ pub fn apply_tx_payload(store: &dyn BlockStore, tx: &Transaction) -> StorageResu
         Some(TxPayload::PublishIssuerStatusList { status_list }) => {
             status_lists::apply_publish_status_list(store, status_list)
         }
+        Some(TxPayload::QuarantineAlgorithm { order }) => crate::crypto::quarantine::apply_order(
+            store,
+            order,
+            crate::crypto::quarantine::MAINNET_AUTHORITY_PUBLIC_KEY,
+        ),
         _ => Ok(()),
     }
 }

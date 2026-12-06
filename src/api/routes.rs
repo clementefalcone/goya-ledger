@@ -3,13 +3,13 @@ use actix_web::{web, Scope};
 #[cfg(feature = "evm")]
 use crate::api::handlers::evm;
 use crate::api::handlers::{
-    acl, airdrop, alias, audit, billing, blocks, bridge, chain, chaincode, channels, compliance,
-    compliance_auto, contact, contracts, credentials, crl, discovery, events, forensic, gateway,
-    governance, governance_entities, identity, identity_session, identity_vault, inference,
-    intelligence, interop, invitations, issuers, legal_oracle, lexchain, msp, network, notarize,
-    ocsp, oid4vci, oid4vp, oracle, organizations, pentest, pin, policy, private_data, proposals,
-    ra, registry, regulatory, savings, snapshots, staking, stats, stress, stripe, tokenization,
-    tokenomics, transactions, tsa, tsl, utilities, vault, wallets, zkp,
+    acl, airdrop, algorithm_quarantine, alias, audit, billing, blocks, bridge, chain, chaincode,
+    channels, compliance, compliance_auto, contact, contracts, credentials, crl, discovery, events,
+    forensic, gateway, governance, governance_entities, identity, identity_session, identity_vault,
+    inference, intelligence, interop, invitations, issuers, legal_oracle, lexchain, msp, network,
+    notarize, ocsp, oid4vci, oid4vp, oracle, organizations, pentest, pin, policy, private_data,
+    proposals, ra, registry, regulatory, savings, snapshots, staking, stats, stress, stripe,
+    tokenization, tokenomics, transactions, tsa, tsl, utilities, vault, wallets, zkp,
 };
 
 /// API routes configuration
@@ -58,6 +58,8 @@ impl ApiRoutes {
             .service(identity_vault::revoke_vault_entry)
             .service(identity_vault::commit_recovery_key)
             .service(identity_vault::bind_civil_anchor)
+            .service(algorithm_quarantine::algorithm_quarantine_status)
+            .service(algorithm_quarantine::order_algorithm_quarantine)
             .service(identity::get_identity_methods)
             .service(identity::store_write_identity)
             .service(identity::store_list_identities)

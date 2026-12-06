@@ -19,6 +19,9 @@ pub(crate) fn identity_op_error(error: IdentityOpError) -> ApiError {
             field: "identity".to_string(),
             reason,
         },
+        IdentityOpError::Quarantined(algorithm) => ApiError::AlgorithmQuarantined {
+            algorithm: algorithm.to_string(),
+        },
     }
 }
 
