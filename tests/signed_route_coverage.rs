@@ -6,7 +6,18 @@ const ROUTE_MACROS: [&str; 4] = ["#[post(\"", "#[put(\"", "#[delete(\"", "#[patc
 
 const QUARANTINE_TABLE: &str = "src/api/handlers/algorithm_quarantine.rs";
 
-const QUARANTINE_EXEMPT_HANDLERS: [(&str, &str); 6] = [
+const SWITCHED_OFF_SIGNED_HANDLERS: [&str; 8] = [
+    "submit_proposal",
+    "create_asset_event",
+    "cast_governance_vote",
+    "submit_inference",
+    "submit_proven",
+    "challenge_inference",
+    "respond_invitation",
+    "create_invitation",
+];
+
+const QUARANTINE_EXEMPT_HANDLERS: [(&str, &str); 4] = [
     (
         "order_algorithm_quarantine",
         "the algorithm authority signs with SLH-DSA-SHAKE-128f, which cannot be quarantined, so a quarantine can always be lifted",
@@ -23,17 +34,9 @@ const QUARANTINE_EXEMPT_HANDLERS: [(&str, &str); 6] = [
         "verify_timestamp",
         "verifies an existing timestamp token and stores nothing; quarantine never invalidates history",
     ),
-    (
-        "submit_proposal",
-        "open finding: its body carries a signature field the handler never verifies",
-    ),
-    (
-        "create_asset_event",
-        "open finding: its body carries a signature field the handler never verifies",
-    ),
 ];
 
-const UNSWEPT_SIGNED_HANDLERS: [(&str, &str); 11] = [
+const UNSWEPT_SIGNED_HANDLERS: [(&str, &str); 8] = [
     (
         "order_algorithm_quarantine",
         "a replayed order is refused with 409 by its sequence and writes nothing; the Arena cannot sign SLH-DSA yet",
@@ -65,18 +68,6 @@ const UNSWEPT_SIGNED_HANDLERS: [(&str, &str); 11] = [
     (
         "credential_offer_endpoint",
         "open finding: offers live in memory with no read route, so a replay inside the 300 s window cannot be observed",
-    ),
-    (
-        "submit_inference",
-        "open finding: needs a staked oracle and staking has no HTTP route, so a lab node cannot reach it",
-    ),
-    (
-        "submit_proven",
-        "open finding: needs a staked oracle and staking has no HTTP route, so a lab node cannot reach it",
-    ),
-    (
-        "challenge_inference",
-        "open finding: needs a staked challenger and staking has no HTTP route, so a lab node cannot reach it",
     ),
 ];
 
@@ -234,6 +225,28 @@ fn scanned_signed_handlers(sources: &[String]) -> BTreeSet<String> {
         "the scan stopped finding known signed routes: {handlers:?}"
     );
     handlers
+        .into_iter()
+        .filter(|handler| !SWITCHED_OFF_SIGNED_HANDLERS.contains(&handler.as_str()))
+        .collect()
+}
+
+#[test]
+fn switched_off_signed_routes_stay_unregistered() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let routes = std::fs::read_to_string(root.join("src/api/routes.rs")).unwrap();
+    let sources = sources(root);
+    for handler in SWITCHED_OFF_SIGNED_HANDLERS {
+        assert!(
+            sources
+                .iter()
+                .any(|source| source.contains(&format!("async fn {handler}("))),
+            "switched-off handler {handler} no longer exists; drop it from the list"
+        );
+        assert!(
+            !routes.contains(&format!("::{handler})")),
+            "{handler} is switched off pending review; register it again only after that review"
+        );
+    }
 }
 
 fn quarantine_table_handlers(root: &Path) -> BTreeSet<String> {

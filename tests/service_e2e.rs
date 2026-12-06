@@ -1126,7 +1126,7 @@ async fn e2e_wallet_full_flow() {
 // ── Governance: create proposal → vote → tally ─────────────────────────────
 
 #[tokio::test]
-#[ignore = "writes to a live node; set GOYA_E2E_URL and run with --ignored"]
+#[ignore = "the vote route is switched off pending review; run against a node that serves it"]
 async fn e2e_governance_full_flow() {
     println!("\n═══ E2E: Governance Full Flow ═══");
     let client = setup_client();
