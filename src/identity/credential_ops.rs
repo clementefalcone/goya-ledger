@@ -1,4 +1,6 @@
-use crate::identity::operations::{is_signed_by, key_controls_identity, Change, IdentityOpError};
+use crate::identity::operations::{
+    is_signed_by, key_controls_identity, require_live_algorithm, Change, IdentityOpError,
+};
 use crate::storage::errors::StorageResult;
 use crate::storage::traits::{BlockStore, Credential};
 
@@ -38,6 +40,7 @@ pub(crate) fn require_issuer_signature(
             "issuer_public_key does not control {issuer_did}"
         )));
     }
+    require_live_algorithm(store, issuer_public_key)?;
     if !is_signed_by(issuer_public_key, message, signature) {
         return Err(IdentityOpError::BadSignature(format!(
             "signature by {issuer_did} does not verify over {message}"

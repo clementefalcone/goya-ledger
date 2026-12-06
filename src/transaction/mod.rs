@@ -554,4 +554,67 @@ mod tests {
         assert!(apply_tx_payload(&node, &forged).is_err());
         assert_eq!(node.read_identity(&did).unwrap().recovery_commitment, None);
     }
+
+    #[test]
+    fn a_node_replaying_the_chain_across_a_quarantine_order_reaches_the_same_state() {
+        use crate::crypto::quarantine::{
+            apply_order, chain_id, order_message, QuarantineAction, QuarantineOrder,
+        };
+        let earlier = MlDsaSigningProvider::generate();
+        let later = MlDsaSigningProvider::generate();
+        let authority = pqc_crypto_module::slhdsa::generate_keypair_128f_raw();
+        let authority_key = hex::encode(authority.public_key.as_bytes());
+        let genesis = crate::channel::genesis::create_genesis_block(
+            "default",
+            &crate::channel::config::ChannelConfig::default(),
+        );
+        let fresh_node = || {
+            let node = MemoryStore::new();
+            node.write_block(&genesis).unwrap();
+            node
+        };
+        let mut order = QuarantineOrder {
+            action: QuarantineAction::Quarantine,
+            algorithm: crate::identity::signing::SigningAlgorithm::MlDsa65,
+            sequence: 1,
+            issued_at: 200,
+            reason: "lattice attack published".to_string(),
+            authority_signature: String::new(),
+        };
+        let message = order_message(&chain_id(&fresh_node()).unwrap(), &order);
+        order.authority_signature = hex::encode(
+            pqc_crypto_module::slhdsa::sign_message_128f_raw(
+                &authority.private_key,
+                message.as_bytes(),
+            )
+            .unwrap()
+            .as_bytes(),
+        );
+        let replay = || {
+            let node = fresh_node();
+            apply_tx_payload(&node, &register_tx(&earlier)).unwrap();
+            apply_order(&node, &order, &authority_key).unwrap();
+            assert!(apply_tx_payload(&node, &register_tx(&later)).is_err());
+            node
+        };
+
+        let live = replay();
+        let resynced = replay();
+        let dids = |node: &MemoryStore| {
+            let mut dids: Vec<String> = node
+                .list_identities()
+                .unwrap()
+                .into_iter()
+                .map(|identity| identity.did)
+                .collect();
+            dids.sort();
+            dids
+        };
+        assert_eq!(dids(&live), vec![identity_of(&earlier).0]);
+        assert_eq!(dids(&live), dids(&resynced));
+        assert_eq!(
+            live.read_algorithm_quarantine().unwrap(),
+            resynced.read_algorithm_quarantine().unwrap()
+        );
+    }
 }

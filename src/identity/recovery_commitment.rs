@@ -49,6 +49,7 @@ pub fn check_commit_recovery(
     let record = read_active_owner(store, request.did)?;
     let message = commit_recovery_message(request.did, request.recovery_commitment);
     require_owner(
+        store,
         &record,
         &message,
         &OwnerSignatures {

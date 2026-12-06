@@ -338,6 +338,10 @@ pub async fn submit_inference(
     let trace = uuid::Uuid::new_v4().to_string();
     let channel = channel_id_from_req(&req);
     let store = get_channel_store(&state, channel)?;
+    crate::api::handlers::algorithm_quarantine::require_live_algorithm(
+        store.as_ref(),
+        body.signature_algorithm,
+    )?;
 
     // Validate hex fields
     for (name, val, len) in [
@@ -474,6 +478,10 @@ pub async fn submit_proven(
     let trace = uuid::Uuid::new_v4().to_string();
     let channel = channel_id_from_req(&req);
     let store = get_channel_store(&state, channel)?;
+    crate::api::handlers::algorithm_quarantine::require_live_algorithm(
+        store.as_ref(),
+        body.signature_algorithm,
+    )?;
 
     // Validate hex fields
     for (name, val, len) in [
@@ -638,6 +646,10 @@ pub async fn challenge_inference(
     let trace = uuid::Uuid::new_v4().to_string();
     let channel = channel_id_from_req(&req);
     let store = get_channel_store(&state, channel)?;
+    crate::api::handlers::algorithm_quarantine::require_live_algorithm(
+        store.as_ref(),
+        body.signature_algorithm,
+    )?;
 
     // Validate output hash format
     if body.challenger_output_hash.len() != 64 || hex::decode(&body.challenger_output_hash).is_err()

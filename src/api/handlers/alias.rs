@@ -108,6 +108,10 @@ pub async fn alias_register(
     let trace = uuid::Uuid::new_v4().to_string();
     let channel = channel_id_from_req(&req);
     let store = get_channel_store(&state, channel)?;
+    crate::api::handlers::algorithm_quarantine::require_live_algorithm(
+        store.as_ref(),
+        body.signature_algorithm,
+    )?;
 
     // Validate commitment format: 64 hex chars (32 bytes SHA3-256)
     if body.commitment.len() != 64 || hex::decode(&body.commitment).is_err() {
@@ -327,6 +331,10 @@ pub async fn alias_revoke(
     let trace = uuid::Uuid::new_v4().to_string();
     let channel = channel_id_from_req(&req);
     let store = get_channel_store(&state, channel)?;
+    crate::api::handlers::algorithm_quarantine::require_live_algorithm(
+        store.as_ref(),
+        body.signature_algorithm,
+    )?;
 
     let _state_guard = lock_state_changes();
     // Read the existing alias

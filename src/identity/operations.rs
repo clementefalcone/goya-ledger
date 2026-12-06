@@ -86,11 +86,25 @@ impl<'a> OwnerSignatures<'a> {
 }
 
 pub fn require_owner(
+    store: &dyn BlockStore,
     record: &IdentityRecord,
     message: &str,
     signatures: &OwnerSignatures,
 ) -> Result<(), IdentityOpError> {
-    require_signature(&record.public_key, message, signatures.owner, &record.did)?;
+    let is_degraded_to_secondary = record.secondary_key.is_some()
+        && matches!(
+            require_live_algorithm(store, &record.public_key),
+            Err(IdentityOpError::Quarantined(_))
+        );
+    if !is_degraded_to_secondary {
+        require_signature(
+            store,
+            &record.public_key,
+            message,
+            signatures.owner,
+            &record.did,
+        )?;
+    }
     require_secondary(
         record.secondary_key.as_ref(),
         message,
@@ -149,12 +163,24 @@ fn read_existing(store: &dyn BlockStore, did: &str) -> Result<IdentityRecord, Id
         .map_err(|_| IdentityOpError::NotFound(format!("identity {did} is not registered")))
 }
 
+pub fn require_live_algorithm(
+    store: &dyn BlockStore,
+    public_key_hex: &str,
+) -> Result<(), IdentityOpError> {
+    match crate::signature::verify::infer_algorithm_from_key(public_key_hex) {
+        Some(algorithm) => crate::crypto::quarantine::require_not_quarantined(store, algorithm),
+        None => Ok(()),
+    }
+}
+
 fn require_signature(
+    store: &dyn BlockStore,
     public_key_hex: &str,
     message: &str,
     signature_hex: &str,
     signer: &str,
 ) -> Result<(), IdentityOpError> {
+    require_live_algorithm(store, public_key_hex)?;
     if is_signed_by(public_key_hex, message, signature_hex) {
         return Ok(());
     }
@@ -209,12 +235,13 @@ pub fn check_register(
             record.did
         )));
     }
+    require_live_algorithm(store, &record.public_key)?;
     let message = with_secondary_key(
         register_message(&record.did, record.recovery_commitment.as_deref()),
         record.secondary_key.as_ref(),
     );
     match signatures {
-        Some(signatures) => require_owner(record, &message, signatures)?,
+        Some(signatures) => require_owner(store, record, &message, signatures)?,
         None if is_registered_before_signatures_were_required(record) => {}
         None => {
             return Err(IdentityOpError::BadSignature(format!(
@@ -239,7 +266,7 @@ pub fn check_revoke(
     signatures: &OwnerSignatures,
 ) -> Result<Change, IdentityOpError> {
     let record = read_existing(store, did)?;
-    require_owner(&record, &revoke_message(did), signatures)?;
+    require_owner(store, &record, &revoke_message(did), signatures)?;
     if record.status == "revoked" {
         return Ok(Change::AlreadyApplied);
     }
@@ -345,12 +372,14 @@ pub fn check_rotate(
         request.new_secondary_key,
     );
     require_signature(
+        store,
         request.recovery_public_key,
         &message,
         request.recovery_signature,
         &format!("the recovery key of {}", request.did),
     )?;
     require_signature(
+        store,
         request.new_public_key,
         &message,
         request.new_key_signature,
@@ -421,6 +450,7 @@ pub fn check_upgrade(
     }
     let message = upgrade_message(request.did, request.secondary_key);
     require_signature(
+        store,
         &record.public_key,
         &message,
         request.signatures.owner,
@@ -1478,5 +1508,186 @@ mod tests {
         let rotated = store.read_identity(&owner.did).unwrap();
         assert_eq!(rotated.public_key, successor.public_key);
         assert_eq!(rotated.secondary_key, Some(new_second.key.clone()));
+    }
+
+    fn quarantine(store: &MemoryStore, algorithm: crate::identity::signing::SigningAlgorithm) {
+        store
+            .write_algorithm_quarantine(&crate::crypto::quarantine::AlgorithmQuarantine {
+                quarantined: vec![algorithm],
+                orders: Vec::new(),
+            })
+            .unwrap();
+    }
+
+    const ML_DSA_QUARANTINED: Result<Change, IdentityOpError> = Err(IdentityOpError::Quarantined(
+        crate::identity::signing::SigningAlgorithm::MlDsa65,
+    ));
+
+    #[test]
+    fn while_ml_dsa_is_quarantined_a_hybrid_identity_protects_itself_with_slh_dsa_alone() {
+        let store = MemoryStore::new();
+        let (owner, second) = hybrid_owner(&store);
+        let recovery = Owner::ml_dsa();
+        let commit = crate::identity::recovery_commitment::commit_recovery_message(
+            &owner.did,
+            &recovery.did,
+        );
+        crate::identity::recovery_commitment::apply_commit_recovery(
+            &store,
+            &crate::identity::recovery_commitment::CommitRecoveryRequest {
+                did: &owner.did,
+                recovery_commitment: &recovery.did,
+                owner_signature: &owner.sign(&commit),
+                secondary_signature: Some(&second.sign(&commit)),
+            },
+            70,
+        )
+        .unwrap();
+        let classical_pq = Owner::ml_dsa();
+        classical_pq.register_on(&store);
+        let (uncommitted, uncommitted_second) = hybrid_owner(&store);
+        quarantine(&store, crate::identity::signing::SigningAlgorithm::MlDsa65);
+
+        let revoke = revoke_message(&owner.did);
+        let revocation = |secondary: Option<&str>| {
+            check_revoke(
+                &store,
+                &owner.did,
+                &OwnerSignatures {
+                    owner: "",
+                    secondary,
+                },
+            )
+        };
+        assert!(is_bad_signature(revocation(None)));
+        assert!(is_bad_signature(revocation(Some(
+            &SecondKey::generate().sign(&revoke)
+        ))));
+        assert_eq!(revocation(Some(&second.sign(&revoke))), Ok(Change::Write));
+
+        let fresh = Owner::ml_dsa().did;
+        let first_commit =
+            crate::identity::recovery_commitment::commit_recovery_message(&uncommitted.did, &fresh);
+        assert_eq!(
+            crate::identity::recovery_commitment::check_commit_recovery(
+                &store,
+                &crate::identity::recovery_commitment::CommitRecoveryRequest {
+                    did: &uncommitted.did,
+                    recovery_commitment: &fresh,
+                    owner_signature: "",
+                    secondary_signature: Some(&uncommitted_second.sign(&first_commit)),
+                },
+            ),
+            Ok(Change::Write)
+        );
+
+        let classical_revoke = revoke_message(&classical_pq.did);
+        assert_eq!(
+            check_revoke(
+                &store,
+                &classical_pq.did,
+                &OwnerSignatures::owner(&classical_pq.sign(&classical_revoke)),
+            ),
+            ML_DSA_QUARANTINED
+        );
+
+        let newcomer = Owner::ml_dsa();
+        let newcomer_second = SecondKey::generate();
+        let record = IdentityRecord {
+            secondary_key: Some(newcomer_second.key.clone()),
+            ..newcomer.record()
+        };
+        let register = with_secondary_key(
+            register_message(&newcomer.did, None),
+            Some(&newcomer_second.key),
+        );
+        assert_eq!(
+            check_register(
+                &store,
+                &record,
+                Some(&OwnerSignatures {
+                    owner: &newcomer.sign(&register),
+                    secondary: Some(&newcomer_second.sign(&register)),
+                }),
+            ),
+            ML_DSA_QUARANTINED
+        );
+
+        let hijacker = SecondKey::generate();
+        let hijack =
+            UpgradeSignatures::by(&classical_pq.did, &hijacker, &classical_pq, Some(&hijacker));
+        assert_eq!(
+            check_upgrade(&store, &hijack.request(&classical_pq.did, &hijacker)),
+            ML_DSA_QUARANTINED
+        );
+
+        let successor = Owner::ml_dsa();
+        let next = Owner::ml_dsa();
+        let new_second = SecondKey::generate();
+        let message = with_secondary_key(
+            rotate_message(&owner.did, &successor.public_key, &next.did),
+            Some(&new_second.key),
+        );
+        assert_eq!(
+            check_rotate(
+                &store,
+                &RotateRequest {
+                    did: &owner.did,
+                    new_public_key: &successor.public_key,
+                    recovery_public_key: &recovery.public_key,
+                    new_recovery_commitment: &next.did,
+                    recovery_signature: &recovery.sign(&message),
+                    new_key_signature: &successor.sign(&message),
+                    new_secondary_key: Some(&new_second.key),
+                    current_secondary_signature: Some(&second.sign(&message)),
+                    new_secondary_signature: Some(&new_second.sign(&message)),
+                },
+            ),
+            ML_DSA_QUARANTINED
+        );
+    }
+
+    #[test]
+    fn a_quarantine_refuses_new_operations_of_its_algorithm_only_and_keeps_what_came_before() {
+        let store = MemoryStore::new();
+        let earlier = Owner::ed25519();
+        earlier.register_on(&store);
+        quarantine(&store, crate::identity::signing::SigningAlgorithm::Ed25519);
+
+        assert_eq!(store.read_identity(&earlier.did).unwrap().status, "active");
+        let latecomer = Owner::ed25519();
+        let signature = latecomer.sign(&register_message(&latecomer.did, None));
+        let refused = Err(IdentityOpError::Quarantined(
+            crate::identity::signing::SigningAlgorithm::Ed25519,
+        ));
+        assert_eq!(
+            check_register(
+                &store,
+                &latecomer.record(),
+                Some(&OwnerSignatures::owner(&signature))
+            ),
+            refused
+        );
+        assert_eq!(
+            check_revoke(
+                &store,
+                &earlier.did,
+                &OwnerSignatures::owner(&earlier.sign(&revoke_message(&earlier.did))),
+            ),
+            refused
+        );
+        Owner::ml_dsa().register_on(&store);
+
+        store
+            .write_algorithm_quarantine(&Default::default())
+            .unwrap();
+        assert_eq!(
+            check_register(
+                &store,
+                &latecomer.record(),
+                Some(&OwnerSignatures::owner(&signature))
+            ),
+            Ok(Change::Write)
+        );
     }
 }

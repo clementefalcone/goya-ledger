@@ -1,6 +1,6 @@
 use crate::identity::credential_ops::require_issuer_signature;
 use crate::identity::operations::{Change, IdentityOpError};
-use crate::identity::signing::{EcdsaP256SigningProvider, SigningProvider};
+use crate::identity::signing::{EcdsaP256SigningProvider, SigningAlgorithm, SigningProvider};
 use crate::storage::errors::StorageResult;
 use crate::storage::traits::{BlockStore, IssuerCredentialKey, P256PublicJwk};
 
@@ -78,6 +78,7 @@ pub fn check_register_credential_key(
     store: &dyn BlockStore,
     registration: &IssuerCredentialKey,
 ) -> Result<Change, IdentityOpError> {
+    crate::crypto::quarantine::require_not_quarantined(store, SigningAlgorithm::EcdsaP256)?;
     require_p256_public_jwk(&registration.jwk)?;
     require_issuer_signature(
         store,

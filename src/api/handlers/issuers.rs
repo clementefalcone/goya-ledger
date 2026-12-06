@@ -357,6 +357,17 @@ pub async fn deliver_issuance(
     pending_store: web::Data<PendingIssuanceStore>,
 ) -> ApiResult<HttpResponse> {
     let (did, transaction_id) = path.into_inner();
+    let store = get_channel_store(&state, ISSUER_CHANNEL)?;
+    crate::api::handlers::algorithm_quarantine::require_live_algorithm(
+        store.as_ref(),
+        SigningAlgorithm::EcdsaP256,
+    )?;
+    if body.post_quantum_twin.is_some() {
+        crate::api::handlers::algorithm_quarantine::require_live_algorithm(
+            store.as_ref(),
+            SigningAlgorithm::MlDsa65,
+        )?;
+    }
     let issuance = pending_store
         .find(&transaction_id)
         .filter(|issuance| issuance.grant.issuer_did == did)
@@ -381,7 +392,6 @@ pub async fn deliver_issuance(
         ));
     }
     if let Some(twin) = &post_quantum_twin {
-        let store = get_channel_store(&state, ISSUER_CHANNEL)?;
         verify_post_quantum_twin(store.as_ref(), &did, &credential, twin)?;
     }
     let credentials = std::iter::once(credential)
