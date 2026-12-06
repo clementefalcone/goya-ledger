@@ -198,7 +198,11 @@ pub fn persist_block(store: &dyn BlockStore, block: &Block) -> Result<(), String
             .map_err(|e| format!("failed to write tx {}: {e}", tx.id))?;
     }
 
-    Ok(())
+    crate::storage::chain_state::verify_state_checkpoint(
+        store,
+        block,
+        &crate::storage::chain_state::MAINNET_STATE_CHECKPOINTS,
+    )
 }
 
 /// Compute SHA-256 hash of a block (for parent_hash linkage).
