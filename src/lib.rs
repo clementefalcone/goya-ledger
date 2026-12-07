@@ -47,7 +47,6 @@ pub mod forensic;
 pub mod forensic_pentest;
 mod fuzz_tests;
 pub mod gateway;
-pub mod inference;
 pub mod intelligence;
 pub mod legal_oracle;
 pub mod lexchain;
