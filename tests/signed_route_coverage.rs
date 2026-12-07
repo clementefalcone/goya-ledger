@@ -38,7 +38,11 @@ const QUARANTINE_EXEMPT_HANDLERS: [(&str, &str); 4] = [
     ),
 ];
 
-const UNSWEPT_SIGNED_HANDLERS: [(&str, &str); 8] = [
+const UNSWEPT_SIGNED_HANDLERS: [(&str, &str); 9] = [
+    (
+        "generate_pin",
+        "returns a fresh PIN only to the key holder; the single-use challenge is removed before the signature is checked",
+    ),
     (
         "order_algorithm_quarantine",
         "a replayed order is refused with 409 by its sequence and writes nothing; the Arena cannot sign SLH-DSA yet",
