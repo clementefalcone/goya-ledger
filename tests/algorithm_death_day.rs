@@ -15,7 +15,7 @@ use rust_bc::identity::signing::{
 use rust_bc::lexchain::engine::{deploy, quarantine_classical_contracts, sign};
 use rust_bc::lexchain::store::LexChainStore;
 use rust_bc::lexchain::types::{ContractDefinition, ContractState, PartyDefinition, SignRequest};
-use rust_bc::mining::{MiningConfig, MiningService};
+use rust_bc::mining::MiningService;
 use rust_bc::ordering::verify_block_secondary_signature;
 use rust_bc::signature::{verify_signature, SignatureLevel};
 use rust_bc::storage::traits::{BlockStore, IdentityRecord, Transaction};
@@ -128,7 +128,7 @@ fn phase1_secondary_signature_catches_tampered_block() {
     let ed_signer: Arc<dyn SigningProvider> = Arc::new(SoftwareSigningProvider::generate());
     let pqc_signer: Arc<dyn SigningProvider> = Arc::new(MlDsaSigningProvider::generate());
 
-    let service = MiningService::new(store.clone(), MiningConfig::default())
+    let service = MiningService::new(store.clone())
         .with_signer(Arc::clone(&ed_signer))
         .with_secondary_signer(Arc::clone(&pqc_signer));
 
@@ -358,7 +358,7 @@ fn phase3_mining_continues_after_algorithm_switch() {
     let ed_signer: Arc<dyn SigningProvider> = Arc::new(SoftwareSigningProvider::generate());
     let pqc_signer: Arc<dyn SigningProvider> = Arc::new(MlDsaSigningProvider::generate());
 
-    let service_ed = MiningService::new(store.clone(), MiningConfig::default())
+    let service_ed = MiningService::new(store.clone())
         .with_signer(Arc::clone(&ed_signer))
         .with_secondary_signer(Arc::clone(&pqc_signer));
 
@@ -373,8 +373,7 @@ fn phase3_mining_continues_after_algorithm_switch() {
 
     // === ED25519 IS DEAD — switch to PQC-only mining ===
 
-    let service_pqc = MiningService::new(store.clone(), MiningConfig::default())
-        .with_signer(Arc::clone(&pqc_signer));
+    let service_pqc = MiningService::new(store.clone()).with_signer(Arc::clone(&pqc_signer));
 
     for i in 0..5 {
         service_pqc
@@ -462,7 +461,7 @@ fn phase4_dual_signed_blocks_survive_ed25519_death() {
     let ed_signer: Arc<dyn SigningProvider> = Arc::new(SoftwareSigningProvider::generate());
     let pqc_signer: Arc<dyn SigningProvider> = Arc::new(MlDsaSigningProvider::generate());
 
-    let service = MiningService::new(store.clone(), MiningConfig::default())
+    let service = MiningService::new(store.clone())
         .with_signer(Arc::clone(&ed_signer))
         .with_secondary_signer(Arc::clone(&pqc_signer));
 
@@ -545,7 +544,7 @@ fn algorithm_death_day_full_scenario() {
     let ed_miner: Arc<dyn SigningProvider> = Arc::new(SoftwareSigningProvider::generate());
     let pqc_miner: Arc<dyn SigningProvider> = Arc::new(MlDsaSigningProvider::generate());
 
-    let service = MiningService::new(store.clone(), MiningConfig::default())
+    let service = MiningService::new(store.clone())
         .with_signer(Arc::clone(&ed_miner))
         .with_secondary_signer(Arc::clone(&pqc_miner));
 
@@ -665,8 +664,7 @@ fn algorithm_death_day_full_scenario() {
     assert_eq!(blocks_verified, pre_blocks);
 
     // ── Switch mining to PQC-only ─────────────────────────────────────
-    let pqc_service = MiningService::new(store.clone(), MiningConfig::default())
-        .with_signer(Arc::clone(&pqc_miner));
+    let pqc_service = MiningService::new(store.clone()).with_signer(Arc::clone(&pqc_miner));
 
     let post_blocks: u64 = 10;
     for i in 0..post_blocks {

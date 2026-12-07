@@ -2,7 +2,7 @@ use rust_bc::identity::civil_anchor::{anchor_key, bind_civil_anchor_message};
 use rust_bc::identity::did::did_from_pubkey_hex;
 use rust_bc::identity::operations::register_message;
 use rust_bc::identity::signing::{MlDsaSigningProvider, SigningProvider};
-use rust_bc::mining::{MiningConfig, MiningService};
+use rust_bc::mining::MiningService;
 use rust_bc::storage::traits::{BlockStore, IdentityRecord, Transaction, TxPayload};
 use rust_bc::storage::MemoryStore;
 use std::sync::{Arc, OnceLock};
@@ -105,7 +105,7 @@ fn receive_block(source: &dyn BlockStore, target: &dyn BlockStore, height: u64) 
 fn two_nodes() -> (Arc<dyn BlockStore>, Arc<dyn BlockStore>, MiningService) {
     let node_a: Arc<dyn BlockStore> = Arc::new(MemoryStore::new());
     let node_b: Arc<dyn BlockStore> = Arc::new(MemoryStore::new());
-    let miner = MiningService::new(node_a.clone(), MiningConfig::default());
+    let miner = MiningService::new(node_a.clone());
     (node_a, node_b, miner)
 }
 

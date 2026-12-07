@@ -5,7 +5,7 @@ use rust_bc::{
     api::routes::ApiRoutes,
     identity::did::did_from_pubkey_hex,
     identity::signing::{MlDsaSigningProvider, SigningProvider, SoftwareSigningProvider},
-    mining::{MiningConfig, MiningService},
+    mining::MiningService,
     storage::{
         traits::{Block, IdentityRecord, Transaction, TxPayload},
         BlockStore, MemoryStore, RocksDbBlockStore,
@@ -106,10 +106,7 @@ fn ledger_on(store: Arc<dyn BlockStore>) -> Ledger {
     let mut state = AppState::test_default();
     let stores = std::collections::HashMap::from([("default".to_string(), store.clone())]);
     state.store = Arc::new(RwLock::new(stores));
-    state.mining_service = Some(Arc::new(MiningService::new(
-        store.clone(),
-        MiningConfig::default(),
-    )));
+    state.mining_service = Some(Arc::new(MiningService::new(store.clone())));
     Ledger {
         store,
         pool: state.tx_pool.clone(),

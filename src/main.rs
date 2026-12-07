@@ -837,9 +837,7 @@ async fn async_main_inner() -> std::io::Result<()> {
             legal_oracle::legal::LegalOracle::new(300),
         )),
         mining_service: Some(Arc::new(
-            mining::MiningService::new(gateway_store.clone(), mining::MiningConfig::default())
-                .with_signer(signing_provider.clone())
-                .with_economics(economics_state.clone()),
+            mining::MiningService::new(gateway_store.clone()).with_signer(signing_provider.clone()),
         )),
         signing_provider: Some(signing_provider.clone()),
         tx_pool: Arc::new(std::sync::Mutex::new(
