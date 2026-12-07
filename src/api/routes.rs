@@ -4,12 +4,11 @@ use actix_web::{web, Scope};
 use crate::api::handlers::evm;
 use crate::api::handlers::{
     acl, airdrop, algorithm_quarantine, alias, audit, billing, blocks, bridge, chain, chaincode,
-    channels, compliance, compliance_auto, contact, contracts, credentials, crl, discovery, events,
-    forensic, gateway, identity, identity_session, identity_vault, intelligence, interop,
-    invitations, issuers, legal_oracle, lexchain, msp, network, notarize, ocsp, oid4vci, oid4vp,
-    oracle, organizations, pentest, pin, policy, private_data, ra, registry, regulatory, savings,
-    snapshots, staking, stats, stress, stripe, tokenization, tokenomics, transactions, tsa, tsl,
-    utilities, vault, wallets, zkp,
+    channels, compliance, contact, contracts, credentials, crl, discovery, events, forensic,
+    gateway, identity, identity_session, identity_vault, intelligence, interop, invitations,
+    issuers, legal_oracle, lexchain, msp, network, notarize, ocsp, oid4vci, oid4vp, oracle,
+    organizations, pentest, pin, policy, private_data, ra, regulatory, savings, snapshots, staking,
+    stats, stress, stripe, tokenomics, transactions, tsa, tsl, utilities, vault, wallets, zkp,
 };
 
 /// API routes configuration
@@ -80,30 +79,7 @@ impl ApiRoutes {
             .service(organizations::store_list_organizations)
             .service(organizations::store_get_organization)
             .service(organizations::store_set_policy)
-            .service(organizations::store_get_policy)
-            // Asset Registry
-            .service(registry::create_asset)
-            .service(registry::list_assets)
-            .service(registry::get_asset)
-            .service(registry::update_asset)
-            .service(registry::remove_asset)
-            .service(registry::create_asset_events_batch)
-            .service(registry::list_asset_events)
-            .service(registry::get_asset_event)
-            .service(registry::export_asset)
-            // RWA Tokenization
-            .service(tokenization::create_token)
-            .service(tokenization::list_tokens)
-            .service(tokenization::get_token)
-            .service(tokenization::update_token)
-            .service(tokenization::remove_token)
-            // Compliance Automation
-            .service(compliance_auto::create_rule)
-            .service(compliance_auto::list_rules)
-            .service(compliance_auto::get_rule)
-            .service(compliance_auto::remove_rule)
-            .service(compliance_auto::evaluate_asset)
-            .service(compliance_auto::get_results);
+            .service(organizations::store_get_policy);
     }
 
     fn register_tx_handlers(cfg: &mut web::ServiceConfig) {

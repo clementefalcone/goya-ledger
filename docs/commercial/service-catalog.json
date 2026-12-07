@@ -60,37 +60,6 @@
       ]
     },
     {
-      "slug": "assets",
-      "name": "Registro de Activos y Tokenizacion",
-      "tagline": "Registro on-chain con trazabilidad completa",
-      "icon": "cube",
-      "tiers": ["business", "enterprise"],
-      "endpoints": [
-        { "method": "POST", "path": "/api/v1/registry/assets", "description": "Registrar activo" },
-        { "method": "GET", "path": "/api/v1/registry/assets", "description": "Listar activos" },
-        { "method": "GET", "path": "/api/v1/registry/assets/{id}", "description": "Obtener activo" },
-        { "method": "GET", "path": "/api/v1/registry/assets/{id}/events", "description": "Historial" },
-        { "method": "POST", "path": "/api/v1/tokenization/mint", "description": "Crear token" },
-        { "method": "POST", "path": "/api/v1/tokenization/transfer", "description": "Transferir" },
-        { "method": "POST", "path": "/api/v1/tokenization/burn", "description": "Destruir token" },
-        { "method": "POST", "path": "/api/v1/compliance/check", "description": "Verificar compliance" }
-      ],
-      "use_cases": [
-        "Bienes raices tokenizados",
-        "Arte y coleccionables",
-        "Commodities",
-        "Instrumentos financieros",
-        "Inventario y supply chain"
-      ],
-      "features": [
-        "Registro con metadata extensible",
-        "Historial de eventos inmutable",
-        "Tokenizacion RWA",
-        "Compliance: ISO 4217, ISO 20022, ERC-3643",
-        "Motor de reglas configurable"
-      ]
-    },
-    {
       "slug": "contracts",
       "name": "Smart Contracts",
       "tagline": "Dos motores: WebAssembly y EVM",
@@ -251,7 +220,7 @@
       "name": "Business",
       "sla": "99.5%",
       "support_response": "4 horas (critico)",
-      "services": ["notarization", "identity", "audit", "assets", "vault"],
+      "services": ["notarization", "identity", "audit", "vault"],
       "rate_limits": {
         "requests_per_minute": 500,
         "requests_per_second": 50,
@@ -263,7 +232,7 @@
       "name": "Enterprise",
       "sla": "99.9%",
       "support_response": "2 horas",
-      "services": ["notarization", "identity", "audit", "assets", "vault", "contracts", "network", "bridge"],
+      "services": ["notarization", "identity", "audit", "vault", "contracts", "network", "bridge"],
       "rate_limits": {
         "requests_per_minute": "configurable",
         "requests_per_second": "configurable",
