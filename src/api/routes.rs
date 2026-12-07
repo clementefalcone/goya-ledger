@@ -5,10 +5,10 @@ use crate::api::handlers::evm;
 use crate::api::handlers::{
     acl, airdrop, algorithm_quarantine, alias, audit, billing, blocks, bridge, chain, chaincode,
     channels, compliance, contact, contracts, credentials, crl, discovery, events, forensic,
-    gateway, identity, identity_session, identity_vault, intelligence, interop, invitations,
-    issuers, legal_oracle, lexchain, msp, network, notarize, ocsp, oid4vci, oid4vp, oracle,
-    organizations, pentest, pin, policy, private_data, regulatory, savings, snapshots, staking,
-    stats, stress, stripe, tokenomics, transactions, tsa, tsl, utilities, vault, wallets, zkp,
+    gateway, identity, identity_session, identity_vault, intelligence, interop, issuers,
+    legal_oracle, msp, network, notarize, ocsp, oid4vci, oid4vp, oracle, organizations, pentest,
+    pin, policy, private_data, regulatory, savings, snapshots, staking, stats, stress, stripe,
+    tokenomics, transactions, tsa, tsl, utilities, vault, wallets, zkp,
 };
 
 /// API routes configuration
@@ -211,12 +211,6 @@ impl ApiRoutes {
             .service(tsa::request_timestamp_der)
             .service(tsa::tsa_policy)
             .service(tsa::verify_timestamp);
-        // LexChain (legal contract engine)
-        cfg.service(lexchain::deploy_contract)
-            .service(lexchain::sign_contract)
-            .service(lexchain::list_templates)
-            .service(lexchain::list_contracts)
-            .service(lexchain::get_contract);
         // CP/CPS Policy (RFC 3647 / ETSI TS 102 042)
         cfg.service(policy::get_cp)
             .service(policy::get_cps)
@@ -256,8 +250,6 @@ impl ApiRoutes {
             .service(oid4vp::create_request)
             .service(oid4vp::get_request)
             .service(oid4vp::submit_response);
-        // Invitations (governance proposal invitations via alias)
-        cfg.service(invitations::list_invitations);
         // Contracts (ERC-20 + NFT/ERC-721)
         cfg.service(contracts::deploy_contract_debug)
             .service(contracts::deploy_contract)
