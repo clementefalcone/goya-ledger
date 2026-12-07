@@ -80,8 +80,8 @@ fn validate_entry(entry: &VaultEntry) -> Result<(), IdentityOpError> {
             ),
         ),
         (
-            entry.label.is_empty() || entry.label.chars().count() > MAX_LABEL_CHARS,
-            format!("label must be 1-{MAX_LABEL_CHARS} characters"),
+            entry.label.chars().count() > MAX_LABEL_CHARS,
+            format!("label must be at most {MAX_LABEL_CHARS} characters"),
         ),
         (
             entry.sealed_key.is_empty() || entry.sealed_key.len() > MAX_SEALED_KEY_CHARS,
@@ -416,10 +416,6 @@ mod tests {
             },
             VaultEntry {
                 entry_id: "ZZ".to_string(),
-                ..device_entry("aa01")
-            },
-            VaultEntry {
-                label: "".to_string(),
                 ..device_entry("aa01")
             },
             VaultEntry {

@@ -296,7 +296,7 @@ mod tests {
                     Method::POST,
                     format!("/api/v1/identity/{}/vault", ml.did),
                     ML_DSA,
-                    json!({"entry_id": "aa01", "kind": "device", "label": "phone", "sealed_key": "ab".repeat(32), "signature": GARBAGE}),
+                    json!({"entry_id": "aa01", "kind": "device", "label": "", "sealed_key": "ab".repeat(32), "signature": GARBAGE}),
                 ),
                 row(
                     "revoke_vault_entry",

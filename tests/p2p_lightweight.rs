@@ -537,7 +537,7 @@ fn p2p_vault_copy_reaches_second_node_and_rejects_strangers() {
     let copy = VaultEntry {
         entry_id: "0378ffe5".to_string(),
         kind: VaultEntryKind::Device,
-        label: "iPhone".to_string(),
+        label: String::new(),
         sealed_key: r#"{"kdf":"hkdf","ciphertext":"aa"}"#.to_string(),
         added_at: 0,
         revoked_at: None,
@@ -619,7 +619,7 @@ fn p2p_theft_lockout_sequence_converges_on_second_node() {
     let copy = |entry_id: &str| VaultEntry {
         entry_id: entry_id.to_string(),
         kind: VaultEntryKind::Device,
-        label: entry_id.to_string(),
+        label: String::new(),
         sealed_key: format!("{{\"ciphertext\":\"{entry_id}\"}}"),
         added_at: 0,
         revoked_at: None,
@@ -743,7 +743,7 @@ fn p2p_legacy_identity_commits_recovery_key_and_rotates_on_second_node() {
     let marker = VaultEntry {
         entry_id: "cc03".to_string(),
         kind: VaultEntryKind::Device,
-        label: "after rotation".to_string(),
+        label: String::new(),
         sealed_key: "{}".to_string(),
         added_at: 0,
         revoked_at: None,

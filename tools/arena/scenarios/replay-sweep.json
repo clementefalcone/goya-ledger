@@ -589,12 +589,12 @@
         "body": {
           "entry_id": "{entry}",
           "kind": "device",
-          "label": "phone",
+          "label": "",
           "sealed_key": "sealed-device-key-0001",
           "signature": {
             "$sign": {
               "by": "owner",
-              "message": "identity:vault:add:{owner.did}:{entry}:device:89031e8dc62cf714897c55f0e7737d91a7f68367dd83064b62fd6b2e5661d090:ad6b35659ac399d46e40f776ae68836f29b03f0aeb6f8d7294bd59f97d7d39bf"
+              "message": "identity:vault:add:{owner.did}:{entry}:device:a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a:ad6b35659ac399d46e40f776ae68836f29b03f0aeb6f8d7294bd59f97d7d39bf"
             }
           }
         },

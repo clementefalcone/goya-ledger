@@ -191,7 +191,7 @@ fn vault_entry(entry_id: &str) -> VaultEntry {
     VaultEntry {
         entry_id: entry_id.to_string(),
         kind: VaultEntryKind::Device,
-        label: "phone".to_string(),
+        label: String::new(),
         sealed_key: "ab".repeat(32),
         added_at: 10,
         revoked_at: None,

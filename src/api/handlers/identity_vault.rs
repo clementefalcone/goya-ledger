@@ -1,4 +1,4 @@
-use crate::api::errors::{ApiResponse, ApiResult};
+use crate::api::errors::{ApiError, ApiResponse, ApiResult};
 use crate::api::handlers::channels::{channel_id_from_req, get_channel_store};
 use crate::api::handlers::identity::{
     commit_ledger_op, identity_op_error, now_secs, OwnerActionRequest,
@@ -38,6 +38,12 @@ pub async fn add_vault_entry(
     super::validation::require_post_quantum_owner(store.as_ref(), &did)?;
     if body.kind == VaultEntryKind::Reader {
         super::validation::require_post_quantum_key("sealed_key", &body.sealed_key)?;
+    }
+    if !body.label.is_empty() {
+        return Err(ApiError::ValidationError {
+            field: "label".to_string(),
+            reason: "a device label would stay in clear on the ledger forever; keep it on the device and send an empty label".to_string(),
+        });
     }
 
     let entry = VaultEntry {
@@ -345,7 +351,7 @@ mod tests {
         VaultEntry {
             entry_id: "0378ffe5".to_string(),
             kind: VaultEntryKind::Device,
-            label: "iPhone".to_string(),
+            label: String::new(),
             sealed_key: r#"{"kdf":"hkdf","ciphertext":"aa"}"#.to_string(),
             added_at: 0,
             revoked_at: None,
@@ -403,6 +409,19 @@ mod tests {
         );
         assert_eq!(post(&owner, &uri, add_body(&entry, signature)).await, 200);
         assert_eq!(stored_entries(&owner).len(), 1);
+    }
+
+    #[actix_web::test]
+    async fn a_device_label_never_reaches_the_ledger() {
+        let owner = registered_owner();
+        let labeled = VaultEntry {
+            label: "iPhone · Safari".to_string(),
+            ..phone_copy()
+        };
+        let signature = sign(&owner.key, &add_vault_entry_message(&owner.did, &labeled));
+        let uri = format!("/api/v1/identity/{}/vault", owner.did);
+        assert_eq!(post(&owner, &uri, add_body(&labeled, signature)).await, 400);
+        assert!(stored_entries(&owner).is_empty());
     }
 
     #[actix_web::test]
