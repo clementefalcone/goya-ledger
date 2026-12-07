@@ -105,10 +105,14 @@ pub async fn request_timestamp_der(
 /// Verify a timestamp token's signature.
 #[post("/tsa/verify")]
 pub async fn verify_timestamp(
+    state: web::Data<AppState>,
     body: web::Json<crate::tsa::TimeStampToken>,
 ) -> ApiResult<HttpResponse> {
     let trace = uuid::Uuid::new_v4().to_string();
-    let valid = crate::tsa::verify_token(&body);
+    let valid = state
+        .tsa_provider
+        .as_ref()
+        .is_some_and(|tsa| tsa.issued(&body));
 
     Ok(HttpResponse::Ok().json(ApiResponse::success(
         serde_json::json!({
