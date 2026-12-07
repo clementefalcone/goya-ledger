@@ -7,7 +7,7 @@ const ROUTE_MACROS: [&str; 4] = ["#[post(\"", "#[put(\"", "#[delete(\"", "#[patc
 const QUARANTINE_TABLE: &str = "src/api/handlers/algorithm_quarantine.rs";
 const BINDING_TABLE: &str = "src/api/handlers/signed_route_binding/rows.rs";
 
-const SWITCHED_OFF_HANDLERS: [&str; 10] = [
+const SWITCHED_OFF_HANDLERS: [&str; 29] = [
     "respond_invitation",
     "create_invitation",
     "sign_contract",
@@ -18,6 +18,25 @@ const SWITCHED_OFF_HANDLERS: [&str; 10] = [
     "create_request",
     "submit_contact",
     "list_contacts",
+    "supply",
+    "fee",
+    "inflation",
+    "get_validators",
+    "get_validator",
+    "get_my_stake",
+    "create_transaction",
+    "lock_savings",
+    "release_savings",
+    "list_savings",
+    "get_account",
+    "get_wallet_balance",
+    "create_wallet",
+    "get_wallet_transactions",
+    "initiate_transfer",
+    "process_inbound",
+    "get_transfer_status",
+    "list_chains",
+    "get_balances",
 ];
 
 const UNSIGNED_WRITE_HANDLERS: [(&str, &str); 43] = [

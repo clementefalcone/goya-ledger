@@ -155,23 +155,6 @@ mod tests {
             store.write_identity(&record(&ed, None)).unwrap();
             store.write_identity(&record(&holder, None)).unwrap();
             store
-                .write_transaction(&crate::storage::traits::Transaction {
-                    id: "lock-q".to_string(),
-                    block_height: 0,
-                    timestamp: 10,
-                    input_did: ed.did.clone(),
-                    output_recipient: "savings:lock-q".to_string(),
-                    amount: 5,
-                    state: "confirmed".to_string(),
-                    fee: 0,
-                    payload: Some(crate::storage::traits::TxPayload::SavingsLock {
-                        unlock_at: 11,
-                        nonce: 1,
-                        signature: String::new(),
-                    }),
-                })
-                .unwrap();
-            store
                 .write_identity(&record(&ml, Some(recovery.did.clone())))
                 .unwrap();
             store
@@ -377,27 +360,6 @@ mod tests {
                     "/api/v1/credential_offer".into(),
                     ML_DSA,
                     json!({"issuer_did": ml.did, "issuer_public_key": ml.public_key, "credential_configuration_id": "IdentityCredential_sd_jwt", "issued_at": now, "signature": GARBAGE}),
-                ),
-                row(
-                    "lock_savings",
-                    Method::POST,
-                    "/api/v1/savings/lock".into(),
-                    ED25519,
-                    json!({"did": ed.did, "amount": 1, "unlock_at": now + 3600, "nonce": 1, "signature": GARBAGE}),
-                ),
-                row(
-                    "release_savings",
-                    Method::POST,
-                    "/api/v1/savings/release".into(),
-                    ED25519,
-                    json!({"did": ed.did, "lock_id": "lock-q", "nonce": 1, "signature": GARBAGE}),
-                ),
-                row(
-                    "create_transaction",
-                    Method::POST,
-                    "/api/v1/transactions".into(),
-                    ED25519,
-                    json!({"from": ed.did, "to": ml.did, "amount": 1, "nonce": 1, "data": null, "signature": GARBAGE}),
                 ),
                 row(
                     "vault_store",
