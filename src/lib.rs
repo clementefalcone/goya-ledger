@@ -1,6 +1,5 @@
 // Librería para tests de integración
 pub mod contract_validation;
-pub mod governance_contracts;
 pub mod multisig_contracts;
 pub mod network_security;
 pub mod oracle_collateral;
@@ -48,7 +47,6 @@ pub mod forensic;
 pub mod forensic_pentest;
 mod fuzz_tests;
 pub mod gateway;
-pub mod governance;
 pub mod inference;
 pub mod intelligence;
 pub mod legal_oracle;

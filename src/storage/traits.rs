@@ -393,87 +393,6 @@ impl Default for Credential {
     }
 }
 
-// ── Institutional governance entities (Goya Voto) ────────────────────
-
-/// A scope is a generic organizational unit (department, committee, branch).
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct Scope {
-    pub id: String,
-    pub name: String,
-    pub label: String,
-    pub parent_id: Option<String>,
-    pub channel_id: String,
-    pub members: Vec<ScopeMember>,
-    pub created_at: u64,
-}
-
-/// A member of a scope with a specific role.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct ScopeMember {
-    pub did: String,
-    pub name: String,
-    pub role: String, // "admin", "voter", "observer"
-    pub added_at: u64,
-}
-
-/// An assembly (asamblea) — a formal convocation.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct Assembly {
-    pub id: String,
-    pub folio: u64,
-    pub name: String,
-    pub assembly_type: String, // "ordinaria", "extraordinaria"
-    pub date: String,
-    pub location: String,
-    pub description: String,
-    pub convocatoria_date: String,
-    pub convocatoria_method: String,
-    pub scope_id: String,
-    pub created_at: u64,
-}
-
-/// A session within an assembly (first/second citation, quorum, agenda).
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct Session {
-    pub id: String,
-    pub assembly_id: String,
-    pub number: u64,
-    pub citation: String, // "primera", "segunda"
-    pub status: String,   // "planificada", "en_curso", "cerrada"
-    pub started_at: Option<String>,
-    pub closed_at: Option<String>,
-    pub agenda: Vec<AgendaItem>,
-    pub attendees: Vec<String>,
-    pub quorum_required: u64,
-    pub quorum_met: bool,
-    pub notes: String,
-    pub convocante: String,
-}
-
-/// An item on a session's agenda.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct AgendaItem {
-    pub id: String,
-    pub title: String,
-    pub item_type: String, // "informativo", "votacion", "debate"
-    pub proposal_id: Option<u64>,
-    pub resolved: bool,
-    pub resolution: String,
-}
-
-/// An acta — permanent record of a session (ISO 15489).
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct Acta {
-    pub id: String,
-    pub folio: u64,
-    pub session_id: String,
-    pub assembly_id: String,
-    pub generated_at: u64,
-    pub content: serde_json::Value, // ActaContent as free-form JSON
-    pub integrity_hash: String,
-    pub blockchain_tx: Option<String>,
-}
-
 /// A single entry in the history of a world-state key.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct HistoryEntry {
@@ -859,38 +778,6 @@ pub trait BlockStore: Send + Sync {
         Ok(0) // Default: no-op
     }
 
-    // ── Governance persistence ─────────────────────────────────────────────
-
-    /// Write a governance proposal to persistent storage.
-    fn write_proposal(
-        &self,
-        _proposal: &crate::governance::proposals::Proposal,
-    ) -> StorageResult<()> {
-        Ok(())
-    }
-
-    /// Read a governance proposal by ID.
-    fn read_proposal(&self, _id: u64) -> StorageResult<crate::governance::proposals::Proposal> {
-        Err(super::errors::StorageError::KeyNotFound(
-            "proposal not found".into(),
-        ))
-    }
-
-    /// List all governance proposals.
-    fn list_proposals(&self) -> StorageResult<Vec<crate::governance::proposals::Proposal>> {
-        Ok(vec![])
-    }
-
-    /// Write a governance vote to persistent storage.
-    fn write_vote(&self, _vote: &crate::governance::voting::Vote) -> StorageResult<()> {
-        Ok(())
-    }
-
-    /// List all votes for a given proposal.
-    fn list_votes(&self, _proposal_id: u64) -> StorageResult<Vec<crate::governance::voting::Vote>> {
-        Ok(vec![])
-    }
-
     // ── Vault (encrypted wallet backup) ────────────────────────────────────
 
     /// Store an encrypted wallet blob keyed by DID. Overwrites if exists.
@@ -903,71 +790,6 @@ pub trait BlockStore: Send + Sync {
         Err(super::errors::StorageError::KeyNotFound(
             "vault entry not found".into(),
         ))
-    }
-
-    // ── Institutional governance (Goya Voto) ──────────────────────────
-
-    fn write_scope(&self, _scope: &Scope) -> StorageResult<()> {
-        Ok(())
-    }
-    fn read_scope(&self, _id: &str) -> StorageResult<Scope> {
-        Err(super::errors::StorageError::KeyNotFound(
-            "scope not found".into(),
-        ))
-    }
-    fn list_scopes(&self) -> StorageResult<Vec<Scope>> {
-        Ok(vec![])
-    }
-    fn delete_scope(&self, _id: &str) -> StorageResult<()> {
-        Ok(())
-    }
-
-    fn write_assembly(&self, _assembly: &Assembly) -> StorageResult<()> {
-        Ok(())
-    }
-    fn read_assembly(&self, _id: &str) -> StorageResult<Assembly> {
-        Err(super::errors::StorageError::KeyNotFound(
-            "assembly not found".into(),
-        ))
-    }
-    fn list_assemblies(&self) -> StorageResult<Vec<Assembly>> {
-        Ok(vec![])
-    }
-    fn list_assemblies_by_scope(&self, _scope_id: &str) -> StorageResult<Vec<Assembly>> {
-        Ok(vec![])
-    }
-    fn delete_assembly(&self, _id: &str) -> StorageResult<()> {
-        Ok(())
-    }
-
-    fn write_session(&self, _session: &Session) -> StorageResult<()> {
-        Ok(())
-    }
-    fn read_session(&self, _id: &str) -> StorageResult<Session> {
-        Err(super::errors::StorageError::KeyNotFound(
-            "session not found".into(),
-        ))
-    }
-    fn list_sessions_by_assembly(&self, _assembly_id: &str) -> StorageResult<Vec<Session>> {
-        Ok(vec![])
-    }
-    fn delete_session(&self, _id: &str) -> StorageResult<()> {
-        Ok(())
-    }
-
-    fn write_acta(&self, _acta: &Acta) -> StorageResult<()> {
-        Ok(())
-    }
-    fn read_acta(&self, _id: &str) -> StorageResult<Acta> {
-        Err(super::errors::StorageError::KeyNotFound(
-            "acta not found".into(),
-        ))
-    }
-    fn list_actas(&self) -> StorageResult<Vec<Acta>> {
-        Ok(vec![])
-    }
-    fn delete_acta(&self, _id: &str) -> StorageResult<()> {
-        Ok(())
     }
 
     // ── Asset Registry ────────────────────────────────────────────────────
@@ -1394,24 +1216,6 @@ impl<T: BlockStore> BlockStore for Arc<T> {
 
     fn list_blocks(&self, offset: usize, limit: usize) -> StorageResult<(Vec<Block>, usize)> {
         (**self).list_blocks(offset, limit)
-    }
-    fn write_proposal(
-        &self,
-        proposal: &crate::governance::proposals::Proposal,
-    ) -> StorageResult<()> {
-        (**self).write_proposal(proposal)
-    }
-    fn read_proposal(&self, id: u64) -> StorageResult<crate::governance::proposals::Proposal> {
-        (**self).read_proposal(id)
-    }
-    fn list_proposals(&self) -> StorageResult<Vec<crate::governance::proposals::Proposal>> {
-        (**self).list_proposals()
-    }
-    fn write_vote(&self, vote: &crate::governance::voting::Vote) -> StorageResult<()> {
-        (**self).write_vote(vote)
-    }
-    fn list_votes(&self, proposal_id: u64) -> StorageResult<Vec<crate::governance::voting::Vote>> {
-        (**self).list_votes(proposal_id)
     }
     fn mark_tx_seen(&self, tx_id: &str, timestamp: u64) -> StorageResult<()> {
         (**self).mark_tx_seen(tx_id, timestamp)

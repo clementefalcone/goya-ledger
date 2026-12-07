@@ -30,7 +30,6 @@ Goya Ledger is a post-quantum DLT (Distributed Ledger Technology) node written i
 | Transaction validation | `src/transaction/` | MEDIUM | MVCC, parallel execution, conflict detection |
 | Tokenomics | `src/tokenomics/` | MEDIUM | Supply cap, fee burn, halving, storage deposits |
 | Bridge | `src/bridge/` | MEDIUM | Cross-chain escrow, Merkle proofs, replay protection |
-| Governance | `src/governance/` | MEDIUM | Proposal lifecycle, stake-weighted voting |
 
 ### Out of scope
 

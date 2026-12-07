@@ -1,7 +1,6 @@
 //! W3C Interoperability endpoints:
 //! - DID Resolution (did-core)
 //! - Verifiable Credentials (VC Data Model 2.0)
-//! - JSON-LD export for governance results
 
 use crate::api::errors::{ApiResponse, ApiResult, ErrorDto};
 use crate::api::handlers::channels::get_channel_store;
@@ -250,102 +249,4 @@ pub async fn get_credential_as_vc(
     Ok(HttpResponse::Ok()
         .content_type("application/vc+ld+json")
         .json(vc))
-}
-
-// ── JSON-LD export for governance ───────────────────────────────────────────
-
-/// GET /api/v1/governance/proposals/{id}/export — JSON-LD export of election results
-#[get("/governance/proposals/{id}/export")]
-pub async fn export_governance_jsonld(
-    state: web::Data<AppState>,
-    path: web::Path<u64>,
-) -> ApiResult<HttpResponse> {
-    let id = path.into_inner();
-
-    let proposal_store = match &state.proposal_store {
-        Some(s) => s,
-        None => {
-            return Ok(
-                HttpResponse::ServiceUnavailable().json(ApiResponse::<()>::error(
-                    err_dto("governance not configured"),
-                    503,
-                )),
-            )
-        }
-    };
-    let vote_store = match &state.vote_store {
-        Some(s) => s,
-        None => {
-            return Ok(
-                HttpResponse::ServiceUnavailable().json(ApiResponse::<()>::error(
-                    err_dto("governance not configured"),
-                    503,
-                )),
-            )
-        }
-    };
-
-    let proposal = match proposal_store.get(id) {
-        Some(p) => p,
-        None => {
-            return Ok(HttpResponse::NotFound().json(ApiResponse::<()>::error(
-                err_dto(&format!("proposal {id} not found")),
-                404,
-            )))
-        }
-    };
-
-    let registry = match &state.param_registry {
-        Some(r) => r,
-        None => {
-            return Ok(
-                HttpResponse::ServiceUnavailable().json(ApiResponse::<()>::error(
-                    err_dto("governance not configured"),
-                    503,
-                )),
-            )
-        }
-    };
-    let quorum = registry.get_u64("quorum_percent", 33);
-    let threshold = registry.get_u64("pass_threshold_percent", 67);
-
-    let tally = vote_store.tally(id, 1, quorum, threshold);
-
-    let export = json!({
-        "@context": [
-            "https://www.w3.org/ns/credentials/v2",
-            "https://schema.org/"
-        ],
-        "@type": "VoteAction",
-        "identifier": format!("goya:proposal:{id}"),
-        "name": proposal.description,
-        "description": format!("{:?}", proposal.action),
-        "startTime": proposal.submitted_at,
-        "endTime": proposal.voting_ends_at,
-        "result": {
-            "@type": "VoteResult",
-            "yesVotes": tally.yes_power,
-            "noVotes": tally.no_power,
-            "abstainVotes": tally.abstain_power,
-            "totalVotes": tally.total_voted_power,
-            "quorumReached": tally.quorum_reached,
-            "passed": tally.passed,
-            "quorumPercent": quorum,
-            "passThresholdPercent": threshold,
-        },
-        "organizer": {
-            "@type": "Organization",
-            "identifier": proposal.proposer,
-        },
-        "instrument": {
-            "@type": "Thing",
-            "name": "Goya Ledger",
-            "description": "DLT post-quantum blockchain",
-            "url": "https://github.com/clementefalcone/goya-ledger"
-        }
-    });
-
-    Ok(HttpResponse::Ok()
-        .content_type("application/ld+json")
-        .json(export))
 }

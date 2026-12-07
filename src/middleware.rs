@@ -125,7 +125,6 @@ fn effective_limits(
         && (path.contains("/transactions")
             || path.contains("/gateway")
             || path.contains("/contracts")
-            || path.contains("/governance/proposals")
             || path.contains("/chaincode")
             || path.contains("/evm/deploy")
             || path.contains("/mine"));

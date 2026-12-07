@@ -145,7 +145,6 @@ La plataforma fue construida anticipando cambios regulatorios:
 
 - **Criptografia post-cuantica** — Preparada para los requisitos de seguridad de la proxima decada, no solo los de hoy
 - **Ley 21.663 (Ciberseguridad Chile)** — Cumplimiento verificado en las 21 categorias aplicables
-- **Gobernanza on-chain** — Los parametros del sistema se modifican mediante votacion, no mediante actualizaciones que rompen compatibilidad
 
 Cuando la regulacion cambia, la plataforma se adapta mediante configuracion — no requiere migraciones ni re-implementaciones.
 
@@ -154,10 +153,6 @@ Cuando la regulacion cambia, la plataforma se adapta mediante configuracion — 
 ```bash
 # Migrar algoritmo de firma sin redeployar
 SIGNING_ALGORITHM=ml-dsa-65   # Ed25519 → post-cuantico
-
-# Cambios de protocolo via gobernanza (votacion de validadores)
-POST /api/v1/governance/proposals
-POST /api/v1/governance/proposals/{id}/vote
 
 # 21 verificaciones regulatorias automaticas
 GET /api/v1/regulatory/report
@@ -194,7 +189,6 @@ GET /api/v1/pentest/report
 #   - Inyeccion de null bytes
 #   - Payload oversized (100KB)
 #   - Path traversal en canales
-#   - Voto sin stake en gobernanza
 #   - Forgery de credenciales
 
 # Protecciones activas:

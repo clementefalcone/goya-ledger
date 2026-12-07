@@ -5,11 +5,11 @@ use crate::api::handlers::evm;
 use crate::api::handlers::{
     acl, airdrop, algorithm_quarantine, alias, audit, billing, blocks, bridge, chain, chaincode,
     channels, compliance, compliance_auto, contact, contracts, credentials, crl, discovery, events,
-    forensic, gateway, governance, governance_entities, identity, identity_session, identity_vault,
-    inference, intelligence, interop, invitations, issuers, legal_oracle, lexchain, msp, network,
-    notarize, ocsp, oid4vci, oid4vp, oracle, organizations, pentest, pin, policy, private_data,
-    proposals, ra, registry, regulatory, savings, snapshots, staking, stats, stress, stripe,
-    tokenization, tokenomics, transactions, tsa, tsl, utilities, vault, wallets, zkp,
+    forensic, gateway, identity, identity_session, identity_vault, inference, intelligence,
+    interop, invitations, issuers, legal_oracle, lexchain, msp, network, notarize, ocsp, oid4vci,
+    oid4vp, oracle, organizations, pentest, pin, policy, private_data, ra, registry, regulatory,
+    savings, snapshots, staking, stats, stress, stripe, tokenization, tokenomics, transactions,
+    tsa, tsl, utilities, vault, wallets, zkp,
 };
 
 /// API routes configuration
@@ -81,27 +81,6 @@ impl ApiRoutes {
             .service(organizations::store_get_organization)
             .service(organizations::store_set_policy)
             .service(organizations::store_get_policy)
-            // Governance entities (Goya Voto)
-            .service(governance_entities::create_scope)
-            .service(governance_entities::list_scopes)
-            .service(governance_entities::get_scope)
-            .service(governance_entities::update_scope)
-            .service(governance_entities::remove_scope)
-            .service(governance_entities::create_assembly)
-            .service(governance_entities::list_assemblies)
-            .service(governance_entities::get_assembly)
-            .service(governance_entities::update_assembly)
-            .service(governance_entities::remove_assembly)
-            .service(governance_entities::create_session)
-            .service(governance_entities::list_sessions)
-            .service(governance_entities::get_session)
-            .service(governance_entities::update_session)
-            .service(governance_entities::remove_session)
-            .service(governance_entities::create_acta)
-            .service(governance_entities::list_actas)
-            .service(governance_entities::get_acta)
-            .service(governance_entities::update_acta)
-            .service(governance_entities::remove_acta)
             // Asset Registry
             .service(registry::create_asset)
             .service(registry::list_assets)
@@ -136,7 +115,6 @@ impl ApiRoutes {
             .service(transactions::get_tx_by_id)
             .service(blocks::explorer_list_blocks)
             .service(blocks::explorer_get_block)
-            .service(proposals::submit_endorsed_transaction)
             .service(channels::create_channel)
             .service(channels::list_channels)
             .service(channels::update_channel_config)
@@ -176,19 +154,7 @@ impl ApiRoutes {
             .service(evm::evm_call)
             .service(evm::evm_static_call)
             .service(evm::evm_list_contracts);
-        cfg.service(governance::list_params)
-            .service(governance::submit_governance_proposal)
-            .service(governance::list_governance_proposals)
-            .service(governance::get_governance_proposal)
-            .service(governance::get_governance_votes)
-            .service(governance::get_voter_history)
-            .service(governance::tally_governance_votes)
-            .service(governance::execute_governance_proposal)
-            .service(governance::delegate_vote)
-            .service(governance::veto_governance_proposal)
-            .service(governance::close_governance_voting)
-            .service(pin::generate_pin)
-            .service(pin::verify_pin);
+        cfg.service(pin::generate_pin).service(pin::verify_pin);
         // Commitment-based attribute verification
         cfg.service(zkp::prove_commitment)
             .service(zkp::verify_commitment);
@@ -225,10 +191,9 @@ impl ApiRoutes {
             .service(regulatory::compliance_report)
             .service(stress::stress_report)
             .service(pentest::pentest_report);
-        // W3C interoperability (DID Resolution, JSON-LD export)
+        // W3C interoperability (DID Resolution)
         // Note: get_credential_as_vc is registered in credentials_routes() scope
-        cfg.service(interop::resolve_did)
-            .service(interop::export_governance_jsonld);
+        cfg.service(interop::resolve_did);
         // Vault (encrypted wallet backup + recovery)
         cfg.service(vault::vault_store)
             .service(vault::vault_challenge)

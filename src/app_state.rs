@@ -14,9 +14,6 @@ use crate::endorsement::policy_store::PolicyStore;
 use crate::endorsement::registry::OrgRegistry;
 use crate::events::EventBus;
 use crate::gateway::Gateway;
-use crate::governance::params::ParamRegistry;
-use crate::governance::proposals::ProposalStore;
-use crate::governance::voting::VoteStore;
 use crate::metrics::MetricsCollector;
 use crate::mining::MiningService;
 use crate::msp::CrlStore;
@@ -76,12 +73,6 @@ pub struct AppState {
     pub world_state: Option<Arc<dyn crate::storage::world_state::WorldState>>,
     /// Audit trail — immutable log of all API requests.
     pub audit_store: Option<Arc<dyn crate::audit::AuditStore>>,
-    /// Governance — proposal store.
-    pub proposal_store: Option<Arc<ProposalStore>>,
-    /// Governance — vote store.
-    pub vote_store: Option<Arc<VoteStore>>,
-    /// Governance — protocol parameter registry.
-    pub param_registry: Option<Arc<ParamRegistry>>,
     /// PIN store — DID-to-hashed-PIN mappings.
     pub pin_store: Option<Arc<dyn PinStore>>,
     /// Oracle registry — price feeds and oracle node management.
@@ -199,9 +190,6 @@ impl AppState {
             ordering_backend: None,
             world_state: None,
             audit_store: Some(Arc::new(crate::audit::MemoryAuditStore::new())),
-            proposal_store: None,
-            vote_store: None,
-            param_registry: None,
             pin_store: None,
             oracle_registry: Arc::new(std::sync::Mutex::new(
                 crate::oracle_system::OracleRegistry::new(66, 5000),

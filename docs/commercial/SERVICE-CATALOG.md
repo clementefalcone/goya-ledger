@@ -80,50 +80,7 @@ Data structure for the frontend that offers Goya Ledger services. Each service i
 
 ---
 
-### 3. Gobernanza On-Chain
-
-**slug:** `governance`
-**tagline:** Votacion transparente y trazable en blockchain
-**description:** Sistema completo de gobernanza con propuestas, votacion delegada, depositos y periodos de bloqueo. Soporte para asambleas, sesiones y actas. Voto ciego para privacidad del votante.
-
-**capabilities:**
-- Propuestas con deposito y timelock configurable
-- Votacion con poder delegado (DPoS)
-- Voto ciego (privacidad del votante via blind voter ID)
-- Veto y cancelacion
-- Tallying automatico con cierre por deadline
-- Entidades de gobierno: scopes, asambleas, sesiones, actas
-- Verificacion de firmas Ed25519
-
-**endpoints:**
-
-| Method | Path | Description |
-|--------|------|-------------|
-| POST | `/api/v1/governance/proposals` | Crear propuesta |
-| GET | `/api/v1/governance/proposals` | Listar propuestas (paginado) |
-| GET | `/api/v1/governance/proposals/{id}` | Obtener propuesta |
-| POST | `/api/v1/governance/proposals/{id}/vote` | Votar |
-| POST | `/api/v1/governance/proposals/{id}/delegate` | Delegar voto |
-| POST | `/api/v1/governance/proposals/{id}/veto` | Vetar propuesta |
-| POST | `/api/v1/governance/proposals/{id}/tally` | Contar votos |
-| POST | `/api/v1/governance/proposals/{id}/close` | Cerrar propuesta |
-| POST | `/api/v1/governance/scopes` | Crear scope de gobierno |
-| POST | `/api/v1/governance/assemblies` | Crear asamblea |
-| POST | `/api/v1/governance/sessions` | Crear sesion |
-| POST | `/api/v1/governance/actas` | Registrar acta |
-
-**use_cases:**
-- Juntas directivas y asambleas de accionistas
-- Votaciones corporativas
-- Cooperativas y organizaciones autonomas
-- Presupuestos participativos
-- Elecciones de representantes
-
-**tiers:** Business, Enterprise
-
----
-
-### 4. Registro de Activos y Tokenizacion
+### 3. Registro de Activos y Tokenizacion
 
 **slug:** `assets`
 **tagline:** Registro on-chain con trazabilidad completa
@@ -163,7 +120,7 @@ Data structure for the frontend that offers Goya Ledger services. Each service i
 
 ---
 
-### 5. Smart Contracts
+### 4. Smart Contracts
 
 **slug:** `contracts`
 **tagline:** Dos motores de ejecucion: Wasm y EVM
@@ -202,7 +159,7 @@ Data structure for the frontend that offers Goya Ledger services. Each service i
 
 ---
 
-### 6. Red Multi-Organizacion
+### 5. Red Multi-Organizacion
 
 **slug:** `network`
 **tagline:** Infraestructura permisionada para consorcios
@@ -241,7 +198,7 @@ Data structure for the frontend that offers Goya Ledger services. Each service i
 
 ---
 
-### 7. Auditoria y Compliance
+### 6. Auditoria y Compliance
 
 **slug:** `audit`
 **tagline:** Trazabilidad completa para reguladores
@@ -281,7 +238,7 @@ Data structure for the frontend that offers Goya Ledger services. Each service i
 
 ---
 
-### 8. Vault de Secretos
+### 7. Vault de Secretos
 
 **slug:** `vault`
 **tagline:** Almacenamiento seguro de wallets con recuperacion ciega
@@ -312,7 +269,7 @@ Data structure for the frontend that offers Goya Ledger services. Each service i
 
 ---
 
-### 9. Bridge Cross-Chain
+### 8. Bridge Cross-Chain
 
 **slug:** `bridge`
 **tagline:** Transferencias cross-chain con verificacion Merkle
@@ -365,7 +322,7 @@ Data structure for the frontend that offers Goya Ledger services. Each service i
 **precio_sugerido:** Consultar
 **sla:** 99.5% disponibilidad
 **soporte:** 4 horas respuesta (critico)
-**servicios:** Starter + Gobernanza, Activos, Compliance, Vault
+**servicios:** Starter + Activos, Compliance, Vault
 **limites:**
 - 500 requests/minuto
 - 50 requests/segundo

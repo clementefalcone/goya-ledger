@@ -164,24 +164,6 @@ seed_cred "doc-poder-001" "registro-civil" "bob-empresa" \
 seed_cred "doc-audit-001" "banco-central" "carlos-auditor" \
     "Licencia de Auditor" '{"tipo":"Auditor Financiero","alcance":"Nacional","registro":"AUD-2024-789"}' 1800000000
 
-# ── 7. Governance ────────────────────────────────────────────────────────────
-
-echo -e "${CYAN}8. Governance${NC}"
-
-# Proposal 1
-resp=$(post "$API/governance/proposals" -d '{"proposer":"ciudadano","description":"Reducir tiempo de bloque a 2 segundos para mejorar experiencia de usuario","deposit":10000,"action":{"type":"text","title":"Reducir block time a 2 segundos","description":"Propuesta para mejorar UX en la plataforma"}}')
-if [ -n "$resp" ]; then ok "Proposal: Block time reduction"; else skip "Proposal 1"; fi
-
-# Proposal 2
-resp=$(post "$API/governance/proposals" -d '{"proposer":"auditor","description":"Activar firma post-cuantica obligatoria para todos los nodos validadores","deposit":10000,"action":{"type":"text","title":"Activar PQC obligatorio","description":"Migrar a ML-DSA-65 como unico algoritmo de firma"}}')
-if [ -n "$resp" ]; then ok "Proposal: PQC enforcement"; else skip "Proposal 2"; fi
-
-# Votes on proposal 1
-for voter in alice bob carlos; do
-    resp=$(post "$API/governance/proposals/1/vote" -d "{\"voter\":\"$voter\",\"option\":\"Yes\"}")
-    if [ -n "$resp" ]; then ok "Vote: $voter → Yes on #1"; else skip "Vote: $voter"; fi
-done
-
 # ── 8. Channel state ─────────────────────────────────────────────────────────
 
 echo -e "${CYAN}9. Channel state${NC}"
@@ -202,7 +184,6 @@ echo -e "  Wallets:      ${CYAN}${COUNTS_WALLETS}${NC}"
 echo -e "  Blocks:       ${CYAN}${COUNTS_BLOCKS}${NC}"
 echo -e "  Identities:   ${CYAN}${COUNTS_IDS}${NC}"
 echo -e "  Credentials:  ${CYAN}${COUNTS_CREDS}${NC}"
-echo -e "  Proposals:    ${CYAN}2${NC}"
 echo -e "  Channels:     ${CYAN}2${NC} (academic, financial)"
 echo ""
 echo -e "  API:          ${CYAN}$API${NC}"

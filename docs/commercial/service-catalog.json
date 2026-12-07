@@ -60,37 +60,6 @@
       ]
     },
     {
-      "slug": "governance",
-      "name": "Gobernanza On-Chain",
-      "tagline": "Votacion transparente y trazable en blockchain",
-      "icon": "vote",
-      "tiers": ["business", "enterprise"],
-      "endpoints": [
-        { "method": "POST", "path": "/api/v1/governance/proposals", "description": "Crear propuesta" },
-        { "method": "GET", "path": "/api/v1/governance/proposals", "description": "Listar propuestas" },
-        { "method": "GET", "path": "/api/v1/governance/proposals/{id}", "description": "Obtener propuesta" },
-        { "method": "POST", "path": "/api/v1/governance/proposals/{id}/vote", "description": "Votar" },
-        { "method": "POST", "path": "/api/v1/governance/proposals/{id}/delegate", "description": "Delegar voto" },
-        { "method": "POST", "path": "/api/v1/governance/proposals/{id}/veto", "description": "Vetar" },
-        { "method": "POST", "path": "/api/v1/governance/proposals/{id}/tally", "description": "Contar votos" },
-        { "method": "POST", "path": "/api/v1/governance/proposals/{id}/close", "description": "Cerrar propuesta" }
-      ],
-      "use_cases": [
-        "Juntas directivas y asambleas",
-        "Votaciones corporativas",
-        "Cooperativas y DAOs",
-        "Presupuestos participativos",
-        "Elecciones de representantes"
-      ],
-      "features": [
-        "Propuestas con deposito y timelock",
-        "Votacion delegada (DPoS)",
-        "Voto ciego para privacidad",
-        "Veto y cancelacion",
-        "Entidades: scopes, asambleas, sesiones, actas"
-      ]
-    },
-    {
       "slug": "assets",
       "name": "Registro de Activos y Tokenizacion",
       "tagline": "Registro on-chain con trazabilidad completa",
@@ -282,7 +251,7 @@
       "name": "Business",
       "sla": "99.5%",
       "support_response": "4 horas (critico)",
-      "services": ["notarization", "identity", "audit", "governance", "assets", "vault"],
+      "services": ["notarization", "identity", "audit", "assets", "vault"],
       "rate_limits": {
         "requests_per_minute": 500,
         "requests_per_second": 50,
@@ -294,7 +263,7 @@
       "name": "Enterprise",
       "sla": "99.9%",
       "support_response": "2 horas",
-      "services": ["notarization", "identity", "audit", "governance", "assets", "vault", "contracts", "network", "bridge"],
+      "services": ["notarization", "identity", "audit", "assets", "vault", "contracts", "network", "bridge"],
       "rate_limits": {
         "requests_per_minute": "configurable",
         "requests_per_second": "configurable",

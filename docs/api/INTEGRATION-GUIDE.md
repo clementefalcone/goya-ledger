@@ -238,7 +238,7 @@ Default limits per IP address:
 | Per minute | 100 | 50 |
 | Per hour | 3000 | 1500 |
 
-Write-heavy endpoints: `POST /transactions`, `POST /gateway/*`, `POST /contracts/*`, `POST /governance/proposals/*`, `POST /chaincode/*`.
+Write-heavy endpoints: `POST /transactions`, `POST /gateway/*`, `POST /contracts/*`, `POST /chaincode/*`.
 
 The `/api/v1/health` endpoint is exempt from rate limiting.
 

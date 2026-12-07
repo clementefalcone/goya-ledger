@@ -1,33 +1,19 @@
 //! Real-world use-case tests — prove goya-ledger works as a functional
-//! post-quantum DLT across four verticals:
+//! post-quantum DLT across three verticals:
 //!
 //! 1. Document notarization (FES + FEA)
 //! 2. Electronic signature (Simple + Advanced)
-//! 3. Governance voting
-//! 4. Verifiable credentials
+//! 3. Verifiable credentials
 //!
 //! Each test exercises a complete user flow end-to-end via the HTTP API.
 
 use actix_web::{test, web, App};
-use rust_bc::api::handlers::{governance, notarize};
+use rust_bc::api::handlers::notarize;
 use rust_bc::app_state::AppState;
 use rust_bc::identity::signing::{MlDsaSigningProvider, SigningProvider};
-use std::sync::Arc;
 
 fn app_state() -> web::Data<AppState> {
     web::Data::new(AppState::test_with_block_producer())
-}
-
-fn app_state_with_governance() -> web::Data<AppState> {
-    let mut state = AppState::test_with_block_producer();
-    state.proposal_store = Some(Arc::new(
-        rust_bc::governance::proposals::ProposalStore::new(),
-    ));
-    state.vote_store = Some(Arc::new(rust_bc::governance::voting::VoteStore::new()));
-    state.param_registry = Some(Arc::new(
-        rust_bc::governance::params::ParamRegistry::with_defaults(),
-    ));
-    web::Data::new(state)
 }
 
 fn mldsa65_identity() -> (String, String, MlDsaSigningProvider) {
@@ -236,86 +222,6 @@ async fn uc_firma_electronica_avanzada_fea_pqc_biometric() {
     assert_eq!(bio.len(), 2);
     assert_eq!(bio[0]["evidence_type"], "fingerprint");
     assert_eq!(bio[1]["evidence_type"], "rut");
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-// 3. GOVERNANCE VOTING — Proposal lifecycle
-// ═══════════════════════════════════════════════════════════════════════════
-
-#[actix_web::test]
-async fn uc_governance_proposal_lifecycle() {
-    std::env::set_var("ACL_MODE", "permissive");
-    let state = app_state_with_governance();
-    let app = test::init_service(
-        App::new().app_data(state).service(
-            web::scope("/api/v1")
-                .service(governance::submit_governance_proposal)
-                .service(governance::get_governance_proposal)
-                .service(governance::list_governance_proposals)
-                .service(governance::cast_governance_vote)
-                .service(governance::tally_governance_votes),
-        ),
-    )
-    .await;
-
-    // Step 1: Submit proposal
-    let req = test::TestRequest::post()
-        .uri("/api/v1/governance/proposals")
-        .set_json(serde_json::json!({
-            "proposer": "did:goya:municipio_santiago",
-            "description": "Reducir quorum de votacion de 33% a 25%",
-            "deposit": 10000,
-            "action": {
-                "type": "param_change",
-                "changes": [{ "key": "quorum_percent", "value": 25 }],
-            },
-        }))
-        .to_request();
-    let resp = test::call_service(&app, req).await;
-    assert_eq!(resp.status(), 201, "proposal should be created");
-    let body: serde_json::Value = test::read_body_json(resp).await;
-    let proposal = &body["data"];
-    assert_eq!(proposal["status"], "Voting");
-    let proposal_id = proposal["id"].as_u64().unwrap();
-
-    // Step 2: Get proposal
-    let req = test::TestRequest::get()
-        .uri(&format!("/api/v1/governance/proposals/{proposal_id}"))
-        .to_request();
-    let resp = test::call_service(&app, req).await;
-    assert_eq!(resp.status(), 200);
-
-    // Step 3: List proposals
-    let req = test::TestRequest::get()
-        .uri("/api/v1/governance/proposals")
-        .to_request();
-    let resp = test::call_service(&app, req).await;
-    assert_eq!(resp.status(), 200);
-    let body: serde_json::Value = test::read_body_json(resp).await;
-    let items = body["data"]["data"].as_array().unwrap();
-    assert!(!items.is_empty(), "should list at least one proposal");
-
-    // Step 4: Cast vote (permissive mode — no stake required)
-    let req = test::TestRequest::post()
-        .uri(&format!("/api/v1/governance/proposals/{proposal_id}/vote"))
-        .set_json(serde_json::json!({
-            "voter": "did:goya:concejal_01",
-            "option": "Yes",
-        }))
-        .to_request();
-    let resp = test::call_service(&app, req).await;
-    assert_eq!(resp.status(), 200, "vote should be accepted");
-    let body: serde_json::Value = test::read_body_json(resp).await;
-    assert!(body["data"]["yes_power"].as_u64().unwrap() > 0);
-
-    // Step 5: Tally
-    let req = test::TestRequest::get()
-        .uri(&format!("/api/v1/governance/proposals/{proposal_id}/tally"))
-        .to_request();
-    let resp = test::call_service(&app, req).await;
-    assert_eq!(resp.status(), 200);
-    let body: serde_json::Value = test::read_body_json(resp).await;
-    assert!(body["data"]["total_voted_power"].as_u64().unwrap() > 0);
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

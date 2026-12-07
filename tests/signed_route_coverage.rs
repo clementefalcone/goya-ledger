@@ -6,10 +6,8 @@ const ROUTE_MACROS: [&str; 4] = ["#[post(\"", "#[put(\"", "#[delete(\"", "#[patc
 
 const QUARANTINE_TABLE: &str = "src/api/handlers/algorithm_quarantine.rs";
 
-const SWITCHED_OFF_SIGNED_HANDLERS: [&str; 8] = [
-    "submit_proposal",
+const SWITCHED_OFF_SIGNED_HANDLERS: [&str; 6] = [
     "create_asset_event",
-    "cast_governance_vote",
     "submit_inference",
     "submit_proven",
     "challenge_inference",
