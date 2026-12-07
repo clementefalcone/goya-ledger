@@ -5,6 +5,7 @@ const SWEEP_TABLE: &str = "tools/arena/scenarios/replay-sweep.json";
 const ROUTE_MACROS: [&str; 4] = ["#[post(\"", "#[put(\"", "#[delete(\"", "#[patch(\""];
 
 const QUARANTINE_TABLE: &str = "src/api/handlers/algorithm_quarantine.rs";
+const BINDING_TABLE: &str = "src/api/handlers/signed_route_binding/rows.rs";
 
 const SWITCHED_OFF_HANDLERS: [&str; 10] = [
     "respond_invitation",
@@ -17,6 +18,181 @@ const SWITCHED_OFF_HANDLERS: [&str; 10] = [
     "create_request",
     "submit_contact",
     "list_contacts",
+];
+
+const UNSIGNED_WRITE_HANDLERS: [(&str, &str); 43] = [
+    (
+        "verify_pin",
+        "checks a PIN against its stored hash; five failed attempts void the PIN",
+    ),
+    (
+        "alias_resolve",
+        "read-only lookup of an alias commitment; writes nothing",
+    ),
+    (
+        "auth_challenge",
+        "issues a short-lived single-use challenge for an existing DID",
+    ),
+    (
+        "create_api_key",
+        "API keys are optional in-memory quota counters; minting one grants no access",
+    ),
+    (
+        "deactivate_api_key",
+        "only the holder of an API key can deactivate it; in-memory flag",
+    ),
+    (
+        "create_checkout",
+        "creates a Stripe checkout session with the operator's key; stores nothing on the node",
+    ),
+    (
+        "stripe_webhook",
+        "the Stripe-Signature HMAC is verified before the event is logged; nothing else is written",
+    ),
+    (
+        "submit_response",
+        "verifies a presentation against issuer keys registered on the ledger; stores nothing",
+    ),
+    (
+        "token_endpoint",
+        "OID4VCI token endpoint; the pre-authorized code is single use",
+    ),
+    (
+        "credential_endpoint",
+        "needs an access token and a proof JWT over a single-use c_nonce",
+    ),
+    (
+        "deferred_credential_endpoint",
+        "returns a credential only to the access token that requested it",
+    ),
+    (
+        "nonce_endpoint",
+        "issues a short-lived single-use c_nonce",
+    ),
+    (
+        "deliver_issuance",
+        "the credential must be signed by the issuer's ledger-registered key",
+    ),
+    (
+        "publish_status_list",
+        "the status list JWT must be signed by the issuer's registered key and its iat must increase",
+    ),
+    (
+        "deploy_contract",
+        "calls enforce_acl(peer/Propose) through deploy_contract_inner",
+    ),
+    (
+        "deploy_contract_debug",
+        "calls enforce_acl(peer/Propose) through deploy_contract_inner",
+    ),
+    (
+        "evm_static_call",
+        "read-only EVM call; writes nothing",
+    ),
+    (
+        "detect_anomalies",
+        "pure computation over the request body; stores nothing",
+    ),
+    (
+        "evaluate_risk",
+        "pure computation over the request body; stores nothing",
+    ),
+    (
+        "detect_patterns",
+        "pure computation over the request body; stores nothing",
+    ),
+    (
+        "forensic_export",
+        "read-only export of the local audit log; writes nothing",
+    ),
+    (
+        "notarize_pdf",
+        "signer_proof must verify under the signer DID's registered key",
+    ),
+    (
+        "sign_seal",
+        "the node seals only a payload the signer's registered key signed; stores nothing",
+    ),
+    (
+        "verify_document",
+        "read-only verification of notarization records",
+    ),
+    (
+        "verify_raw_document",
+        "read-only verification of notarization records",
+    ),
+    (
+        "verify_fes_bulk",
+        "read-only verification of notarization records",
+    ),
+    (
+        "ocsp_query",
+        "RFC 6960 status query; stores nothing",
+    ),
+    (
+        "ocsp_query_der",
+        "RFC 6960 status query; stores nothing",
+    ),
+    (
+        "request_timestamp",
+        "RFC 3161 timestamp over a caller hash; open by protocol design",
+    ),
+    (
+        "request_timestamp_der",
+        "RFC 3161 timestamp over a caller hash; open by protocol design",
+    ),
+    (
+        "prove_commitment",
+        "computes a commitment from caller-supplied values; the node attests nothing",
+    ),
+    (
+        "verify_commitment",
+        "verifies a commitment presentation; stores no claim data",
+    ),
+    (
+        "query_legal_oracle",
+        "no legal sources are registered at startup; queries answer not found",
+    ),
+    (
+        "redeem_session",
+        "the session token must be node-signed, unexpired and unredeemed",
+    ),
+    (
+        "subject_status",
+        "read-only active check of a pairwise subject",
+    ),
+    (
+        "validate_camt052",
+        "pure validation of an ISO 20022 message; stores nothing",
+    ),
+    (
+        "validate_camt053",
+        "pure validation of an ISO 20022 message; stores nothing",
+    ),
+    (
+        "validate_pacs002",
+        "pure validation of an ISO 20022 message; stores nothing",
+    ),
+    (
+        "validate_pacs004",
+        "pure validation of an ISO 20022 message; stores nothing",
+    ),
+    (
+        "validate_pacs008",
+        "pure validation of an ISO 20022 message; stores nothing",
+    ),
+    (
+        "validate_pain001",
+        "pure validation of an ISO 20022 message; stores nothing",
+    ),
+    (
+        "validate_pain002",
+        "pure validation of an ISO 20022 message; stores nothing",
+    ),
+    (
+        "vault_challenge",
+        "issues a short-lived challenge; reading the vault also needs the owner's signature",
+    ),
 ];
 
 const QUARANTINE_EXEMPT_HANDLERS: [(&str, &str); 4] = [
@@ -37,6 +213,11 @@ const QUARANTINE_EXEMPT_HANDLERS: [(&str, &str); 4] = [
         "verifies an existing timestamp token and stores nothing; quarantine never invalidates history",
     ),
 ];
+
+const BINDING_EXEMPT_HANDLERS: [(&str, &str); 1] = [(
+    "order_algorithm_quarantine",
+    "only the offline mainnet SLH-DSA-SHAKE-128f authority key signs an order the route accepts, so no test holds the owner key; crypto::quarantine proves another authority key is refused",
+)];
 
 const UNSWEPT_SIGNED_HANDLERS: [(&str, &str); 9] = [
     (
@@ -94,7 +275,7 @@ fn rust_files(dir: &Path) -> Vec<PathBuf> {
 }
 
 fn last_segment(type_path: &str) -> String {
-    let name = type_path.split('<').next().unwrap_or(type_path);
+    let name = type_path.rsplit('<').next().unwrap_or(type_path);
     name.rsplit("::").next().unwrap_or(name).trim().to_string()
 }
 
@@ -169,7 +350,7 @@ fn signed_types(structs: &BTreeMap<String, StructFields>) -> BTreeSet<String> {
     }
 }
 
-fn signed_handlers(source: &str, signed: &BTreeSet<String>) -> Vec<String> {
+fn write_handlers(source: &str) -> Vec<(String, String)> {
     let mut handlers = vec![];
     let mut rest = source;
     while let Some(start) = ROUTE_MACROS.iter().filter_map(|m| rest.find(m)).min() {
@@ -182,16 +363,24 @@ fn signed_handlers(source: &str, signed: &BTreeSet<String>) -> Vec<String> {
             .chars()
             .take_while(|c| c.is_alphanumeric() || *c == '_')
             .collect();
-        let params = &after[..after.find('{').unwrap_or(after.len())];
-        let is_signed = params.split("web::Json<").skip(1).any(|body_type| {
-            let inner = &body_type[..body_type.find('>').unwrap_or(body_type.len())];
-            signed.contains(&last_segment(inner))
-        });
-        if is_signed {
-            handlers.push(name);
-        }
+        let body_end = after.find("\n}\n").unwrap_or(after.len());
+        handlers.push((name, after[..body_end].to_string()));
     }
     handlers
+}
+
+fn signed_handlers(source: &str, signed: &BTreeSet<String>) -> Vec<String> {
+    write_handlers(source)
+        .into_iter()
+        .filter(|(_, handler)| {
+            let params = &handler[..handler.find('{').unwrap_or(handler.len())];
+            params.split("web::Json<").skip(1).any(|body_type| {
+                let inner = &body_type[..body_type.find('>').unwrap_or(body_type.len())];
+                signed.contains(&last_segment(inner))
+            })
+        })
+        .map(|(name, _)| name)
+        .collect()
 }
 
 fn swept_handlers(root: &Path) -> BTreeSet<String> {
@@ -212,7 +401,10 @@ fn swept_handlers(root: &Path) -> BTreeSet<String> {
 fn sources(root: &Path) -> Vec<String> {
     rust_files(&root.join("src"))
         .iter()
-        .map(|path| std::fs::read_to_string(path).unwrap())
+        .map(|path| {
+            let source = std::fs::read_to_string(path).unwrap();
+            source[..source.find("#[cfg(test)]").unwrap_or(source.len())].to_string()
+        })
         .collect()
 }
 
@@ -255,8 +447,8 @@ fn switched_off_routes_stay_unregistered() {
     }
 }
 
-fn quarantine_table_handlers(root: &Path) -> BTreeSet<String> {
-    let path = root.join(QUARANTINE_TABLE);
+fn table_handlers(root: &Path, table: &str) -> BTreeSet<String> {
+    let path = root.join(table);
     let text = std::fs::read_to_string(&path)
         .unwrap_or_else(|e| panic!("reading {}: {e}", path.display()));
     text.split("row(")
@@ -268,27 +460,26 @@ fn quarantine_table_handlers(root: &Path) -> BTreeSet<String> {
         .collect()
 }
 
-#[test]
-fn every_signed_route_refuses_its_quarantined_algorithm_or_has_a_stated_exemption() {
+fn assert_table_covers_signed_routes(table: &str, exemptions: &[(&str, &str)]) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let sources = sources(root);
     let handlers = scanned_signed_handlers(&sources);
-    let table = quarantine_table_handlers(root);
-    let exempt: BTreeSet<String> = QUARANTINE_EXEMPT_HANDLERS
+    let tested = table_handlers(root, table);
+    let exempt: BTreeSet<String> = exemptions
         .iter()
         .map(|(handler, _)| handler.to_string())
         .collect();
-    let unguarded: Vec<&String> = handlers
+    let untested: Vec<&String> = handlers
         .iter()
-        .filter(|handler| !table.contains(*handler) && !exempt.contains(*handler))
+        .filter(|handler| !tested.contains(*handler) && !exempt.contains(*handler))
         .collect();
     assert!(
-        unguarded.is_empty(),
-        "signed routes missing from the quarantine table in {QUARANTINE_TABLE}: {unguarded:?}"
+        untested.is_empty(),
+        "signed routes missing from the table in {table}: {untested:?}"
     );
-    let both: Vec<&String> = table.intersection(&exempt).collect();
+    let both: Vec<&String> = tested.intersection(&exempt).collect();
     assert!(both.is_empty(), "handlers both tested and exempt: {both:?}");
-    let unknown: Vec<&String> = table
+    let unknown: Vec<&String> = tested
         .iter()
         .chain(&exempt)
         .filter(|handler| {
@@ -299,8 +490,18 @@ fn every_signed_route_refuses_its_quarantined_algorithm_or_has_a_stated_exemptio
         .collect();
     assert!(
         unknown.is_empty(),
-        "quarantine table or exemptions name handlers that do not exist: {unknown:?}"
+        "the table in {table} or its exemptions name handlers that do not exist: {unknown:?}"
     );
+}
+
+#[test]
+fn every_signed_route_refuses_its_quarantined_algorithm_or_has_a_stated_exemption() {
+    assert_table_covers_signed_routes(QUARANTINE_TABLE, &QUARANTINE_EXEMPT_HANDLERS);
+}
+
+#[test]
+fn every_signed_route_binds_its_signer_or_has_a_stated_exemption() {
+    assert_table_covers_signed_routes(BINDING_TABLE, &BINDING_EXEMPT_HANDLERS);
 }
 
 #[test]
@@ -329,5 +530,43 @@ fn every_signed_route_is_swept_for_replay_or_has_a_stated_reason() {
     assert!(
         stale.is_empty(),
         "{SWEEP_TABLE} or UNSWEPT_SIGNED_HANDLERS name handlers that no longer take a signed body: {stale:?}"
+    );
+}
+
+fn is_registered(sources: &[String], handler: &str) -> bool {
+    sources.iter().any(|source| {
+        source.contains(&format!("::{handler})"))
+            || source.contains(&format!(".service({handler})"))
+    })
+}
+
+#[test]
+fn every_registered_write_route_is_signed_or_has_a_stated_reason() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let sources = sources(root);
+    let signed = scanned_signed_handlers(&sources);
+    let unsigned: BTreeSet<String> = sources
+        .iter()
+        .flat_map(|source| write_handlers(source))
+        .filter(|(name, handler)| {
+            !signed.contains(name)
+                && !handler.contains("enforce_acl(")
+                && is_registered(&sources, name)
+        })
+        .map(|(name, _)| name)
+        .collect();
+    let stated: BTreeSet<String> = UNSIGNED_WRITE_HANDLERS
+        .iter()
+        .map(|(handler, _)| handler.to_string())
+        .collect();
+    let unstated: Vec<&String> = unsigned.difference(&stated).collect();
+    let stale: Vec<&String> = stated.difference(&unsigned).collect();
+    assert!(
+        unstated.is_empty(),
+        "registered write routes with no signed body, no ACL and no stated reason: {unstated:?}"
+    );
+    assert!(
+        stale.is_empty(),
+        "UNSIGNED_WRITE_HANDLERS names routes that are signed, behind the ACL, unregistered or gone: {stale:?}"
     );
 }
