@@ -302,6 +302,13 @@ mod tests {
                     json!({"did": ml.did, "challenge": challenge, "signature": GARBAGE}),
                 ),
                 row(
+                    "generate_pin",
+                    Method::POST,
+                    "/api/v1/pin/generate".into(),
+                    ML_DSA,
+                    json!({"did": ml.did, "challenge": challenge, "signature": GARBAGE}),
+                ),
+                row(
                     "add_vault_entry",
                     Method::POST,
                     format!("/api/v1/identity/{}/vault", ml.did),

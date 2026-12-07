@@ -3,8 +3,11 @@
 use actix_web::{post, web, HttpRequest, HttpResponse};
 use serde::{Deserialize, Serialize};
 
-use crate::api::errors::{ApiError, ApiResponse, ApiResult};
+use crate::api::errors::{ApiError, ApiResponse, ApiResult, ErrorDto};
+use crate::api::handlers::channels::{channel_id_from_req, get_channel_store};
+use crate::api::handlers::identity::{identity_op_error, take_challenge};
 use crate::app_state::AppState;
+use crate::identity::operations;
 use crate::pin::generator::Pin;
 
 #[derive(Debug, Deserialize)]
@@ -12,6 +15,12 @@ pub struct GeneratePinRequest {
     pub did: String,
     #[serde(default = "default_length")]
     pub length: u8,
+    pub challenge: String,
+    pub signature: String,
+}
+
+pub fn pin_generate_message(did: &str, challenge: &str) -> String {
+    format!("goya/pin/generate/v1:{did}:{challenge}")
 }
 
 fn default_length() -> u8 {
@@ -39,7 +48,7 @@ pub struct VerifyPinResponse {
 /// POST /pin/generate — generate a PIN, hash it, associate with DID, return plaintext once.
 #[post("/pin/generate")]
 async fn generate_pin(
-    _req: HttpRequest,
+    req: HttpRequest,
     state: web::Data<AppState>,
     body: web::Json<GeneratePinRequest>,
 ) -> ApiResult<HttpResponse> {
@@ -50,6 +59,39 @@ async fn generate_pin(
             field: "did".to_string(),
             reason: "DID is required".to_string(),
         });
+    }
+
+    let store = get_channel_store(&state, channel_id_from_req(&req))?;
+    let is_fresh = take_challenge(&body.challenge, &body.did);
+    let identity = store
+        .read_identity(&body.did)
+        .map_err(|_| ApiError::NotFound {
+            resource: format!("identity {}", body.did),
+        })?;
+    if identity.status != "active" {
+        return Err(ApiError::Forbidden {
+            reason: format!("identity {} is {}", body.did, identity.status),
+        });
+    }
+    operations::require_live_algorithm(store.as_ref(), &identity.public_key)
+        .map_err(identity_op_error)?;
+    let is_owner = operations::is_signed_by(
+        &identity.public_key,
+        &pin_generate_message(&body.did, &body.challenge),
+        &body.signature,
+    );
+    if !(is_fresh && is_owner) {
+        return Ok(HttpResponse::Unauthorized().json(ApiResponse::<()>::error(
+            ErrorDto {
+                code: "AUTH_FAILED".into(),
+                message: format!(
+                    "a PIN for {} needs an unused challenge signed by its key (challenge fresh: {is_fresh}, signed by its key: {is_owner})",
+                    body.did
+                ),
+                field: None,
+            },
+            401,
+        )));
     }
 
     let pin_store = state
