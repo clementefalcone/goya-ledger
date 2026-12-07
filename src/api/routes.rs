@@ -3,12 +3,11 @@ use actix_web::{web, Scope};
 #[cfg(feature = "evm")]
 use crate::api::handlers::evm;
 use crate::api::handlers::{
-    acl, airdrop, algorithm_quarantine, alias, audit, billing, blocks, bridge, chain, chaincode,
-    channels, compliance, contracts, credentials, crl, discovery, events, forensic, gateway,
-    identity, identity_session, identity_vault, intelligence, interop, issuers, legal_oracle, msp,
-    network, notarize, ocsp, oid4vci, oid4vp, oracle, organizations, pentest, pin, policy,
-    private_data, regulatory, savings, snapshots, staking, stats, stress, stripe, tokenomics,
-    transactions, tsa, tsl, utilities, vault, wallets, zkp,
+    acl, algorithm_quarantine, alias, audit, billing, blocks, chain, chaincode, channels,
+    compliance, credentials, crl, discovery, events, forensic, gateway, identity, identity_session,
+    identity_vault, intelligence, interop, issuers, legal_oracle, msp, network, notarize, ocsp,
+    oid4vci, oid4vp, oracle, organizations, pentest, pin, policy, private_data, regulatory,
+    snapshots, stats, stress, stripe, transactions, tsa, tsl, utilities, vault, zkp,
 };
 
 /// API routes configuration
@@ -82,11 +81,7 @@ impl ApiRoutes {
     }
 
     fn register_tx_handlers(cfg: &mut web::ServiceConfig) {
-        cfg.service(transactions::create_transaction)
-            .service(savings::lock_savings)
-            .service(savings::release_savings)
-            .service(savings::list_savings)
-            .service(transactions::get_mempool)
+        cfg.service(transactions::get_mempool)
             .service(transactions::get_tx_by_id)
             .service(blocks::explorer_list_blocks)
             .service(blocks::explorer_get_block)
@@ -168,20 +163,6 @@ impl ApiRoutes {
         cfg.service(vault::vault_store)
             .service(vault::vault_challenge)
             .service(vault::vault_read);
-        // Bridge (cross-chain transfers)
-        cfg.service(bridge::initiate_transfer)
-            .service(bridge::process_inbound)
-            .service(bridge::get_transfer_status)
-            .service(bridge::list_chains)
-            .service(bridge::get_balances);
-        // Staking (validator registration, unstaking, queries)
-        cfg.service(staking::get_validators)
-            .service(staking::get_validator)
-            .service(staking::get_my_stake);
-        // Tokenomics (supply, fees, inflation)
-        cfg.service(tokenomics::supply)
-            .service(tokenomics::fee)
-            .service(tokenomics::inflation);
         // Alias registry (zero-knowledge alias system)
         cfg.service(alias::alias_register)
             .service(alias::alias_resolve)
@@ -243,43 +224,12 @@ impl ApiRoutes {
         cfg.service(oid4vp::list_rps)
             .service(oid4vp::get_request)
             .service(oid4vp::submit_response);
-        // Contracts (ERC-20 + NFT/ERC-721)
-        cfg.service(contracts::deploy_contract_debug)
-            .service(contracts::deploy_contract)
-            .service(contracts::get_all_contracts)
-            .service(contracts::get_contract)
-            .service(contracts::execute_contract_function)
-            .service(contracts::get_contract_balance)
-            .service(contracts::get_contract_allowance)
-            .service(contracts::get_contract_total_supply)
-            .service(contracts::get_nft_owner)
-            .service(contracts::get_nft_token_uri)
-            .service(contracts::get_nft_approved)
-            .service(contracts::get_nft_metadata)
-            .service(contracts::set_nft_metadata)
-            .service(contracts::get_nft_balance)
-            .service(contracts::get_nft_total_supply)
-            .service(contracts::get_nft_tokens_of_owner)
-            .service(contracts::get_nft_token_by_index);
-        // Airdrop
-        cfg.service(airdrop::get_node_tracking)
-            .service(airdrop::get_airdrop_statistics)
-            .service(airdrop::get_eligible_nodes)
-            .service(airdrop::get_eligibility_info)
-            .service(airdrop::get_claim_history)
-            .service(airdrop::get_airdrop_tiers);
         // Stats
         cfg.service(stats::get_stats);
         // Network (peers, sync, mine)
         cfg.service(network::get_peers)
             .service(network::connect_peer)
             .service(network::mine_block);
-        // Accounts (wallet-compatible balance + nonce)
-        cfg.service(wallets::get_account);
-        // Wallets (balance, creation, tx history)
-        cfg.service(wallets::get_wallet_balance)
-            .service(wallets::create_wallet)
-            .service(wallets::get_wallet_transactions);
         // Billing (API key management)
         cfg.service(billing::create_api_key)
             .service(billing::deactivate_api_key)
@@ -360,10 +310,6 @@ impl LightRoutes {
             .service(identity_session::redeem_session)
             .service(identity_session::verify_subject_signature)
             .service(identity_session::subject_status);
-        // Tokenomics
-        cfg.service(tokenomics::supply)
-            .service(tokenomics::fee)
-            .service(tokenomics::inflation);
         // Credentials (VCs)
         cfg.service(credentials::store_write_credential)
             .service(credentials::store_revoke_credential)

@@ -198,7 +198,6 @@ impl AppState {
             )),
             mining_service: Some(Arc::new(crate::mining::MiningService::new(
                 default_store.clone(),
-                crate::mining::MiningConfig::default(),
             ))),
             signing_provider: None,
             tx_pool: Arc::new(Mutex::new(

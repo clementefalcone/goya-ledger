@@ -20,7 +20,6 @@ use crate::identity::vault_entries::{add_vault_entry_message, revoke_vault_entry
 use crate::signature::notarization::{notarize_payload, transfer_payload};
 use crate::signature::SignatureLevel;
 use crate::storage::traits::{Credential, OwnershipTransfer, SecondaryKey, SecondaryKeyAlgorithm};
-use crate::transaction::value::{savings_lock_message, savings_release_message, transfer_message};
 use crate::tsa::{TstInfo, TSA_POLICY_OID};
 use actix_web::http::Method;
 use serde_json::{json, Value};
@@ -317,27 +316,6 @@ pub(super) fn rows<'a>(keys: &'a Keys, transaction_id: &str) -> Vec<Row<'a>> {
                 let configuration_id = "IdentityCredential_sd_jwt";
                 json!({"issuer_did": keys.ml.did(), "issuer_public_key": s.public_key(), "credential_configuration_id": configuration_id, "issued_at": now, "signature": s.sign(&offer_message(&keys.ml.did(), configuration_id, now))})
             },
-        ),
-        row(
-            "lock_savings",
-            "owner",
-            post("/savings/lock".into()),
-            (&keys.ed, &keys.attacker_ed),
-            move |s| json!({"did": keys.ed.did(), "amount": 1, "unlock_at": now + 3600, "nonce": 1, "signature": s.sign(&savings_lock_message(&keys.ed.did(), 1, now + 3600, 1))}),
-        ),
-        row(
-            "release_savings",
-            "owner",
-            post("/savings/release".into()),
-            (&keys.ed, &keys.attacker_ed),
-            move |s| json!({"did": keys.ed.did(), "lock_id": "lock-q", "nonce": 1, "signature": s.sign(&savings_release_message(&keys.ed.did(), "lock-q", 1))}),
-        ),
-        row(
-            "create_transaction",
-            "owner",
-            post("/transactions".into()),
-            (&keys.ed, &keys.attacker_ed),
-            move |s| json!({"from": keys.ed.did(), "to": keys.ml.did(), "amount": 1, "nonce": 1, "data": null, "signature": s.sign(&transfer_message(&keys.ed.did(), &keys.ml.did(), 1, 1))}),
         ),
         row(
             "vault_store",

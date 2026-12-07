@@ -1,63 +1,32 @@
 //! Mining service backed by BlockStore.
 //!
-//! Encapsulates block creation, reward calculation, and persistence
+//! Encapsulates block creation and persistence
 //! using the new storage layer. Replaces `Blockchain::mine_block_with_reward`.
 
 use crate::crypto::hasher::{hash_with, HashAlgorithm};
 use crate::identity::signing::{SigningAlgorithm, SigningProvider};
 use crate::ordering::block_hash_for_signing;
 use crate::storage::traits::{Block, BlockStore, Transaction};
-use crate::tokenomics::economics::EconomicsState;
 use crate::transaction::mempool::TransactionPool;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub const BLOCK_REWARD_ACCOUNT: &str = "block-rewards";
 pub const MAX_BLOCK_TRANSACTIONS: usize = 200;
-
-/// Configuration for the mining service.
-#[derive(Debug, Clone)]
-pub struct MiningConfig {
-    pub base_reward: u64,
-    pub halving_interval: u64,
-    pub burn_percentage: u64,
-    pub miner_fee_share: u64,
-}
-
-impl Default for MiningConfig {
-    fn default() -> Self {
-        Self {
-            base_reward: 50,
-            halving_interval: 210_000,
-            burn_percentage: 80,
-            miner_fee_share: 20,
-        }
-    }
-}
 
 /// Mining service that creates blocks and writes them to BlockStore.
 pub struct MiningService {
     store: Arc<dyn BlockStore>,
-    config: MiningConfig,
     signer: Option<Arc<dyn SigningProvider>>,
     secondary_signer: Option<Arc<dyn SigningProvider>>,
-    economics: Option<Arc<Mutex<EconomicsState>>>,
 }
 
 impl MiningService {
-    pub fn new(store: Arc<dyn BlockStore>, config: MiningConfig) -> Self {
+    pub fn new(store: Arc<dyn BlockStore>) -> Self {
         Self {
             store,
-            config,
             signer: None,
             secondary_signer: None,
-            economics: None,
         }
-    }
-
-    pub fn with_economics(mut self, economics: Arc<Mutex<EconomicsState>>) -> Self {
-        self.economics = Some(economics);
-        self
     }
 
     /// Attach a signing provider for block signatures.
@@ -72,7 +41,7 @@ impl MiningService {
         self
     }
 
-    /// Mine a new block with the given transactions and miner reward.
+    /// Mine a new block with the given transactions.
     ///
     /// Returns the block height on success.
     pub fn mine_block(
@@ -97,51 +66,16 @@ impl MiningService {
             0
         };
 
-        let total_fees: u64 = transactions.iter().map(|tx| tx.fee).sum();
-        let (reward, proposer_fees) = if let Some(ref econ) = self.economics {
-            let mut state = econ.lock().unwrap_or_else(|e| e.into_inner());
-            let (new_state, fee_split, reward) = crate::tokenomics::economics::process_block(
-                &state,
-                transactions.len() as u64,
-                total_fees,
-            );
-            *state = new_state;
-            (reward, fee_split.proposer)
-        } else {
-            (self.calculate_reward(new_height), 0)
-        };
-        let total_reward = reward + proposer_fees;
-
-        // Build coinbase transaction
-        let coinbase = Transaction {
-            id: format!("coinbase-{new_height}"),
-            block_height: new_height,
-            timestamp: now(),
-            input_did: "coinbase".to_string(),
-            output_recipient: BLOCK_REWARD_ACCOUNT.to_string(),
-            amount: total_reward,
-            state: "confirmed".to_string(),
-            fee: 0,
-            payload: None,
-        };
-
         let parent_hash = parent_hash_at(self.store.as_ref(), new_height)?;
 
-        // Collect all tx IDs
-        let mut all_tx_ids = vec![coinbase.id.clone()];
-        all_tx_ids.extend(transactions.iter().map(|tx| tx.id.clone()));
-
-        let mut all_tx_data = vec![coinbase.clone()];
-        all_tx_data.extend(transactions.iter().cloned());
-
-        let merkle_root = transactions_merkle_root(&all_tx_data);
+        let merkle_root = transactions_merkle_root(&transactions);
 
         let mut block = Block {
             height: new_height,
             timestamp: now(),
             parent_hash,
             merkle_root,
-            transactions: all_tx_ids,
+            transactions: transactions.iter().map(|tx| tx.id.clone()).collect(),
             proposer: miner_address.to_string(),
             signature: Vec::new(),
             signature_algorithm: SigningAlgorithm::default(),
@@ -151,7 +85,7 @@ impl MiningService {
             hash_algorithm: HashAlgorithm::default(),
             orderer_signature: None,
             commit_qc: None,
-            transaction_data: all_tx_data,
+            transaction_data: transactions,
         };
 
         let signing_hash = block_hash_for_signing(&block);
@@ -171,12 +105,6 @@ impl MiningService {
         }
 
         Ok(block)
-    }
-
-    /// Calculate mining reward with halving schedule.
-    fn calculate_reward(&self, height: u64) -> u64 {
-        let halvings = height / self.config.halving_interval;
-        self.config.base_reward >> halvings.min(64)
     }
 }
 
@@ -334,20 +262,20 @@ mod tests {
     #[test]
     fn mine_genesis_block() {
         let store = Arc::new(MemoryStore::new());
-        let service = MiningService::new(store.clone(), MiningConfig::default());
+        let service = MiningService::new(store.clone());
 
         let height = service.mine_block("miner1", vec![]).unwrap();
         assert_eq!(height, 0);
 
         let block = store.read_block(0).unwrap();
         assert_eq!(block.proposer, "miner1");
-        assert_eq!(block.transactions.len(), 1); // coinbase only
+        assert!(block.transactions.is_empty());
     }
 
     #[test]
     fn build_block_leaves_store_untouched() {
         let store = Arc::new(MemoryStore::new());
-        let service = MiningService::new(store.clone(), MiningConfig::default());
+        let service = MiningService::new(store.clone());
         service.mine_block("miner1", vec![]).unwrap();
 
         let block = service.build_block("miner1", vec![]).unwrap();
@@ -360,7 +288,7 @@ mod tests {
     #[test]
     fn persisting_a_built_block_confirms_its_transactions() {
         let store = Arc::new(MemoryStore::new());
-        let service = MiningService::new(store.clone(), MiningConfig::default());
+        let service = MiningService::new(store.clone());
         service.mine_block("miner1", vec![]).unwrap();
         let block = service
             .build_block("leader", vec![notarization_tx(&"b".repeat(64))])
@@ -375,20 +303,24 @@ mod tests {
     }
 
     #[test]
-    fn block_reward_never_credits_the_proposer() {
+    fn mined_block_carries_only_its_transactions() {
         let store = Arc::new(MemoryStore::new());
-        let service = MiningService::new(store.clone(), MiningConfig::default());
+        let service = MiningService::new(store.clone());
 
-        service.mine_block("miner1", vec![]).unwrap();
+        service
+            .mine_block("miner1", vec![notarization_tx(&"a".repeat(64))])
+            .unwrap();
 
+        let block = store.read_block(0).unwrap();
+        assert_eq!(block.transactions, vec!["notarize:abc".to_string()]);
         assert_eq!(store.calculate_balance("miner1").unwrap(), 0);
-        assert!(store.calculate_balance(BLOCK_REWARD_ACCOUNT).unwrap() > 0);
+        assert_eq!(store.calculate_balance("block-rewards").unwrap(), 0);
     }
 
     #[test]
     fn mine_second_block_links_parent() {
         let store = Arc::new(MemoryStore::new());
-        let service = MiningService::new(store.clone(), MiningConfig::default());
+        let service = MiningService::new(store.clone());
 
         service.mine_block("miner1", vec![]).unwrap();
         service.mine_block("miner1", vec![]).unwrap();
@@ -415,7 +347,7 @@ mod tests {
     #[test]
     fn mined_block_merkle_root_commits_to_transaction_content() {
         let store = Arc::new(MemoryStore::new());
-        let service = MiningService::new(store.clone(), MiningConfig::default());
+        let service = MiningService::new(store.clone());
         service
             .mine_block("miner1", vec![notarization_tx(&"a".repeat(64))])
             .unwrap();
@@ -427,14 +359,14 @@ mod tests {
         );
 
         let mut tampered = block.transaction_data.clone();
-        tampered[1].state = format!("{{\"content_hash\":\"{}\"}}", "b".repeat(64));
+        tampered[0].state = format!("{{\"content_hash\":\"{}\"}}", "b".repeat(64));
         assert_ne!(block.merkle_root, transactions_merkle_root(&tampered));
     }
 
     #[test]
     fn block_hash_changes_when_merkle_root_changes() {
         let store = Arc::new(MemoryStore::new());
-        let service = MiningService::new(store.clone(), MiningConfig::default());
+        let service = MiningService::new(store.clone());
         service.mine_block("miner1", vec![]).unwrap();
         let block = store.read_block(0).unwrap();
 
@@ -454,24 +386,9 @@ mod tests {
     }
 
     #[test]
-    fn mining_reward_halves() {
-        let store = Arc::new(MemoryStore::new());
-        let config = MiningConfig {
-            halving_interval: 10,
-            ..Default::default()
-        };
-        let service = MiningService::new(store, config);
-
-        assert_eq!(service.calculate_reward(0), 50);
-        assert_eq!(service.calculate_reward(9), 50);
-        assert_eq!(service.calculate_reward(10), 25);
-        assert_eq!(service.calculate_reward(20), 12);
-    }
-
-    #[test]
     fn mine_block_with_transactions() {
         let store = Arc::new(MemoryStore::new());
-        let service = MiningService::new(store.clone(), MiningConfig::default());
+        let service = MiningService::new(store.clone());
 
         let tx = Transaction {
             id: "tx-1".to_string(),
@@ -489,7 +406,7 @@ mod tests {
         assert_eq!(height, 0);
 
         let block = store.read_block(0).unwrap();
-        assert_eq!(block.transactions.len(), 2); // coinbase + tx-1
+        assert_eq!(block.transactions, vec!["tx-1".to_string()]);
 
         // Verify transaction was persisted with confirmed state
         let stored_tx = store.read_transaction("tx-1").unwrap();
@@ -505,7 +422,7 @@ mod tests {
         let primary: Arc<dyn SigningProvider> = Arc::new(SoftwareSigningProvider::generate());
         let secondary: Arc<dyn SigningProvider> = Arc::new(MlDsaSigningProvider::generate());
 
-        let service = MiningService::new(store.clone(), MiningConfig::default())
+        let service = MiningService::new(store.clone())
             .with_signer(primary)
             .with_secondary_signer(secondary);
 
@@ -529,7 +446,7 @@ mod tests {
         tokio::spawn(run_block_producer(
             BlockProducer {
                 pool: pool.clone(),
-                mining: Arc::new(MiningService::new(store.clone(), MiningConfig::default())),
+                mining: Arc::new(MiningService::new(store.clone())),
                 wake: wake.clone(),
             },
             std::time::Duration::from_secs(3600),

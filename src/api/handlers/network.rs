@@ -83,7 +83,6 @@ pub struct MineBlockRequest {
 #[derive(Serialize)]
 struct MineResponse {
     hash: String,
-    reward: u64,
     transactions_count: usize,
 }
 
@@ -140,17 +139,6 @@ pub async fn mine_block(
             reason: format!("Mining error: {e}"),
         })?;
 
-    let reward = {
-        let econ = state
-            .economics_state
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        crate::tokenomics::economics::capped_block_reward(
-            econ.height.saturating_sub(1),
-            econ.total_minted,
-        )
-    };
-
     // P2P broadcast via ordered block
     if let Some(node) = &state.node {
         if let Ok(store_map) = state.store.read() {
@@ -188,7 +176,6 @@ pub async fn mine_block(
     Ok(HttpResponse::Created().json(ApiResponse::success(
         MineResponse {
             hash: format!("block-{height}"),
-            reward,
             transactions_count: tx_count,
         },
         trace,

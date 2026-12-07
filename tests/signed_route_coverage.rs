@@ -7,7 +7,7 @@ const ROUTE_MACROS: [&str; 4] = ["#[post(\"", "#[put(\"", "#[delete(\"", "#[patc
 const QUARANTINE_TABLE: &str = "src/api/handlers/algorithm_quarantine.rs";
 const BINDING_TABLE: &str = "src/api/handlers/signed_route_binding/rows.rs";
 
-const SWITCHED_OFF_HANDLERS: [&str; 10] = [
+const SWITCHED_OFF_HANDLERS: [&str; 52] = [
     "respond_invitation",
     "create_invitation",
     "sign_contract",
@@ -18,9 +18,51 @@ const SWITCHED_OFF_HANDLERS: [&str; 10] = [
     "create_request",
     "submit_contact",
     "list_contacts",
+    "supply",
+    "fee",
+    "inflation",
+    "get_validators",
+    "get_validator",
+    "get_my_stake",
+    "create_transaction",
+    "lock_savings",
+    "release_savings",
+    "list_savings",
+    "get_account",
+    "get_wallet_balance",
+    "create_wallet",
+    "get_wallet_transactions",
+    "initiate_transfer",
+    "process_inbound",
+    "get_transfer_status",
+    "list_chains",
+    "get_balances",
+    "deploy_contract_debug",
+    "deploy_contract",
+    "get_all_contracts",
+    "get_contract",
+    "execute_contract_function",
+    "get_contract_balance",
+    "get_contract_allowance",
+    "get_contract_total_supply",
+    "get_nft_owner",
+    "get_nft_token_uri",
+    "get_nft_approved",
+    "get_nft_metadata",
+    "set_nft_metadata",
+    "get_nft_balance",
+    "get_nft_total_supply",
+    "get_nft_tokens_of_owner",
+    "get_nft_token_by_index",
+    "get_node_tracking",
+    "get_airdrop_statistics",
+    "get_eligible_nodes",
+    "get_eligibility_info",
+    "get_claim_history",
+    "get_airdrop_tiers",
 ];
 
-const UNSIGNED_WRITE_HANDLERS: [(&str, &str); 43] = [
+const UNSIGNED_WRITE_HANDLERS: [(&str, &str); 41] = [
     (
         "verify_pin",
         "checks a PIN against its stored hash; five failed attempts void the PIN",
@@ -76,14 +118,6 @@ const UNSIGNED_WRITE_HANDLERS: [(&str, &str); 43] = [
     (
         "publish_status_list",
         "the status list JWT must be signed by the issuer's registered key and its iat must increase",
-    ),
-    (
-        "deploy_contract",
-        "calls enforce_acl(peer/Propose) through deploy_contract_inner",
-    ),
-    (
-        "deploy_contract_debug",
-        "calls enforce_acl(peer/Propose) through deploy_contract_inner",
     ),
     (
         "evm_static_call",

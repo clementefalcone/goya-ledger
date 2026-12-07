@@ -754,7 +754,7 @@ async fn commit_block(
 mod tests {
     use super::*;
     use crate::consensus::bft::types::{BftPhase, QuorumCertificate};
-    use crate::mining::{block_hash, MiningConfig};
+    use crate::mining::block_hash;
     use crate::storage::{BlockStore, MemoryStore};
     use std::collections::HashMap;
 
@@ -823,7 +823,7 @@ mod tests {
     impl Fixture {
         fn with_genesis() -> Self {
             let store = Arc::new(MemoryStore::new());
-            let mining = MiningService::new(store.clone(), MiningConfig::default());
+            let mining = MiningService::new(store.clone());
             mining.mine_block("genesis", vec![]).unwrap();
             Self {
                 store,

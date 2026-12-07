@@ -13,8 +13,7 @@ use crate::identity::signing::{
     SoftwareSigningProvider,
 };
 use crate::storage::traits::{
-    Credential, IdentityRecord, IssuerCredentialKey, P256PublicJwk, Transaction, TxPayload,
-    VaultEntry, VaultEntryKind,
+    Credential, IdentityRecord, IssuerCredentialKey, P256PublicJwk, VaultEntry, VaultEntryKind,
 };
 use crate::tsa::TsaProvider;
 use actix_web::{http::Method, test, web, App};
@@ -219,24 +218,6 @@ fn identity(
     }
 }
 
-fn transaction(
-    id: &str,
-    (from, to, amount): (&str, &str, u64),
-    payload: Option<TxPayload>,
-) -> Transaction {
-    Transaction {
-        id: id.to_string(),
-        block_height: 0,
-        timestamp: 10,
-        input_did: from.to_string(),
-        output_recipient: to.to_string(),
-        amount,
-        state: "confirmed".to_string(),
-        fee: 0,
-        payload,
-    }
-}
-
 fn holder_jwk() -> Value {
     json!({"kty": "OKP", "crv": "Ed25519", "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"})
 }
@@ -285,20 +266,6 @@ fn seed(keys: &Keys) -> Seeded {
             .unwrap();
     }
     let ed = keys.ed.did();
-    for tx in [
-        transaction("funding", ("genesis", &ed, 100), None),
-        transaction(
-            "lock-q",
-            (&ed, "savings:lock-q", 5),
-            Some(TxPayload::SavingsLock {
-                unlock_at: 11,
-                nonce: 0,
-                signature: String::new(),
-            }),
-        ),
-    ] {
-        store.write_transaction(&tx).unwrap();
-    }
     store
         .write_alias(&serde_json::from_value(json!({"commitment": "cd".repeat(32), "did": ed, "salt": "ab".repeat(16), "encrypted_alias": "x", "registered_at": 10, "status": "active"})).unwrap())
         .unwrap();
