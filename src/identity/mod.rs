@@ -9,7 +9,6 @@ pub mod key_recovery;
 pub mod keys;
 pub mod login_factors;
 pub mod mdoc;
-pub mod migration;
 pub mod operations;
 pub mod pairwise;
 pub mod pqc_policy;

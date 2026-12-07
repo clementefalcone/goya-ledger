@@ -271,6 +271,9 @@
     "identities": [
       "owner"
     ],
+    "values": {
+      "registered_at": "{lab_time:0}"
+    },
     "steps": [
       {
         "method": "POST",
@@ -279,8 +282,8 @@
           "did": "{owner.did}",
           "public_key": "{owner.public_key}",
           "signature_algorithm": "MlDsa65",
-          "created_at": 1796000000,
-          "updated_at": 1796000000,
+          "created_at": "{registered_at}",
+          "updated_at": "{registered_at}",
           "status": "active",
           "signature": {
             "$sign": {
@@ -311,6 +314,9 @@
       "recovery",
       "next_recovery"
     ],
+    "values": {
+      "registered_at": "{lab_time:0}"
+    },
     "steps": [
       {
         "method": "POST",
@@ -319,8 +325,8 @@
           "did": "{owner.did}",
           "public_key": "{owner.public_key}",
           "signature_algorithm": "MlDsa65",
-          "created_at": 1796000000,
-          "updated_at": 1796000000,
+          "created_at": "{registered_at}",
+          "updated_at": "{registered_at}",
           "status": "active",
           "recovery_commitment": "{recovery.did}",
           "signature": {
@@ -399,6 +405,9 @@
       "recovery_a",
       "recovery_b"
     ],
+    "values": {
+      "registered_at": "{lab_time:0}"
+    },
     "steps": [
       {
         "method": "POST",
@@ -407,8 +416,8 @@
           "did": "{owner.did}",
           "public_key": "{owner.public_key}",
           "signature_algorithm": "MlDsa65",
-          "created_at": 1796000000,
-          "updated_at": 1796000000,
+          "created_at": "{registered_at}",
+          "updated_at": "{registered_at}",
           "status": "active",
           "recovery_commitment": "{recovery_a.did}",
           "signature": {
@@ -494,6 +503,9 @@
       "owner",
       "recovery"
     ],
+    "values": {
+      "registered_at": "{lab_time:0}"
+    },
     "steps": [
       {
         "method": "POST",
@@ -502,8 +514,8 @@
           "did": "{owner.did}",
           "public_key": "{owner.public_key}",
           "signature_algorithm": "MlDsa65",
-          "created_at": 1796000000,
-          "updated_at": 1796000000,
+          "created_at": "{registered_at}",
+          "updated_at": "{registered_at}",
           "status": "active",
           "signature": {
             "$sign": {
@@ -548,7 +560,8 @@
       "owner"
     ],
     "values": {
-      "entry": "{random:16}"
+      "entry": "{random:16}",
+      "registered_at": "{lab_time:0}"
     },
     "steps": [
       {
@@ -558,8 +571,8 @@
           "did": "{owner.did}",
           "public_key": "{owner.public_key}",
           "signature_algorithm": "MlDsa65",
-          "created_at": 1796000000,
-          "updated_at": 1796000000,
+          "created_at": "{registered_at}",
+          "updated_at": "{registered_at}",
           "status": "active",
           "signature": {
             "$sign": {
@@ -628,7 +641,8 @@
       "issuer"
     ],
     "values": {
-      "anchor": "{random:64}"
+      "anchor": "{random:64}",
+      "registered_at": "{lab_time:0}"
     },
     "steps": [
       {
@@ -638,8 +652,8 @@
           "did": "{issuer.did}",
           "public_key": "{issuer.public_key}",
           "signature_algorithm": "MlDsa65",
-          "created_at": 1796000000,
-          "updated_at": 1796000000,
+          "created_at": "{registered_at}",
+          "updated_at": "{registered_at}",
           "status": "active",
           "signature": {
             "$sign": {
@@ -657,8 +671,8 @@
           "did": "{owner.did}",
           "public_key": "{owner.public_key}",
           "signature_algorithm": "MlDsa65",
-          "created_at": 1796000000,
-          "updated_at": 1796000000,
+          "created_at": "{registered_at}",
+          "updated_at": "{registered_at}",
           "status": "active",
           "signature": {
             "$sign": {
@@ -720,7 +734,8 @@
     ],
     "values": {
       "credential": "{random:32}",
-      "claims": "{random:64}"
+      "claims": "{random:64}",
+      "registered_at": "{lab_time:0}"
     },
     "steps": [
       {
@@ -730,8 +745,8 @@
           "did": "{issuer.did}",
           "public_key": "{issuer.public_key}",
           "signature_algorithm": "MlDsa65",
-          "created_at": 1796000000,
-          "updated_at": 1796000000,
+          "created_at": "{registered_at}",
+          "updated_at": "{registered_at}",
           "status": "active",
           "signature": {
             "$sign": {
@@ -926,6 +941,9 @@
       "payer",
       "payee"
     ],
+    "values": {
+      "registered_at": "{lab_time:0}"
+    },
     "seeded_identities": {
       "nota_issuer": "3e408246b38aef18360d27558d633b4568e144ded1e79e16d1e83f25bdf9d798"
     },
@@ -937,8 +955,8 @@
           "did": "{nota_issuer.did}",
           "public_key": "{nota_issuer.public_key}",
           "signature_algorithm": "MlDsa65",
-          "created_at": 1796000000,
-          "updated_at": 1796000000,
+          "created_at": "{registered_at}",
+          "updated_at": "{registered_at}",
           "status": "active",
           "signature": {
             "$sign": {
@@ -993,8 +1011,8 @@
           "did": "{payer.did}",
           "public_key": "{payer.public_key}",
           "signature_algorithm": "MlDsa65",
-          "created_at": 1796000000,
-          "updated_at": 1796000000,
+          "created_at": "{registered_at}",
+          "updated_at": "{registered_at}",
           "status": "active",
           "signature": {
             "$sign": {
@@ -1058,11 +1076,12 @@
     "identities": [
       "saver"
     ],
+    "values": {
+      "unlock_at": "{lab_time:3600}",
+      "registered_at": "{lab_time:0}"
+    },
     "seeded_identities": {
       "nota_issuer": "3e408246b38aef18360d27558d633b4568e144ded1e79e16d1e83f25bdf9d798"
-    },
-    "values": {
-      "unlock_at": "{lab_time:3600}"
     },
     "steps": [
       {
@@ -1072,8 +1091,8 @@
           "did": "{nota_issuer.did}",
           "public_key": "{nota_issuer.public_key}",
           "signature_algorithm": "MlDsa65",
-          "created_at": 1796000000,
-          "updated_at": 1796000000,
+          "created_at": "{registered_at}",
+          "updated_at": "{registered_at}",
           "status": "active",
           "signature": {
             "$sign": {
@@ -1128,8 +1147,8 @@
           "did": "{saver.did}",
           "public_key": "{saver.public_key}",
           "signature_algorithm": "MlDsa65",
-          "created_at": 1796000000,
-          "updated_at": 1796000000,
+          "created_at": "{registered_at}",
+          "updated_at": "{registered_at}",
           "status": "active",
           "signature": {
             "$sign": {

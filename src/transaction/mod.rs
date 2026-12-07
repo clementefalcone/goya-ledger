@@ -20,17 +20,20 @@ pub fn apply_tx_payload(store: &dyn BlockStore, tx: &Transaction) -> StorageResu
             record,
             owner_signature,
             secondary_signature,
-        }) => operations::apply_register(
-            store,
-            record,
-            owner_signature
-                .as_deref()
-                .map(|owner| operations::OwnerSignatures {
-                    owner,
-                    secondary: secondary_signature.as_deref(),
-                })
-                .as_ref(),
-        ),
+        }) => {
+            operations::require_registration_time(record, tx.timestamp)?;
+            operations::apply_register(
+                store,
+                record,
+                owner_signature
+                    .as_deref()
+                    .map(|owner| operations::OwnerSignatures {
+                        owner,
+                        secondary: secondary_signature.as_deref(),
+                    })
+                    .as_ref(),
+            )
+        }
         Some(TxPayload::RevokeIdentity {
             did,
             revoked_at,

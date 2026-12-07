@@ -465,6 +465,7 @@ pub async fn store_write_identity(
     let _channel = channel_id_from_req(&req);
     enforce_channel_membership(&state, _channel, &req)?;
     let store = get_channel_store(&state, _channel)?;
+    operations::require_registration_time(&record, now_secs()).map_err(identity_op_error)?;
     let change = operations::check_register(
         store.as_ref(),
         &record,
@@ -875,8 +876,8 @@ mod tests {
         crate::storage::traits::IdentityRecord {
             did: did.to_string(),
             public_key: public_key.to_string(),
-            created_at: 1,
-            updated_at: 1,
+            created_at: now_secs(),
+            updated_at: now_secs(),
             status: status.to_string(),
             migrated_from: None,
             signature_algorithm: None,
@@ -1074,8 +1075,8 @@ mod tests {
             .set_json(serde_json::json!({
                 "did": did,
                 "public_key": public_key,
-                "created_at": 1,
-                "updated_at": 1,
+                "created_at": now_secs(),
+                "updated_at": now_secs(),
                 "status": "active",
                 "signature": sign_hex(signer, &format!("identity:register:{did}")),
             }))
