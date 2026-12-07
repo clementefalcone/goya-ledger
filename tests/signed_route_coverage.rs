@@ -6,8 +6,18 @@ const ROUTE_MACROS: [&str; 4] = ["#[post(\"", "#[put(\"", "#[delete(\"", "#[patc
 
 const QUARANTINE_TABLE: &str = "src/api/handlers/algorithm_quarantine.rs";
 
-const SWITCHED_OFF_SIGNED_HANDLERS: [&str; 3] =
-    ["respond_invitation", "create_invitation", "sign_contract"];
+const SWITCHED_OFF_HANDLERS: [&str; 10] = [
+    "respond_invitation",
+    "create_invitation",
+    "sign_contract",
+    "set_acl",
+    "evm_deploy",
+    "evm_call",
+    "register_rp",
+    "create_request",
+    "submit_contact",
+    "list_contacts",
+];
 
 const QUARANTINE_EXEMPT_HANDLERS: [(&str, &str); 4] = [
     (
@@ -218,16 +228,16 @@ fn scanned_signed_handlers(sources: &[String]) -> BTreeSet<String> {
     );
     handlers
         .into_iter()
-        .filter(|handler| !SWITCHED_OFF_SIGNED_HANDLERS.contains(&handler.as_str()))
+        .filter(|handler| !SWITCHED_OFF_HANDLERS.contains(&handler.as_str()))
         .collect()
 }
 
 #[test]
-fn switched_off_signed_routes_stay_unregistered() {
+fn switched_off_routes_stay_unregistered() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let routes = std::fs::read_to_string(root.join("src/api/routes.rs")).unwrap();
     let sources = sources(root);
-    for handler in SWITCHED_OFF_SIGNED_HANDLERS {
+    for handler in SWITCHED_OFF_HANDLERS {
         assert!(
             sources
                 .iter()

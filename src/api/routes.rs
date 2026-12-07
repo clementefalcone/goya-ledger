@@ -4,11 +4,11 @@ use actix_web::{web, Scope};
 use crate::api::handlers::evm;
 use crate::api::handlers::{
     acl, airdrop, algorithm_quarantine, alias, audit, billing, blocks, bridge, chain, chaincode,
-    channels, compliance, contact, contracts, credentials, crl, discovery, events, forensic,
-    gateway, identity, identity_session, identity_vault, intelligence, interop, issuers,
-    legal_oracle, msp, network, notarize, ocsp, oid4vci, oid4vp, oracle, organizations, pentest,
-    pin, policy, private_data, regulatory, savings, snapshots, staking, stats, stress, stripe,
-    tokenomics, transactions, tsa, tsl, utilities, vault, wallets, zkp,
+    channels, compliance, contracts, credentials, crl, discovery, events, forensic, gateway,
+    identity, identity_session, identity_vault, intelligence, interop, issuers, legal_oracle, msp,
+    network, notarize, ocsp, oid4vci, oid4vp, oracle, organizations, pentest, pin, policy,
+    private_data, regulatory, savings, snapshots, staking, stats, stress, stripe, tokenomics,
+    transactions, tsa, tsl, utilities, vault, wallets, zkp,
 };
 
 /// API routes configuration
@@ -116,7 +116,6 @@ impl ApiRoutes {
             .service(events::events_blocks)
             .service(events::events_blocks_filtered)
             .service(events::events_blocks_private)
-            .service(acl::set_acl)
             .service(acl::list_acls)
             .service(acl::get_acl)
             .service(snapshots::create_snapshot)
@@ -125,9 +124,7 @@ impl ApiRoutes {
             .service(audit::list_audit_entries)
             .service(audit::export_audit_csv);
         #[cfg(feature = "evm")]
-        cfg.service(evm::evm_deploy)
-            .service(evm::evm_call)
-            .service(evm::evm_static_call)
+        cfg.service(evm::evm_static_call)
             .service(evm::evm_list_contracts);
         cfg.service(pin::generate_pin).service(pin::verify_pin);
         // Commitment-based attribute verification
@@ -160,8 +157,6 @@ impl ApiRoutes {
             .service(compliance::validate_camt052)
             .service(compliance::list_countries)
             .service(compliance::list_currencies)
-            .service(contact::submit_contact)
-            .service(contact::list_contacts)
             .service(regulatory::run_checks)
             .service(regulatory::compliance_report)
             .service(stress::stress_report)
@@ -245,9 +240,7 @@ impl ApiRoutes {
                 web::get().to(issuers::jwt_vc_issuer_metadata),
             );
         // OpenID4VP (EUDI Wallet credential presentation)
-        cfg.service(oid4vp::register_rp)
-            .service(oid4vp::list_rps)
-            .service(oid4vp::create_request)
+        cfg.service(oid4vp::list_rps)
             .service(oid4vp::get_request)
             .service(oid4vp::submit_response);
         // Contracts (ERC-20 + NFT/ERC-721)
