@@ -43,7 +43,6 @@ pub mod pentest;
 pub mod pin;
 pub mod policy;
 pub mod private_data;
-pub mod ra;
 pub mod regulatory;
 pub mod savings;
 pub mod security_txt;

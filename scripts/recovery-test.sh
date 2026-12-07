@@ -221,25 +221,6 @@ echo ""
 bold "3. State persistence across restart (RocksDB)"
 echo ""
 
-# Write unique data before crash
-MARKER_TX_ID="recovery-test-$(date +%s)"
-log "Writing marker transaction: $MARKER_TX_ID"
-$CURL -X POST "$NODE1/api/v1/store/transactions" -H 'Content-Type: application/json' \
-    -d "{
-        \"id\": \"$MARKER_TX_ID\",
-        \"block_height\": 999,
-        \"timestamp\": $(date +%s),
-        \"input_did\": \"did:bc:recovery-test\",
-        \"output_recipient\": \"did:bc:persistence\",
-        \"amount\": 777,
-        \"state\": \"committed\"
-    }" > /dev/null 2>&1
-
-# Verify marker is readable
-marker_read=$($CURL "$NODE1/api/v1/store/transactions/$MARKER_TX_ID" 2>/dev/null \
-    | jq -r '.data.amount // empty')
-assert_eq "$marker_read" "777" "Marker transaction written (amount=777)"
-
 # Record chain state before crash
 PRE_CRASH_COUNT=$(get_block_count "$NODE1")
 PRE_CRASH_HASH=$(get_latest_hash "$NODE1")
@@ -269,11 +250,6 @@ POST_CRASH_COUNT=$(get_block_count "$NODE1")
 POST_CRASH_HASH=$(get_latest_hash "$NODE1")
 assert_eq "$POST_CRASH_HASH" "$PRE_CRASH_HASH" "Chain hash survived crash"
 assert_eq "$POST_CRASH_COUNT" "$PRE_CRASH_COUNT" "Block count survived crash ($POST_CRASH_COUNT)"
-
-# Verify marker transaction survived
-marker_after=$($CURL "$NODE1/api/v1/store/transactions/$MARKER_TX_ID" 2>/dev/null \
-    | jq -r '.data.amount // empty')
-assert_eq "$marker_after" "777" "Marker transaction survived crash (RocksDB persisted)"
 
 # Verify node1 can still mine after recovery
 log "Mining after recovery..."

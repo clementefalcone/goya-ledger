@@ -206,9 +206,6 @@
     "/mempool": {
       "get": { "tags": ["Transactions"], "summary": "Get pending transactions", "responses": { "200": { "description": "Mempool contents" } } }
     },
-    "/store/transactions": {
-      "post": { "tags": ["Transactions"], "summary": "Persist transaction to store", "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Transaction" } } } }, "responses": { "201": { "description": "Transaction persisted" } } }
-    },
     "/store/transactions/{tx_id}": {
       "get": { "tags": ["Transactions"], "summary": "Read transaction from store", "parameters": [{ "name": "tx_id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Transaction" } } }
     },

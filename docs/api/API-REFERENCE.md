@@ -121,15 +121,6 @@ curl -sk https://localhost:8080/api/v1/transactions -X POST \
 { "count": 2, "transactions": [...] }
 ```
 
-### POST /store/transactions
-
-Persist a transaction to the store. Returns 201.
-
-```bash
-curl -sk https://localhost:8080/api/v1/store/transactions -X POST \
-  -d '{ "id": "tx-1", "block_height": 0, "timestamp": 0, "input_did": "did:bc:alice", "output_recipient": "did:bc:bob", "amount": 42, "state": "pending" }'
-```
-
 ### GET /store/transactions/{tx_id}
 
 Read a transaction from the store.

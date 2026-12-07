@@ -243,29 +243,6 @@ resp=$(api GET "$NODE1/api/v1/channels")
 ch_count=$(echo "$resp" | jq '.data | length' 2>/dev/null)
 assert_gt "$ch_count" 0 "List channels returns >= 1"
 
-# Channel isolation: write a tx to mychannel, verify default channel unaffected
-resp=$(api POST "$NODE1/api/v1/store/transactions" \
-    -H "X-Channel-Id: mychannel" \
-    -d '{"id":"tx-ch-1","block_height":0,"timestamp":1000,"input_did":"did:bc:alice","output_recipient":"did:bc:bob","amount":10,"state":"committed"}')
-ch_status=$(echo "$resp" | jq -r '.status_code // .statusCode // empty' 2>/dev/null)
-if [[ "$ch_status" == "201" || "$ch_status" == "200" ]]; then
-    echo "  $(green "PASS") Write transaction to mychannel"
-    PASSED=$((PASSED + 1))
-
-    # Verify it's NOT in default channel
-    resp_default=$(api GET "$NODE1/api/v1/store/transactions/tx-ch-1")
-    default_status=$(echo "$resp_default" | jq -r '.status_code // empty' 2>/dev/null)
-    if [[ "$default_status" == "404" ]]; then
-        echo "  $(green "PASS") Transaction NOT visible in default channel (isolation)"
-        PASSED=$((PASSED + 1))
-    else
-        echo "  $(red "FAIL") Channel isolation — tx visible in default (status=$default_status)"
-        FAILED=$((FAILED + 1))
-    fi
-else
-    skip "Channel transaction write (status=$ch_status)"
-fi
-
 # ── Test 5: Block Mining & Propagation ───────────────────────────────────────
 echo ""
 echo "$(bold '5. Block mining & multi-node propagation')"
@@ -766,32 +743,6 @@ resp=$(api POST "$NODE1/api/v1/gateway/submit" \
     -d '{"chaincode_id":"role-cc","transaction":{"id":"role-tx-1","input_did":"did:bc:alice","output_recipient":"did:bc:bob","amount":1}}')
 role_peer=$(echo "$resp" | jq -r '.status_code // empty' 2>/dev/null)
 assert_eq "$role_peer" "200" "Writer endpoint accepts peer role"
-
-# ── Test 20: Crash Recovery (store persistence) ──────────────────────────
-echo ""
-echo "$(bold '20. Crash recovery (store persistence)')"
-
-# Write a unique transaction to the store
-RECOVERY_TX_ID="recovery-$(date +%s)"
-resp=$(api POST "$NODE1/api/v1/store/transactions" -d "{
-    \"id\": \"$RECOVERY_TX_ID\",
-    \"block_height\": 0,
-    \"timestamp\": 0,
-    \"input_did\": \"did:bc:alice\",
-    \"output_recipient\": \"did:bc:bob\",
-    \"amount\": 42,
-    \"state\": \"pending\"
-}")
-assert_status "$resp" 201 "Write test transaction for recovery"
-
-# Read it back immediately (baseline)
-resp=$(api GET "$NODE1/api/v1/store/transactions/$RECOVERY_TX_ID")
-pre_amount=$(echo "$resp" | jq -r '.data.amount // empty' 2>/dev/null)
-assert_eq "$pre_amount" "42" "Transaction readable before restart"
-
-# Note: full crash recovery (docker stop/start) is manual.
-# This test verifies the store-backed write/read cycle works.
-skip "Docker stop/start test (run manually: docker compose stop node1 && docker compose start node1)"
 
 # ── 13. Raft Orderer Cluster Health ──────────────────────────────────────────
 section "Raft Orderer Cluster"

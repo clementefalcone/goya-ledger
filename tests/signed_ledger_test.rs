@@ -326,21 +326,6 @@ async fn create_block_mines_only_signed_transfers() {
 }
 
 #[actix_web::test]
-async fn store_write_rejects_value_transfer() {
-    let alice = ed25519_account();
-    let ledger = ledger_with_funded(&alice, 100);
-    let forged = committed_tx("forged", &alice.did, "mallory", 100, None);
-    let (status, body) = post(
-        ledger.state,
-        "/api/v1/store/transactions",
-        serde_json::to_value(forged).unwrap(),
-    )
-    .await;
-    assert_eq!(status, 400, "{body}");
-    assert_eq!(ledger.store.calculate_balance(&alice.did).unwrap(), 100);
-}
-
-#[actix_web::test]
 async fn savings_lock_moves_funds_out_of_spendable_balance() {
     let alice = ed25519_account();
     let ledger = ledger_with_funded(&alice, 100);

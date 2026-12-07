@@ -2,15 +2,13 @@
 
 use actix_web::{get, post, web, HttpRequest, HttpResponse};
 
-use crate::api::errors::{enforce_acl, ApiError, ApiResponse, ApiResult};
+use crate::api::errors::{ApiError, ApiResponse, ApiResult};
 use crate::api::handlers::channels::{
     channel_id_from_req, enforce_channel_membership, get_channel_store,
 };
 use crate::api::models::CreateTransactionRequest;
 use crate::app_state::AppState;
 use crate::storage::traits::{Transaction, TxPayload};
-
-use super::validation::validate_store_transaction;
 
 use crate::transaction::value::{committed_nonce, MINT_ACCOUNT};
 
@@ -174,36 +172,6 @@ pub async fn create_transaction(
 }
 
 // ── Store-backed transaction endpoints ───────────────────────────────────────
-
-/// POST /api/v1/store/transactions — persiste una transacción en el store.
-#[post("/store/transactions")]
-pub async fn store_write_transaction(
-    state: web::Data<AppState>,
-    body: web::Json<crate::storage::traits::Transaction>,
-    req: HttpRequest,
-) -> ApiResult<HttpResponse> {
-    enforce_acl(
-        state.acl_provider.as_deref(),
-        state.policy_store.as_deref(),
-        "peer/Propose",
-        &req,
-    )?;
-    validate_store_transaction(&body)?;
-    let trace_id = uuid::Uuid::new_v4().to_string();
-    let _channel = channel_id_from_req(&req);
-    enforce_channel_membership(&state, _channel, &req)?;
-    let store = get_channel_store(&state, _channel)?;
-    store
-        .write_transaction(&body)
-        .map_err(|e| ApiError::StorageError {
-            reason: e.to_string(),
-        })?;
-    Ok(HttpResponse::Created().json(ApiResponse::success_with_code(
-        body.into_inner(),
-        201,
-        trace_id,
-    )))
-}
 
 /// GET /api/v1/store/transactions/{tx_id} — lee una transacción del store.
 #[get("/store/transactions/{tx_id}")]
