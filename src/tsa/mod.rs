@@ -290,6 +290,12 @@ impl TsaProvider {
         rfc3161_der::build_timestamp_resp_der(&params, self.signer.as_ref())
     }
 
+    pub fn issued(&self, token: &TimeStampToken) -> bool {
+        token.tst_info.tsa_name == self.tsa_name
+            && token.public_key == hex::encode(self.signer.public_key())
+            && verify_token(token)
+    }
+
     pub fn policy_info(&self) -> serde_json::Value {
         serde_json::json!({
             "policy_oid": self.policy_oid,
@@ -439,6 +445,26 @@ mod tests {
         };
         let token = tsa.issue(&req).token.unwrap();
         assert!(verify_token(&token));
+    }
+
+    #[test]
+    fn provider_recognises_only_tokens_it_signed() {
+        let tsa = make_provider();
+        let req = TimeStampRequest {
+            hash_algorithm: HashAlgorithm::Sha256,
+            message_imprint: valid_imprint(),
+            nonce: None,
+            require_ordering: false,
+        };
+        let token = tsa.issue(&req).token.unwrap();
+        assert!(tsa.issued(&token));
+        let impostor = TsaProvider::new(
+            Arc::new(crate::identity::signing::SoftwareSigningProvider::generate()),
+            token.tst_info.tsa_name.clone(),
+        );
+        let forged = impostor.issue(&req).token.unwrap();
+        assert!(verify_token(&forged));
+        assert!(!tsa.issued(&forged));
     }
 
     #[test]
