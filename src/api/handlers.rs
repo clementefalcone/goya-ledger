@@ -46,6 +46,8 @@ pub mod private_data;
 pub mod regulatory;
 pub mod savings;
 pub mod security_txt;
+#[cfg(test)]
+mod signed_route_binding;
 pub mod snapshots;
 pub mod staking;
 pub mod stats;
