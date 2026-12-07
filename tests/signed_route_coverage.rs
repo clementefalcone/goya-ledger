@@ -7,7 +7,10 @@ const ROUTE_MACROS: [&str; 4] = ["#[post(\"", "#[put(\"", "#[delete(\"", "#[patc
 const QUARANTINE_TABLE: &str = "src/api/handlers/algorithm_quarantine.rs";
 const BINDING_TABLE: &str = "src/api/handlers/signed_route_binding/rows.rs";
 
-const SWITCHED_OFF_HANDLERS: [&str; 52] = [
+const SWITCHED_OFF_HANDLERS: [&str; 55] = [
+    "notarize_pdf",
+    "verify_document",
+    "verify_raw_document",
     "respond_invitation",
     "create_invitation",
     "sign_contract",
@@ -62,7 +65,7 @@ const SWITCHED_OFF_HANDLERS: [&str; 52] = [
     "get_airdrop_tiers",
 ];
 
-const UNSIGNED_WRITE_HANDLERS: [(&str, &str); 41] = [
+const UNSIGNED_WRITE_HANDLERS: [(&str, &str); 38] = [
     (
         "verify_pin",
         "checks a PIN against its stored hash; five failed attempts void the PIN",
@@ -140,20 +143,8 @@ const UNSIGNED_WRITE_HANDLERS: [(&str, &str); 41] = [
         "read-only export of the local audit log; writes nothing",
     ),
     (
-        "notarize_pdf",
-        "signer_proof must verify under the signer DID's registered key",
-    ),
-    (
         "sign_seal",
         "the node seals only a payload the signer's registered key signed; stores nothing",
-    ),
-    (
-        "verify_document",
-        "read-only verification of notarization records",
-    ),
-    (
-        "verify_raw_document",
-        "read-only verification of notarization records",
     ),
     (
         "verify_fes_bulk",

@@ -126,10 +126,6 @@ async fn e2e_full_notarize_and_verify() {
         "signer": id.did,
         "public_key": id.public_key_hex,
         "signature": signature_hex,
-        "metadata": {
-            "file_name": "e2e-test-document.txt",
-            "timestamp": chrono::Utc::now().to_rfc3339(),
-        }
     });
 
     let resp = client
@@ -289,7 +285,6 @@ async fn e2e_concurrent_notarizations() {
                     "signer": id.did,
                     "public_key": id.public_key_hex,
                     "signature": sig,
-                    "metadata": { "file_name": format!("concurrent-{i}.txt") }
                 });
 
                 let resp = c
@@ -374,10 +369,6 @@ async fn e2e_large_document_10mb() {
         "signer": id.did,
         "public_key": id.public_key_hex,
         "signature": sig,
-        "metadata": {
-            "file_name": "large-test-10mb.bin",
-            "size_bytes": size,
-        }
     });
 
     let resp = client
@@ -403,8 +394,8 @@ async fn e2e_large_document_10mb() {
     assert_eq!(verify.status(), 200);
     let vb: serde_json::Value = verify.json().await.unwrap();
     assert_eq!(vb["data"]["verified"], true);
-    assert_eq!(vb["data"]["metadata"]["size_bytes"], size);
-    println!("  ✓ Verified on-chain with metadata preserved");
+    assert!(vb["data"]["metadata"].is_null());
+    println!("  ✓ Verified on-chain with no metadata stored");
 }
 
 // ── Multiple docs, same identity, filter by signer ──────────────────────────
@@ -432,7 +423,6 @@ async fn e2e_multiple_docs_same_identity_and_list() {
             "signer": id.did,
             "public_key": id.public_key_hex,
             "signature": sig,
-            "metadata": { "file_name": doc_name }
         });
 
         let resp = client

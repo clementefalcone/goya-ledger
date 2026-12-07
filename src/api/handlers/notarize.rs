@@ -76,7 +76,7 @@ pub struct NotarizeRequest {
     pub public_key: String,
     /// Signature over the signing payload, hex-encoded.
     pub signature: String,
-    /// Optional metadata (document name, description, etc.).
+    /// Refused when present: the ledger keeps no metadata.
     #[serde(default)]
     pub metadata: Option<serde_json::Value>,
     /// Signature level: "simple" (default) or "advanced".
@@ -190,6 +190,15 @@ pub async fn submit_notarization(
             400,
         )));
     }
+    if body.metadata.is_some() {
+        return Ok(HttpResponse::BadRequest().json(ApiResponse::<()>::error(
+            err_dto(
+                "METADATA_NOT_ACCEPTED",
+                "metadata would be stored in clear on the ledger forever; keep it off-chain",
+            ),
+            400,
+        )));
+    }
 
     // Validate FES/FEA constraints
     if let Err(e) = crate::signature::validate_fes_fea(
@@ -253,7 +262,7 @@ pub async fn submit_notarization(
         id: uuid::Uuid::new_v4().to_string(),
         content_hash: body.content_hash.clone(),
         signer: body.signer.clone(),
-        metadata: body.metadata.clone(),
+        metadata: None,
         notarized_at: now_secs(),
         block_height,
         signature: body.signature.clone(),
@@ -1638,6 +1647,41 @@ mod tests {
     }
 
     #[actix_web::test]
+    async fn notarization_with_metadata_is_refused_and_stores_nothing() {
+        let state = make_app_data();
+        let app = test::init_service(
+            App::new()
+                .app_data(state.clone())
+                .service(web::scope("/api/v1").service(submit_notarization)),
+        )
+        .await;
+        let (did, public_key, signer) = mldsa65_identity();
+        let hash = content_hash();
+        let body = serde_json::json!({
+            "content_hash": hash,
+            "signer": did,
+            "public_key": public_key,
+            "signature": hex::encode(signer.sign(format!("notarize:{did}:{hash}").as_bytes()).unwrap()),
+            "signature_algorithm": "MlDsa65",
+            "metadata": { "kind": "medical_event", "entityId": 7 },
+        });
+
+        let resp = test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/api/v1/notarize")
+                .set_json(&body)
+                .to_request(),
+        )
+        .await;
+        assert_eq!(resp.status(), 400);
+        let refusal: serde_json::Value = test::read_body_json(resp).await;
+        assert_eq!(refusal["error"]["code"], "METADATA_NOT_ACCEPTED");
+        let store = get_channel_store(&state, "default").unwrap();
+        assert!(store.read_notarization_by_hash(&hash).is_err());
+    }
+
+    #[actix_web::test]
     async fn revoked_did_cannot_notarize() {
         let state = make_app_data();
         let app = test::init_service(
@@ -3008,47 +3052,54 @@ mod tests {
     }
 
     macro_rules! notarize_fp {
-        ($app:expr, $fp:expr) => {{
+        ($state:expr, $fp:expr) => {{
             let (did, pk_hex, provider) = mldsa65_identity();
-            let hash = &$fp.canonical_hash;
-            let payload = format!("notarize:{did}:{hash}");
-            let sig = hex::encode(provider.sign(payload.as_bytes()).unwrap());
-            let req = test::TestRequest::post()
-                .uri("/api/v1/notarize")
-                .set_json(serde_json::json!({
-                    "content_hash": hash,
-                    "signer": did,
-                    "public_key": pk_hex,
-                    "signature_algorithm": "MlDsa65",
-                    "signature": sig,
-                    "metadata": { "fingerprint": $fp },
-                }))
-                .to_request();
-            let resp = test::call_service(&$app, req).await;
-            assert_eq!(resp.status(), 201);
-            hash.clone()
+            let hash = $fp.canonical_hash.clone();
+            let signature = hex::encode(
+                provider
+                    .sign(format!("notarize:{did}:{hash}").as_bytes())
+                    .unwrap(),
+            );
+            get_channel_store(&$state, "default")
+                .unwrap()
+                .write_notarization(&NotarizationEntry {
+                    signer_proof: None,
+                    id: uuid::Uuid::new_v4().to_string(),
+                    content_hash: hash.clone(),
+                    signer: did,
+                    metadata: Some(serde_json::json!({ "fingerprint": $fp })),
+                    notarized_at: 1_700_000_000,
+                    block_height: 0,
+                    signature,
+                    public_key: pk_hex,
+                    cades_der: None,
+                    signature_algorithm: SigningAlgorithm::MlDsa65,
+                    signature_level: SignatureLevel::Simple,
+                    biometric_evidence: Vec::new(),
+                })
+                .unwrap();
+            hash
         }};
     }
 
     macro_rules! verify_doc_app {
         () => {{
             let state = make_app_data();
-            test::init_service(
-                App::new().app_data(state).service(
-                    web::scope("/api/v1")
-                        .service(submit_notarization)
-                        .service(verify_document),
-                ),
+            let app = test::init_service(
+                App::new()
+                    .app_data(state.clone())
+                    .service(web::scope("/api/v1").service(verify_document)),
             )
-            .await
+            .await;
+            (app, state)
         }};
     }
 
     #[actix_web::test]
     async fn verify_document_identical_fingerprint() {
-        let app = verify_doc_app!();
+        let (app, state) = verify_doc_app!();
         let fp = make_fingerprint(b"contract text", b"heading;paragraph;signature");
-        let hash = notarize_fp!(app, fp);
+        let hash = notarize_fp!(state, fp);
 
         let req = test::TestRequest::post()
             .uri("/api/v1/notarize/verify-document")
@@ -3067,9 +3118,9 @@ mod tests {
 
     #[actix_web::test]
     async fn verify_document_rejects_tampered_canonical_hash() {
-        let app = verify_doc_app!();
+        let (app, state) = verify_doc_app!();
         let fp = make_fingerprint(b"contract text", b"heading;paragraph;signature");
-        let hash = notarize_fp!(app, fp);
+        let hash = notarize_fp!(state, fp);
 
         let mut candidate = fp.clone();
         candidate.canonical_hash = "ff".repeat(32);
@@ -3089,9 +3140,9 @@ mod tests {
 
     #[actix_web::test]
     async fn verify_document_partial_match() {
-        let app = verify_doc_app!();
+        let (app, state) = verify_doc_app!();
         let fp = make_fingerprint(b"contract text", b"heading;paragraph;signature");
-        let hash = notarize_fp!(app, fp);
+        let hash = notarize_fp!(state, fp);
 
         let modified = make_fingerprint(b"contract text", b"different structure");
 
@@ -3111,9 +3162,9 @@ mod tests {
 
     #[actix_web::test]
     async fn verify_document_no_match() {
-        let app = verify_doc_app!();
+        let (app, state) = verify_doc_app!();
         let fp = make_fingerprint(b"contract text", b"heading;paragraph;signature");
-        let hash = notarize_fp!(app, fp);
+        let hash = notarize_fp!(state, fp);
 
         let different = make_fingerprint(b"totally different", b"other structure");
 

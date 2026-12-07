@@ -67,7 +67,6 @@ def notarize(node, identity):
         "signature": signature,
         "signature_algorithm": "MlDsa65",
         "signature_level": "simple",
-        "metadata": {"kind": "goya-receipt-probe"},
     })
 
 
