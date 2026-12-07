@@ -74,7 +74,7 @@ async fn operator_endpoints_refuse_without_permissive_acl() {
 }
 
 #[actix_web::test]
-async fn value_routes_are_switched_off() {
+async fn token_and_value_routes_are_switched_off() {
     let ledger = ledger(Some("permissive"));
     let account = "did:goya:".to_string() + &"ab".repeat(64);
     let gets = [
@@ -91,6 +91,14 @@ async fn value_routes_are_switched_off() {
         "/api/v1/bridge/transfer/any".to_string(),
         "/api/v1/bridge/chains".to_string(),
         format!("/api/v1/bridge/balances/{account}"),
+        "/api/v1/contracts".to_string(),
+        "/api/v1/contracts/c1".to_string(),
+        "/api/v1/contracts/c1/totalSupply".to_string(),
+        format!("/api/v1/contracts/c1/balance/{account}"),
+        "/api/v1/contracts/c1/nft/totalSupply".to_string(),
+        "/api/v1/contracts/c1/nft/1/owner".to_string(),
+        "/api/v1/airdrop/tiers".to_string(),
+        "/api/v1/airdrop/statistics".to_string(),
     ];
     let posts = [
         "/api/v1/transactions",
@@ -99,6 +107,9 @@ async fn value_routes_are_switched_off() {
         "/api/v1/wallets/create",
         "/api/v1/bridge/transfer",
         "/api/v1/bridge/inbound",
+        "/api/v1/contracts",
+        "/api/v1/contracts/c1/execute",
+        "/api/v1/contracts/c1/nft/1/metadata",
     ];
 
     for uri in gets {

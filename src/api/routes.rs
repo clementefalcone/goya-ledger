@@ -3,11 +3,11 @@ use actix_web::{web, Scope};
 #[cfg(feature = "evm")]
 use crate::api::handlers::evm;
 use crate::api::handlers::{
-    acl, airdrop, algorithm_quarantine, alias, audit, billing, blocks, chain, chaincode, channels,
-    compliance, contracts, credentials, crl, discovery, events, forensic, gateway, identity,
-    identity_session, identity_vault, intelligence, interop, issuers, legal_oracle, msp, network,
-    notarize, ocsp, oid4vci, oid4vp, oracle, organizations, pentest, pin, policy, private_data,
-    regulatory, snapshots, stats, stress, stripe, transactions, tsa, tsl, utilities, vault, zkp,
+    acl, algorithm_quarantine, alias, audit, billing, blocks, chain, chaincode, channels,
+    compliance, credentials, crl, discovery, events, forensic, gateway, identity, identity_session,
+    identity_vault, intelligence, interop, issuers, legal_oracle, msp, network, notarize, ocsp,
+    oid4vci, oid4vp, oracle, organizations, pentest, pin, policy, private_data, regulatory,
+    snapshots, stats, stress, stripe, transactions, tsa, tsl, utilities, vault, zkp,
 };
 
 /// API routes configuration
@@ -224,31 +224,6 @@ impl ApiRoutes {
         cfg.service(oid4vp::list_rps)
             .service(oid4vp::get_request)
             .service(oid4vp::submit_response);
-        // Contracts (ERC-20 + NFT/ERC-721)
-        cfg.service(contracts::deploy_contract_debug)
-            .service(contracts::deploy_contract)
-            .service(contracts::get_all_contracts)
-            .service(contracts::get_contract)
-            .service(contracts::execute_contract_function)
-            .service(contracts::get_contract_balance)
-            .service(contracts::get_contract_allowance)
-            .service(contracts::get_contract_total_supply)
-            .service(contracts::get_nft_owner)
-            .service(contracts::get_nft_token_uri)
-            .service(contracts::get_nft_approved)
-            .service(contracts::get_nft_metadata)
-            .service(contracts::set_nft_metadata)
-            .service(contracts::get_nft_balance)
-            .service(contracts::get_nft_total_supply)
-            .service(contracts::get_nft_tokens_of_owner)
-            .service(contracts::get_nft_token_by_index);
-        // Airdrop
-        cfg.service(airdrop::get_node_tracking)
-            .service(airdrop::get_airdrop_statistics)
-            .service(airdrop::get_eligible_nodes)
-            .service(airdrop::get_eligibility_info)
-            .service(airdrop::get_claim_history)
-            .service(airdrop::get_airdrop_tiers);
         // Stats
         cfg.service(stats::get_stats);
         // Network (peers, sync, mine)
