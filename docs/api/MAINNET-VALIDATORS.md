@@ -60,9 +60,8 @@ Removing a validator is the same with its entry deleted. Keep at least four.
 
 This is the lever for operational decentralization: a validator run by a
 different operator, on a different provider and network, raises the real cost
-of selectively partitioning the current leader (the decapitation weakness in
-`docs/architecture/security/ADVERSARIAL-TESTNET-2026-11.md`). More nodes under
-the same operator and account do not.
+of a coordinated attack on the network. More nodes under the same operator
+and account do not.
 
 The operator needs an Ubuntu 24.04 host with a fixed public IP, TCP 8081
 reachable from the other validators, and the `rust-bc` binary for its

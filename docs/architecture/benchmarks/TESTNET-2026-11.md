@@ -36,8 +36,6 @@ v1 acted as the attacker against the other six.
 | 30 MB votes and an 800 MB stream | dropped at the 10 MB message limit or the bytes/s limit; RSS stable on a 1 GB node |
 | About 160 injected fake peers per node | commit latency unchanged at 3–4 s |
 
-The quantum lab results are in [QUANTUM-LAB.md](../security/QUANTUM-LAB.md) §5.
-
 ## Load
 
 The load generator was a c7g.xlarge in sa-east-1.

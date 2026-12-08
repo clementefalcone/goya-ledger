@@ -24,7 +24,6 @@ Out of scope: the Tauri desktop app, EVM, bridge and governance modules, which m
 |---|---|
 | Lean 4 proofs, including HotStuff no-fork (58 theorems and lemmas; they cover models, not the Rust code) | `formal/` |
 | Seven-validator testnet across three continents: faults, partitions, a Byzantine validator, load | [TESTNET-2026-11.md](../benchmarks/TESTNET-2026-11.md) |
-| Quantum threat lab | [QUANTUM-LAB.md](QUANTUM-LAB.md) |
 | NIST ACVP, KAT and Wycheproof vectors, plus cross-checks against two independent ML-DSA implementations | `crates/pqc_crypto_module/tests/` |
 | Mainnet operations | [MAINNET-VALIDATORS.md](../../api/MAINNET-VALIDATORS.md) |
 
