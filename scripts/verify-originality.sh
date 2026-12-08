@@ -16,7 +16,7 @@ set -euo pipefail
 # Pipes with head/sort/comm can trigger SIGPIPE (exit 141) under pipefail.
 # We handle this by wrapping pipe chains in subshells where needed.
 
-REPO_A="https://github.com/clementefalcone/goya-ledger.git"
+REPO_A="https://github.com/mysaturnus/goya-ledger.git"
 REPO_B="https://github.com/Alefrank76/cerulean-dlt-framework.git"
 NAME_A="goya-ledger"
 NAME_B="cerulean-dlt-framework"
