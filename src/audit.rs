@@ -416,8 +416,8 @@ impl AuditStore for MemoryAuditStore {
 
 /// Spawn a background task that periodically purges expired audit entries.
 ///
-/// Runs every `interval` and purges entries older than the policy's
-/// `max_retention_secs`. Set `shutdown` to `true` to stop the task.
+/// Purges once at start and then every `interval`, removing entries older than
+/// the policy's `max_retention_secs`. Set `shutdown` to `true` to stop the task.
 pub fn spawn_auto_purge_task(
     store: std::sync::Arc<dyn AuditStore>,
     policy: crate::audit_retention::AuditRetentionPolicy,
@@ -426,8 +426,9 @@ pub fn spawn_auto_purge_task(
 ) -> tokio::task::JoinHandle<u64> {
     tokio::spawn(async move {
         let mut total_purged = 0u64;
+        let mut ticker = tokio::time::interval(interval);
         loop {
-            tokio::time::sleep(interval).await;
+            ticker.tick().await;
             if shutdown.load(std::sync::atomic::Ordering::Relaxed) {
                 break;
             }
@@ -439,11 +440,15 @@ pub fn spawn_auto_purge_task(
                 .unwrap_or_default()
                 .as_secs();
             match store.purge_expired(&policy, now) {
-                Ok(n) if n > 0 => {
+                Ok(n) => {
                     total_purged += n as u64;
-                    tracing::info!(purged = n, total = total_purged, "audit auto-purge cycle");
+                    tracing::info!(
+                        purged = n,
+                        total = total_purged,
+                        max_retention_secs = policy.max_retention_secs,
+                        "audit auto-purge cycle"
+                    );
                 }
-                Ok(_) => {}
                 Err(e) => {
                     tracing::warn!(error = %e, "audit auto-purge failed");
                 }

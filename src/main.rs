@@ -954,6 +954,15 @@ async fn async_main_inner() -> std::io::Result<()> {
         });
     }
 
+    if let Some(audit_store) = app_state.audit_store.clone() {
+        crate::audit::spawn_auto_purge_task(
+            audit_store,
+            crate::audit_retention::AuditRetentionPolicy::default(),
+            std::time::Duration::from_secs(24 * 3600),
+            Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        );
+    }
+
     let server_handle = tokio::spawn(async move {
         if let Err(e) = node_for_server.start_server(p2p_port).await {
             eprintln!("Error en servidor P2P: {e}");
