@@ -3,9 +3,8 @@
 **Sistema**: Goya Ledger -- Infraestructura de Clave Publica (PKI) y Firma Electronica sobre Blockchain  
 **Version del documento**: 1.0  
 **Fecha de emision**: 2026-08-13  
-**Clasificacion**: Confidencial -- Uso interno y regulatorio  
-**Estado**: Vigente  
-**Proxima revision programada**: 2027-08-13  
+**Clasificacion**: Publico  
+**Estado**: Borrador (sin aprobacion)  
 
 ---
 
@@ -43,7 +42,7 @@ Esta politica aplica a:
 
 - **Componentes del sistema**: Nodo completo (`Full`), cliente liviano (`Light`), aplicacion de escritorio (Tauri), API REST (`/api/v1`), red P2P, y todos los modulos internos del codigo fuente.
 - **Datos tratados**: Toda informacion personal procesada por el sistema, incluyendo datos de identidad, biometricos, criptograficos, de auditoria y credenciales digitales.
-- **Actores**: Suscriptores (firmantes), partes confiantes (verificadores), oficiales de la Autoridad de Registro (RA), administradores del sistema y delegados de proteccion de datos.
+- **Actores**: Suscriptores (firmantes), partes confiantes (verificadores), oficiales de la Autoridad de Registro (RA) y administradores del sistema.
 - **Ambitos geograficos**: Operaciones en la Republica de Chile y, cuando aplique, tratamientos sujetos al Reglamento General de Proteccion de Datos de la Union Europea (GDPR).
 - **Ciclo de vida completo**: Desde la recoleccion de datos en el proceso de proofing de identidad hasta su eliminacion o anonimizacion conforme a los plazos de retencion establecidos.
 
@@ -123,7 +122,7 @@ Aplicable cuando el sistema trate datos de personas ubicadas en la UE o cuando s
 |---|---|
 | ETSI TS 102 042 / EN 319 401 | Politica de TSP, requisitos de auditoria |
 | ETSI EN 319 411-1/2 | Politica de CA, perfiles de certificado |
-| FIPS 140-3 | Modulo criptografico (`crates/pqc_crypto_module/`) |
+| FIPS 140-3 | Referencia de diseno del modulo criptografico (`crates/pqc_crypto_module/`); sin validacion FIPS 140 |
 | ISO/IEC 27001:2022 | Sistema de gestion de seguridad de la informacion |
 | ISO/IEC 27701:2019 | Extension de 27001 para gestion de privacidad |
 | ISO 19794-2 | Formato de datos biometricos (huella dactilar) |
@@ -170,7 +169,7 @@ Cuando Goya Ledger opere en una red multi-nodo (e.g., mediante `docker compose` 
 |---|---|---|---|
 | Nombre legal completo | `legal_name` | Identificativo | No |
 | RUT (Rol Unico Tributario) | `rut` | Identificativo | No |
-| DID del suscriptor | `did` (formato `did:goya:{pubkey_hex[..16]}`) | Seudonimo | No |
+| DID del suscriptor | `did` (formato `did:goya:` + hash de la clave publica) | Seudonimo | No |
 | Metodo de verificacion | `method` (`InPerson`, `VideoConference`, `RemoteAutomated`) | Operativo | No |
 | Estado de verificacion | `status` (`Pending`, `Verified`, `Rejected`) | Operativo | No |
 | Marca temporal de solicitud | `requested_at` | Operativo | No |
@@ -201,11 +200,11 @@ Cuando Goya Ledger opere en una red multi-nodo (e.g., mediante `docker compose` 
 |---|---|---|
 | Clave publica Ed25519 | Clave de firma electronica simple (FES), 32 bytes | Seudonimo |
 | Clave publica ML-DSA-65 | Clave de firma electronica avanzada (FEA) post-cuantica, 1952 bytes | Seudonimo |
-| DID (`did:goya:{pubkey_hex[..16]}`) | Identificador descentralizado derivado de la clave publica | Seudonimo |
+| DID (`did:goya:` + hash de la clave publica) | Identificador descentralizado derivado de la clave publica | Seudonimo |
 | Algoritmo de firma | `SigningAlgorithm` (`Ed25519` o `MlDsa65`) | Operativo |
 | Firma digital | `Vec<u8>` -- 64 bytes (Ed25519) o 3309 bytes (ML-DSA-65), serializada en hex | Operativo |
 
-**Consideracion de privacidad**: Los DIDs son seudoanonimos. El formato `did:goya:{pubkey_hex[..16]}` utiliza los primeros 16 caracteres hexadecimales de la clave publica, lo que constituye un seudonimo criptografico. La vinculacion entre un DID y la identidad civil del suscriptor solo existe en los registros de la RA y no es publica.
+**Consideracion de privacidad**: Los DIDs son seudoanonimos. El formato `did:goya:` seguido de un hash (SHA3-512) de la clave publica constituye un seudonimo criptografico. La vinculacion entre un DID y la identidad civil del suscriptor solo existe en los registros de la RA y no es publica.
 
 ### 4.4 Metadatos de auditoria
 
@@ -290,12 +289,11 @@ El sistema **no** realiza:
 ### 6.3 Consentimiento explicito para datos sensibles (Art. 7 Ley 19.628; Art. 9.2.a GDPR)
 
 - El tratamiento de datos biometricos (compromisos SHA-256 de templates biometricos) para la generacion de firma electronica avanzada (FEA) requiere consentimiento explicito, informado y revocable del suscriptor.
-- El consentimiento se recaba al momento de la activacion de FEA y se documenta junto con la solicitud de proofing.
+- El consentimiento debe recabarse al momento de la activacion de FEA y documentarse junto con la solicitud de proofing.
 
 ### 6.4 Interes legitimo (Art. 6.1.f GDPR)
 
 - La deteccion de fraude y la mejora de la seguridad del sistema se basan en el interes legitimo del responsable, previa ponderacion con los derechos del titular conforme al articulo 6.1.f GDPR.
-- Se ha realizado la evaluacion de ponderacion (Legitimate Interest Assessment) con resultado favorable, documentada en los registros internos de cumplimiento.
 
 ---
 
@@ -323,13 +321,13 @@ Goya Ledger es un sistema de infraestructura de clave publica (PKI) y firma elec
 3. **Genera** pares de claves criptograficas (Ed25519 para FES, ML-DSA-65 para FEA) y derivacion de DIDs.
 4. **Emite** certificados X.509, credenciales SD-JWT VC y documentos mdoc.
 5. **Registra** todas las operaciones en un log de auditoria con cadena hash de integridad (`src/audit.rs`).
-6. **Almacena** datos en memoria o en RocksDB (`STORAGE_BACKEND`), con cifrado at-rest disponible.
+6. **Almacena** datos en memoria o en RocksDB (`STORAGE_BACKEND`).
 7. **Procesa** compromisos biometricos SHA-256 para firma electronica avanzada, sin almacenar datos biometricos en bruto.
 
 #### 7.2.2 Alcance del tratamiento
 
 - **Volumen estimado**: Hasta miles de suscriptores por instancia de nodo.
-- **Frecuencia**: Continuo (API REST disponible 24/7).
+- **Frecuencia**: Continuo (API REST en linea, sin SLA de disponibilidad).
 - **Duracion**: Registros de auditoria retenidos por 7 anos (`DEFAULT_RETENTION_SECS = 7 * 365 * 24 * 3600` en `src/audit_retention.rs`). Certificados X.509 segun su periodo de validez. Datos de proofing retenidos mientras el certificado este vigente mas el periodo legal de conservacion.
 - **Area geografica**: Chile (principal), potencialmente UE (cuando se emitan certificados interoperables via ETSI TL).
 
@@ -352,7 +350,7 @@ Suscriptor --> [RA Proofing] --> IdentityProofing (legal_name, rut, did, method)
                                [Generacion de claves] --> KeyPair (Ed25519 / ML-DSA-65)
                                       |
                                       v
-                               [DID derivation] --> did:goya:{pubkey_hex[..16]}
+                               [DID derivation] --> did:goya:<hash de la clave publica>
                                       |
                                       v
                                [Emision certificado X.509 / SD-JWT VC / mdoc]
@@ -381,7 +379,7 @@ Suscriptor --> [RA Proofing] --> IdentityProofing (legal_name, rut, did, method)
 #### 7.3.2 Proporcionalidad
 
 - **Minimizacion**: El sistema recopila unicamente los datos estrictamente necesarios para cada finalidad. No se solicitan datos adicionales como direccion fisica, telefono, estado civil u otros.
-- **Seudonimizacion**: El uso de DIDs (`did:goya:{pubkey_hex[..16]}`) como identificadores primarios en la blockchain permite la operacion del sistema sin exponer la identidad civil del suscriptor.
+- **Seudonimizacion**: El uso de DIDs (`did:goya:` + hash de la clave publica) como identificadores primarios en la blockchain permite la operacion del sistema sin exponer la identidad civil del suscriptor.
 - **Datos biometricos**: Solo se almacena el compromiso SHA-256 (64 caracteres hex), no el template biometrico original. Esto constituye la minima informacion necesaria para la verificacion biometrica.
 - **Divulgacion selectiva**: Las credenciales SD-JWT VC y mdoc permiten al suscriptor revelar unicamente los claims necesarios para cada transaccion, en lugar de toda su informacion de identidad.
 - **Datos de auditoria**: Las direcciones IP se registran por obligacion legal pero no se utilizan para perfilado ni seguimiento.
@@ -394,7 +392,7 @@ El sistema implementa los siete principios fundacionales de Privacy by Design (C
 2. **Privacidad como configuracion predeterminada**: `ACL_MODE` por defecto limita el acceso; los DIDs ocultan la identidad civil.
 3. **Privacidad integrada en el diseno**: La separacion entre datos de identidad (RA, fuera de cadena) y datos operativos (blockchain) es estructural.
 4. **Funcionalidad completa**: La seudonimizacion no reduce la funcionalidad del sistema de firma.
-5. **Seguridad de extremo a extremo**: TLS 1.3, cifrado at-rest, cadena hash de auditoria.
+5. **Seguridad de extremo a extremo**: TLS, cadena hash de auditoria.
 6. **Visibilidad y transparencia**: Politicas publicadas, codigo fuente auditable.
 7. **Respeto por la privacidad del usuario**: Derechos ARCO implementados (Seccion 8).
 
@@ -439,15 +437,15 @@ El sistema implementa los siete principios fundacionales de Privacy by Design (C
 
 | Riesgo | Medida de mitigacion | Riesgo residual |
 |---|---|---|
-| R-01 | Control de acceso basado en roles (`enforce_acl`); cifrado at-rest; segmentacion de datos de RA fuera de cadena | **Bajo** |
+| R-01 | Control de acceso (`enforce_acl`); segmentacion de datos de RA fuera de cadena | **Bajo** |
 | R-02 | Seudonimizacion mediante DIDs; no indexacion cruzada DID-identidad en blockchain; acceso a vinculacion restringido a oficiales RA autorizados | **Bajo** |
-| R-03 | Ceremonia de claves documentada (`docs/policy/PROCEDIMIENTO-CEREMONIA-CLAVES.md`); HSM para claves de CA; rotacion de claves; ML-DSA-65 post-cuantico disponible | **Bajo** |
+| R-03 | Procedimiento de ceremonia documentado (`docs/policy/PROCEDIMIENTO-CEREMONIA-CLAVES.md`), no realizado; sin HSM en produccion; rotacion de claves; ML-DSA-65 post-cuantico disponible | **Bajo** |
 | R-04 | Solo se almacena hash SHA-256 irreversible; el template biometrico nunca ingresa al sistema; la reconstruccion del dato biometrico original a partir del hash es computacionalmente inviable | **Muy bajo** |
 | R-05 | Arquitectura de datos en dos capas: (1) datos de identidad civil en RA fuera de cadena (eliminables), (2) solo DIDs seudonimos en blockchain; revocacion de certificados sin eliminar bloques; politica de derecho al olvido con anonimizacion de datos fuera de cadena | **Medio** |
-| R-06 | Politica de retencion de logs con purga automatica (`AuditRetentionPolicy`); acceso a logs restringido por ACL; IPs no indexadas para busqueda | **Bajo** |
-| R-07 | TLS 1.3 obligatorio para red P2P (`src/network/mod.rs`); autenticacion mutua de nodos; cifrado de canal | **Bajo** |
-| R-08 | Datos almacenados en jurisdiccion chilena; Clausulas Contractuales Tipo (CCT) para cualquier transferencia; sin acceso directo a autoridades extranjeras sin proceso legal chileno | **Bajo** |
-| R-09 | Replicacion en multiples nodos (consenso BFT); respaldos periodicos; plan de contingencia (`docs/policy/PLAN-CONTINGENCIA.md`) | **Muy bajo** |
+| R-06 | Politica de retencion de logs (`AuditRetentionPolicy`, purga automatica deshabilitada por defecto); acceso a logs restringido por ACL; IPs no indexadas para busqueda | **Bajo** |
+| R-07 | TLS para red P2P; autenticacion mutua soportada en codigo (`src/tls.rs`); cifrado de canal | **Bajo** |
+| R-08 | Sin datos de identidad civil en cadena (solo hashes o compromisos) | **Bajo** |
+| R-09 | Replicacion en 4 nodos validadores (consenso BFT); resincronizacion desde los demas validadores; plan de contingencia (`docs/policy/PLAN-CONTINGENCIA.md`) | **Muy bajo** |
 | R-10 | Soporte de ML-DSA-65 (FIPS 204) como algoritmo post-cuantico; ruta de migracion criptografica documentada; campo `signature_algorithm` en toda estructura firmada permite transicion sin romper compatibilidad | **Bajo** |
 
 ### 7.6 Resultado de la evaluacion
@@ -475,7 +473,7 @@ Los titulares de datos personales tienen derecho a ejercer los derechos ARCO con
 | Aspecto | Detalle |
 |---|---|
 | **Contenido** | El suscriptor puede solicitar informacion sobre: los datos personales tratados, las finalidades del tratamiento, los destinatarios, los plazos de conservacion, y la existencia de decisiones automatizadas |
-| **Canal** | Solicitud escrita al correo del DPO o mediante formulario en el portal del suscriptor |
+| **Canal** | Solicitud escrita al responsable del tratamiento (seccion 3.1) |
 | **Plazo de respuesta** | 2 dias habiles (Ley 19.628 Art. 12) / 1 mes (GDPR Art. 12.3) |
 | **Formato** | Copia electronica de los datos en formato estructurado (JSON/PDF) |
 | **Costo** | Gratuito para la primera solicitud en cada periodo de 12 meses |
@@ -504,7 +502,7 @@ Los titulares de datos personales tienen derecho a ejercer los derechos ARCO con
 | Aspecto | Detalle |
 |---|---|
 | **Contenido** | El suscriptor puede oponerse al tratamiento basado en interes legitimo (finalidades F-07 y F-09) |
-| **Procedimiento** | Solicitud motivada al DPO; evaluacion caso a caso; suspension del tratamiento mientras se resuelve |
+| **Procedimiento** | Solicitud motivada al responsable del tratamiento; evaluacion caso a caso; suspension del tratamiento mientras se resuelve |
 | **Limitacion** | No procede para tratamientos basados en obligacion legal (F-01, F-05, F-08) ni ejecucion contractual (F-02, F-03, F-04, F-06) mientras la relacion contractual este vigente |
 | **Plazo** | 1 mes (GDPR) |
 
@@ -520,10 +518,9 @@ Los titulares de datos personales tienen derecho a ejercer los derechos ARCO con
 
 1. **Recepcion**: La solicitud se recibe por el canal designado y se registra con un numero de seguimiento.
 2. **Verificacion de identidad**: Se verifica la identidad del solicitante mediante el mismo nivel de proofing utilizado para su registro (evitando acceso fraudulento a datos de terceros).
-3. **Evaluacion**: El DPO evalua la procedencia de la solicitud en un plazo maximo de 5 dias habiles.
+3. **Evaluacion**: El responsable del tratamiento evalua la procedencia de la solicitud en un plazo maximo de 5 dias habiles.
 4. **Ejecucion**: Si procede, se ejecuta la accion solicitada dentro de los plazos legales.
 5. **Notificacion**: Se notifica al solicitante del resultado, incluyendo las razones en caso de rechazo total o parcial.
-6. **Registro**: Toda solicitud y su resolucion se registran en el log de auditoria.
 
 ### 8.8 Recurso ante la autoridad de control
 
@@ -538,28 +535,22 @@ En caso de disconformidad con la respuesta del responsable, el titular puede:
 
 ### 9.1 Principio general
 
-Los datos personales tratados por Goya Ledger se almacenan y procesan principalmente en servidores ubicados en la Republica de Chile. Cualquier transferencia internacional de datos se somete a las siguientes garantias:
+Los datos tratados por Goya Ledger se procesan en los 4 nodos validadores de la red, alojados en un VPS arrendado y en instancias de AWS Lightsail.
 
 ### 9.2 Transferencias dentro de la red blockchain
 
 Cuando Goya Ledger opera en una red multi-nodo con nodos ubicados en diferentes jurisdicciones:
 
-- Los bloques de la blockchain contienen unicamente DIDs seudonimos, firmas y hashes. **No contienen datos de identidad civil** (nombre, RUT).
+- El diseno busca que los bloques de la blockchain contengan unicamente DIDs seudonimos, firmas y hashes o compromisos, **sin datos de identidad civil** (nombre, RUT). Algunas entradas antiguas se anclaron sin sal.
 - La propagacion de bloques entre nodos internacionales se considera transferencia de datos seudonimizados, no de datos personales directamente identificables.
-- No obstante, se adoptan las Clausulas Contractuales Tipo (CCT) de la Comision Europea (Decision 2021/914) como garantia adicional.
 
 ### 9.3 Transferencias a la Union Europea
 
 - Chile no cuenta actualmente con una decision de adecuacion de la Comision Europea conforme al Art. 45 GDPR.
-- Las transferencias Chile-UE se amparan en CCT y, cuando aplique, en el consentimiento explicito del suscriptor (Art. 49.1.a GDPR).
-- La interoperabilidad con ETSI Trust Lists europeas se limita a la publicacion de metadatos del PSC (nombre, certificado de CA, politicas), sin transferencia de datos personales de suscriptores.
+- Objetivo futuro: amparar las transferencias Chile-UE en CCT y, cuando aplique, en el consentimiento explicito del suscriptor (Art. 49.1.a GDPR).
+- Una eventual interoperabilidad con ETSI Trust Lists europeas se limitaria a la publicacion de metadatos del PSC (nombre, certificado de CA, politicas), sin transferencia de datos personales de suscriptores.
 
-### 9.4 Transferencias a terceros paises
-
-- No se realizan transferencias a paises sin nivel adecuado de proteccion sin las garantias apropiadas (CCT, normas corporativas vinculantes, o excepciones del Art. 49 GDPR).
-- Se mantiene un registro actualizado de todos los paises donde residen nodos de la red.
-
-### 9.5 Evaluacion de impacto de la transferencia (TIA)
+### 9.4 Evaluacion de impacto de la transferencia (TIA)
 
 Antes de habilitar nodos en nuevas jurisdicciones, se realizara una Evaluacion de Impacto de la Transferencia conforme a las recomendaciones 01/2020 del EDPB, considerando:
 
@@ -577,29 +568,21 @@ Antes de habilitar nodos en nuevas jurisdicciones, se realizara una Evaluacion d
 | Tipo de dato | Periodo de retencion | Base legal | Implementacion tecnica |
 |---|---|---|---|
 | Registros de auditoria | **7 anos** desde la creacion de la entrada | DS 181 Art. 47; ETSI TS 102 042 | `DEFAULT_RETENTION_SECS = 7 * 365 * 24 * 3600` (`src/audit_retention.rs`) |
-| Datos de identidad (RA) | Vigencia del certificado + 7 anos | DS 181 Art. 47 | Gestionado por `RaStore`; eliminacion manual tras periodo de retencion |
+| Datos de identidad (RA) | Vigencia del certificado + 7 anos | DS 181 Art. 47 | Gestionado por `RaStore`; sin proceso de eliminacion automatizado |
 | Certificados X.509 | Vigencia del certificado + 7 anos | DS 181; ETSI EN 319 411 | Almacenados en cadena; revocacion disponible |
 | Credenciales SD-JWT VC | Segun `exp` claim + 1 ano | Politica interna | Credenciales auto-expirables |
 | Documentos mdoc | Segun periodo de validez + 1 ano | ISO 18013-5 | Gestionado por el suscriptor |
-| Compromisos biometricos | **Eliminados tras verificacion exitosa** | Principio de minimizacion (GDPR Art. 5.1.c) | Solo se conserva el resultado (pass/fail) de la verificacion; el commitment se descarta |
 | DIDs en blockchain | **Indefinido** (inmutabilidad de la cadena) | Diseno del sistema | DIDs seudonimos; sin vinculacion a identidad civil tras ejercicio de cancelacion |
 | Direcciones IP en auditoria | 7 anos (junto con la entrada de auditoria) | DS 181 Art. 47 | Sujeto a anonimizacion anticipada si el titular ejerce derecho de cancelacion |
 
 ### 10.2 Procedimiento de eliminacion
 
-1. **Identificacion**: El modulo `AuditRetentionPolicy` (`src/audit_retention.rs`) verifica periodicamente las entradas cuya antiguedad excede `min_retention_secs`.
-2. **Elegibilidad**: Las entradas solo son elegibles para purga si:
-   - Han superado el periodo minimo de retencion.
-   - No estan vinculadas a certificados vigentes.
-   - No estan sujetas a una retencion legal vigente (litigation hold).
-3. **Purga**: Si `auto_purge_enabled` esta activo, las entradas elegibles se eliminan automaticamente. En caso contrario, un administrador autorizado ejecuta la purga manualmente.
-4. **Verificacion**: Se genera una entrada de auditoria registrando la purga (numero de entradas eliminadas, rango de fechas, administrador responsable).
+El modulo `AuditRetentionPolicy` (`src/audit_retention.rs`) define el periodo minimo de retencion y la elegibilidad para purga; la purga automatica (`auto_purge_enabled`) esta deshabilitada por defecto. Objetivo futuro: definir un proceso operativo de purga que solo elimine entradas que hayan superado el periodo minimo de retencion, no esten vinculadas a certificados vigentes ni sujetas a retencion legal, y que registre cada purga en el log de auditoria.
 
 ### 10.3 Eliminacion segura
 
 - Los datos eliminados de RocksDB se sobrescriben mediante el mecanismo de compactacion del motor de almacenamiento.
 - Los datos en memoria (`MemoryStore`) se liberan y sobreescriben al reiniciar el proceso.
-- Los medios de almacenamiento fisico retirados se destruyen conforme a NIST SP 800-88 Rev. 1 (Guidelines for Media Sanitization).
 
 ---
 
@@ -609,13 +592,11 @@ Antes de habilitar nodos en nuevas jurisdicciones, se realizara una Evaluacion d
 
 #### 11.1.1 Cifrado en reposo (at-rest)
 
-- Algoritmo: **AES-256-GCM** para datos almacenados en disco.
-- Gestion de claves: Las claves de cifrado se almacenan separadas de los datos cifrados; rotacion periodica conforme a la politica de claves.
-- Ambito: Aplica a `STORAGE_BACKEND=rocksdb` y al almacenamiento local del cliente liviano (`GOYA_DATA_DIR`).
+- Algoritmo: **AES-256-GCM** para los alias y la boveda de billeteras cifradas.
 
 #### 11.1.2 Cifrado en transito
 
-- Protocolo: **TLS 1.3** obligatorio para:
+- Protocolo: **TLS** para:
   - API REST (puerto configurado por `API_PORT`, predeterminado 8080).
   - Red P2P (puerto configurado por `P2P_PORT`, predeterminado 8081).
 - En produccion (`RUST_BC_ENV=production`): se requieren `TLS_CERT_PATH` y `TLS_KEY_PATH`.
@@ -623,7 +604,7 @@ Antes de habilitar nodos en nuevas jurisdicciones, se realizara una Evaluacion d
 
 #### 11.1.3 Seudonimizacion
 
-- Todos los suscriptores operan en la blockchain a traves de su DID seudonimo (`did:goya:{pubkey_hex[..16]}`).
+- Todos los suscriptores operan en la blockchain a traves de su DID seudonimo (`did:goya:` + hash de la clave publica).
 - La vinculacion DID-identidad civil se mantiene exclusivamente en los registros de la RA, con acceso restringido.
 - La funcion canonica de derivacion `identity::did::did_from_pubkey_hex()` garantiza la unicidad y consistencia del seudonimo.
 
@@ -647,8 +628,8 @@ Antes de habilitar nodos en nuevas jurisdicciones, se realizara una Evaluacion d
 
 #### 11.1.7 Proteccion de claves privadas
 
-- **HSM**: Soporte para modulos de seguridad de hardware (`src/identity/hsm.rs`) para almacenamiento de claves de CA.
-- **Ceremonia de claves**: Procedimiento documentado en `docs/policy/PROCEDIMIENTO-CEREMONIA-CLAVES.md`.
+- **HSM**: El repositorio contiene codigo de proveedor HSM (`src/identity/hsm.rs`), que no se usa en produccion: no existe HSM en produccion.
+- **Ceremonia de claves**: Procedimiento documentado en `docs/policy/PROCEDIMIENTO-CEREMONIA-CLAVES.md`; no se ha realizado ninguna ceremonia.
 - **Recuperacion**: El secreto de recuperacion del vault (`VAULT_RECOVERY_SECRET`) era un secreto en texto plano en la configuracion de un nodo, sin HSM ni reparto M-de-N. Esta en retiro: desde diciembre de 2026 ningun codigo lo usa.
 
 ### 11.2 Medidas organizativas
@@ -656,24 +637,20 @@ Antes de habilitar nodos en nuevas jurisdicciones, se realizara una Evaluacion d
 #### 11.2.1 Gobernanza de acceso
 
 - Principio de minimo privilegio para todos los roles del sistema.
-- Segregacion de funciones entre oficiales RA, administradores de sistema y operadores de nodo.
-- Revision periodica de permisos de acceso (trimestral).
+- La operacion la realiza un unico operador; no existe segregacion de funciones.
 
 #### 11.2.2 Gestion de incidentes
 
 - Plan de contingencia documentado (`docs/policy/PLAN-CONTINGENCIA.md`).
 - Procedimiento de notificacion de brechas (Seccion 12).
-- Simulacros de incidentes al menos una vez al ano.
 
 #### 11.2.3 Formacion y concienciacion
 
-- Todo el personal con acceso a datos personales recibe formacion anual en proteccion de datos.
-- Los oficiales RA reciben formacion especifica sobre tratamiento de datos biometricos y verificacion de identidad.
+- Objetivo futuro: formacion anual en proteccion de datos para el personal con acceso a datos personales, y formacion especifica para oficiales RA.
 
-#### 11.2.4 Auditoria externa
+#### 11.2.4 Auditoria y pruebas
 
-- Auditoria anual de cumplimiento normativo (ETSI EN 319 401).
-- Pruebas de penetracion al menos una vez al ano.
+- No se ha realizado auditoria externa ni prueba de penetracion de terceros, y no hay certificaciones. Las pruebas son internas: pruebas automatizadas y campanas adversariales internas.
 - Evaluacion de vulnerabilidades continua (`cargo audit`, `cargo deny check`).
 
 ---
@@ -699,16 +676,16 @@ La notificacion a la autoridad de control incluira:
 1. Naturaleza de la brecha (tipo de incidente, vector de ataque).
 2. Categorias y numero aproximado de titulares afectados.
 3. Categorias y numero aproximado de registros afectados.
-4. Nombre y datos de contacto del DPO.
+4. Nombre y datos de contacto del responsable del tratamiento.
 5. Consecuencias probables de la brecha.
 6. Medidas adoptadas o propuestas para remediar la brecha.
 7. Medidas adoptadas para mitigar los efectos adversos.
 
 ### 12.4 Procedimiento interno
 
-1. **Deteccion**: Cualquier empleado o sistema automatizado que detecte una brecha debe reportarla inmediatamente al DPO y al equipo de respuesta a incidentes.
+1. **Deteccion**: Cualquier persona o sistema automatizado que detecte una brecha debe reportarla inmediatamente al operador.
 2. **Contencion**: Aislar los sistemas afectados. Preservar evidencia forense (`src/forensic.rs`).
-3. **Evaluacion**: El DPO evalua si la brecha afecta datos personales y el nivel de riesgo para los titulares.
+3. **Evaluacion**: El responsable del tratamiento evalua si la brecha afecta datos personales y el nivel de riesgo para los titulares.
 4. **Notificacion regulatoria**: Si la brecha afecta datos personales, notificar a la autoridad dentro de los plazos establecidos.
 5. **Notificacion a titulares**: Si la brecha entrana alto riesgo, notificar directamente a los titulares afectados.
 6. **Remediacion**: Corregir la vulnerabilidad, restaurar los datos afectados, reforzar las medidas de seguridad.
@@ -716,7 +693,7 @@ La notificacion a la autoridad de control incluira:
 
 ### 12.5 Registro de brechas
 
-Se mantiene un registro interno de todas las brechas de seguridad, incluidas aquellas que no requieran notificacion a la autoridad, conforme al Art. 33.5 GDPR. El registro incluye: hechos, efectos y medidas correctivas.
+Se debe mantener un registro interno de todas las brechas de seguridad, incluidas aquellas que no requieran notificacion a la autoridad, conforme al Art. 33.5 GDPR. El registro incluye: hechos, efectos y medidas correctivas.
 
 ---
 
@@ -724,24 +701,11 @@ Se mantiene un registro interno de todas las brechas de seguridad, incluidas aqu
 
 ### 13.1 Designacion
 
-Conforme al Art. 37 GDPR, se designa un Delegado de Proteccion de Datos (DPO) dado que:
+No se ha designado formalmente un Delegado de Proteccion de Datos (DPO). Las solicitudes y consultas de privacidad se dirigen al responsable del tratamiento (seccion 3.1).
 
-- El tratamiento es realizado por una autoridad u organismo publico (cuando aplique).
-- Las actividades principales consisten en operaciones de tratamiento que requieren una observacion habitual y sistematica de interesados a gran escala.
-- Las actividades principales consisten en el tratamiento a gran escala de categorias especiales de datos (biometricos).
+### 13.2 Funciones
 
-### 13.2 Datos de contacto
-
-| Campo | Valor |
-|---|---|
-| **Nombre** | [NOMBRE DEL DPO] |
-| **Correo electronico** | [dpo@dominio.cl] |
-| **Telefono** | [+56 X XXXX XXXX] |
-| **Direccion postal** | [DIRECCION], Santiago, Chile |
-
-### 13.3 Funciones
-
-El DPO tiene las siguientes funciones (Art. 39 GDPR):
+Objetivo futuro: una vez designado, el DPO tendra las siguientes funciones (Art. 39 GDPR):
 
 1. Informar y asesorar al responsable y a los empleados sobre las obligaciones de proteccion de datos.
 2. Supervisar el cumplimiento del GDPR, la Ley 19.628 y las politicas internas de privacidad.
@@ -750,22 +714,13 @@ El DPO tiene las siguientes funciones (Art. 39 GDPR):
 5. Gestionar las solicitudes de ejercicio de derechos ARCO.
 6. Mantener el registro de actividades de tratamiento (Anexo A).
 
-### 13.4 Independencia
-
-El DPO:
-
-- Reporta directamente al nivel directivo mas alto de la organizacion.
-- No recibe instrucciones sobre el ejercicio de sus funciones.
-- No puede ser destituido ni sancionado por el desempeno de sus funciones.
-- Dispone de los recursos necesarios para el ejercicio de sus funciones.
-
 ---
 
 ## 14. Disposiciones finales
 
 ### 14.1 Vigencia y revision
 
-- Esta politica entra en vigencia en la fecha de emision indicada en el encabezado.
+- Esta politica entrara en vigencia una vez aprobada (seccion 14.2).
 - Se revisara al menos una vez al ano o ante cambios significativos en el tratamiento, la tecnologia o la normativa aplicable.
 - Las versiones anteriores se conservan en el sistema de control de versiones (Git) para trazabilidad.
 
@@ -774,9 +729,6 @@ El DPO:
 | Rol | Nombre | Fecha | Firma |
 |---|---|---|---|
 | Responsable del tratamiento | [NOMBRE] | [FECHA] | __________ |
-| Delegado de proteccion de datos | [NOMBRE] | [FECHA] | __________ |
-| Director de tecnologia | [NOMBRE] | [FECHA] | __________ |
-| Asesor juridico | [NOMBRE] | [FECHA] | __________ |
 
 ### 14.3 Control de cambios
 
@@ -799,9 +751,8 @@ Conforme al Art. 30 GDPR, se mantiene el siguiente registro de actividades de tr
 | **Categorias de interesados** | Suscriptores solicitantes de certificados digitales |
 | **Categorias de datos** | Nombre legal, RUT, DID, metodo de verificacion, estado, timestamps |
 | **Destinatarios** | Oficiales RA autorizados; autoridades competentes (bajo requerimiento legal) |
-| **Transferencias internacionales** | No (datos mantenidos en RA local) |
 | **Plazo de conservacion** | Vigencia del certificado + 7 anos |
-| **Medidas de seguridad** | Cifrado at-rest (AES-256-GCM), control de acceso (ACL), auditoria |
+| **Medidas de seguridad** | Control de acceso (ACL), auditoria |
 | **Modulos del sistema** | `src/identity/ra.rs` (`IdentityProofing`, `RaStore`) |
 
 ### A.2 Actividad: Tratamiento de datos biometricos (FEA)
@@ -814,8 +765,6 @@ Conforme al Art. 30 GDPR, se mantiene el siguiente registro de actividades de tr
 | **Categorias de datos** | Tipo de biometrico, compromiso SHA-256, timestamp de captura, dispositivo |
 | **Base legal** | Consentimiento explicito (Art. 9.2.a GDPR; Art. 7 Ley 19.628) |
 | **Destinatarios** | Sistema interno (verificacion automatizada); no se comparte con terceros |
-| **Transferencias internacionales** | No |
-| **Plazo de conservacion** | Eliminado tras verificacion exitosa |
 | **Medidas de seguridad** | Solo hash SHA-256 irreversible; dato en bruto nunca ingresa al sistema |
 | **Modulos del sistema** | `src/signature/mod.rs` (`BiometricEvidence`) |
 
@@ -841,10 +790,9 @@ Conforme al Art. 30 GDPR, se mantiene el siguiente registro de actividades de tr
 | **Finalidad** | F-05: Registro de auditoria para cumplimiento normativo |
 | **Categorias de interesados** | Todos los usuarios del sistema (suscriptores, administradores, partes confiantes) |
 | **Categorias de datos** | Timestamps, acciones, metodos HTTP, rutas, IPs, org_id, trace_id, duracion |
-| **Destinatarios** | Administradores autorizados; auditores externos; autoridades (bajo requerimiento) |
-| **Transferencias internacionales** | No (almacenamiento local) |
+| **Destinatarios** | Administradores autorizados; autoridades (bajo requerimiento) |
 | **Plazo de conservacion** | 7 anos (`DEFAULT_RETENTION_SECS`) |
-| **Medidas de seguridad** | Cadena hash SHA-256 (tamper-evident), ACL, cifrado at-rest |
+| **Medidas de seguridad** | Cadena hash SHA-256 (tamper-evident), ACL |
 | **Modulos del sistema** | `src/audit.rs` (`AuditEntry`), `src/audit_retention.rs` (`AuditRetentionPolicy`) |
 
 ### A.5 Actividad: Gestion de identidades descentralizadas (DID)
@@ -854,7 +802,7 @@ Conforme al Art. 30 GDPR, se mantiene el siguiente registro de actividades de tr
 | **Responsable** | [NOMBRE DE LA ENTIDAD] |
 | **Finalidad** | F-06: Gestion del ciclo de vida de DIDs |
 | **Categorias de interesados** | Todos los suscriptores |
-| **Categorias de datos** | DIDs (`did:goya:{pubkey_hex[..16]}`), claves publicas, algoritmos de firma |
+| **Categorias de datos** | DIDs (`did:goya:` + hash de la clave publica), claves publicas, algoritmos de firma |
 | **Destinatarios** | Red blockchain (seudonimizado); partes confiantes (verificacion de firma) |
 | **Transferencias internacionales** | Posible (nodos en multiples jurisdicciones) |
 | **Plazo de conservacion** | Indefinido (inmutabilidad de blockchain) |
@@ -906,18 +854,18 @@ Conforme al Art. 30 GDPR, se mantiene el siguiente registro de actividades de tr
 
 | ID | Riesgo | Mitigaciones aplicadas | Nivel residual |
 |---|---|---|---|
-| R-01 | Acceso no autorizado a datos RA | ACL, cifrado at-rest, segmentacion fuera de cadena | **Bajo** |
+| R-01 | Acceso no autorizado a datos RA | ACL, segmentacion fuera de cadena | **Bajo** |
 | R-02 | Vinculacion DID-identidad civil | Seudonimizacion, acceso restringido a RA | **Bajo** |
-| R-03 | Compromiso de claves privadas | HSM, ceremonia de claves, ML-DSA-65 | **Bajo** |
+| R-03 | Compromiso de claves privadas | ML-DSA-65 disponible; sin HSM ni ceremonia realizada | **Bajo** |
 | R-04 | Re-identificacion biometrica | Solo hash SHA-256 irreversible | **Muy bajo** |
 | R-05 | Inmutabilidad vs. supresion | Arquitectura dos capas, anonimizacion fuera de cadena | **Medio** |
 | R-06 | Filtracion de IPs | Retencion con purga, ACL sobre logs | **Bajo** |
-| R-07 | Intercepcion en transito | TLS 1.3, autenticacion mutua | **Bajo** |
-| R-08 | Acceso autoridades extranjeras | Datos en Chile, CCT, proceso legal requerido | **Bajo** |
-| R-09 | Perdida de auditoria | Replicacion BFT, respaldos, plan de contingencia | **Muy bajo** |
+| R-07 | Intercepcion en transito | TLS, autenticacion mutua soportada | **Bajo** |
+| R-08 | Acceso autoridades extranjeras | Sin datos de identidad civil en cadena | **Bajo** |
+| R-09 | Perdida de auditoria | Replicacion en 4 validadores, resincronizacion, plan de contingencia | **Muy bajo** |
 | R-10 | Computacion cuantica | ML-DSA-65 disponible, ruta de migracion | **Bajo** |
-| R-11 | Error humano RA | Doble verificacion, formacion, validacion automatica RUT | **Bajo** |
-| R-12 | Abuso de privilegios | Segregacion de funciones, auditoria de acceso, minimo privilegio | **Bajo** |
+| R-11 | Error humano RA | Validacion automatica RUT | **Bajo** |
+| R-12 | Abuso de privilegios | Minimo privilegio, registro de auditoria | **Bajo** |
 
 ### B.4 Mapa de calor
 

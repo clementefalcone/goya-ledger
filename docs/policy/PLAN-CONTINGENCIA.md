@@ -1,14 +1,13 @@
 # Plan de Contingencia y Continuidad del Negocio
 
-**Prestador de Servicios de Certificacion (PSC) Goya Ledger**
+**Goya Ledger -- sin acreditacion como Prestador de Servicios de Certificacion (PSC)**
 
 | Metadato | Valor |
 |---|---|
 | Version | 1.0 |
 | Fecha de aprobacion | Pendiente |
-| Clasificacion | Confidencial |
-| Responsable | Oficial de Seguridad de la Informacion |
-| Revision programada | Semestral |
+| Clasificacion | Publico |
+| Responsable | Operador |
 | Ultima revision | -- |
 
 ---
@@ -17,7 +16,7 @@
 
 ### 1.1 Proposito
 
-El presente Plan de Contingencia y Continuidad del Negocio (en adelante, "el Plan") establece los procedimientos, roles y recursos necesarios para garantizar la continuidad operativa de los servicios de certificacion prestados por Goya Ledger en su calidad de Prestador de Servicios de Certificacion (PSC) conforme a la legislacion chilena vigente.
+El presente Plan de Contingencia y Continuidad del Negocio (en adelante, "el Plan") establece los procedimientos, roles y recursos necesarios para garantizar la continuidad operativa de los servicios de certificacion prestados por Goya Ledger. Goya Ledger no esta acreditada como Prestador de Servicios de Certificacion (PSC) bajo la legislacion chilena vigente.
 
 El Plan tiene por finalidad:
 
@@ -28,17 +27,17 @@ El Plan tiene por finalidad:
 
 ### 1.2 Alcance
 
-Este Plan aplica a la totalidad de la infraestructura tecnologica y los servicios del PSC Goya Ledger, incluyendo:
+Este Plan aplica a la totalidad de la infraestructura tecnologica y los servicios de Goya Ledger, incluyendo:
 
 - **Nodos blockchain**: Nodos completos (Full) que ejecutan el consenso BFT (HotStuff + DPoS) sobre Rust/Actix-Web 4.
 - **Autoridad de Certificacion (CA)**: Emision, revocacion y gestion del ciclo de vida de certificados digitales.
 - **Autoridad de Sellado de Tiempo (TSA)**: Servicio de sellado de tiempo conforme a RFC 3161, con serial persistido en disco.
 - **Servicio OCSP**: Consulta en linea del estado de revocacion de certificados.
 - **Firma electronica**: Servicios de Firma Electronica Simple (FES/Ed25519) y Firma Electronica Avanzada (FEA/ML-DSA-65 con evidencia biometrica).
-- **Almacenamiento**: RocksDB con Write-Ahead Log (WAL) y volumenes Docker persistentes.
+- **Almacenamiento**: RocksDB con Write-Ahead Log (WAL).
 - **Red P2P**: Comunicacion entre nodos via TCP/TLS con protocolo push-gossip para propagacion de bloques.
 - **Registro de auditoria**: Log con cadena de hashes SHA-256 para verificacion de integridad (hash chain).
-- **Infraestructura de despliegue**: Docker Compose multi-nodo, scripts de operacion (`bcctl.sh`, `sandbox.sh`, `sandbox-backup.sh`).
+- **Infraestructura de despliegue**: 4 nodos validadores, uno en un VPS arrendado y tres en instancias de AWS Lightsail.
 - **Clientes ligeros**: Modo `NODE_MODE=light` como alternativa de operacion degradada.
 
 ### 1.3 Exclusiones
@@ -73,19 +72,21 @@ Quedan fuera del alcance de este Plan los servicios auxiliares no criticos tales
 
 ### 2.3 Alineamiento regulatorio
 
-El presente Plan ha sido elaborado de conformidad con el articulo 22 del Decreto 181, que exige al PSC mantener un plan de contingencia que contemple, como minimo:
+El presente Plan toma como referencia el articulo 22 del Decreto 181, que exige al PSC mantener un plan de contingencia que contemple, como minimo:
 
 1. Procedimientos de respaldo periodico de la informacion critica.
 2. Mecanismos de recuperacion ante desastres con tiempos definidos.
 3. Pruebas periodicas del plan documentadas.
 4. Designacion de responsables para cada procedimiento.
 
-Asimismo, cumple con ETSI EN 319 401 clausula 7.11, que requiere:
+ETSI EN 319 401 clausula 7.11 requiere:
 
 - Analisis de impacto al negocio (BIA).
 - Estrategia de continuidad documentada.
 - Planes de recuperacion probados.
 - Revision y actualizacion periodica.
+
+Hoy Goya Ledger no cumple los puntos 2 y 3 del articulo 22 ni el requisito de planes probados de ETSI: no hay tiempos de recuperacion comprometidos ni pruebas periodicas del plan.
 
 ---
 
@@ -95,21 +96,20 @@ Asimismo, cumple con ETSI EN 319 401 clausula 7.11, que requiere:
 
 Los servicios del PSC se clasifican en tres niveles de criticidad:
 
-| Nivel | Servicio | Descripcion | RTO | RPO |
-|---|---|---|---|---|
-| **Critico** | Autoridad de Certificacion (CA) | Emision y revocacion de certificados | 4 horas | 0 (sin perdida) |
-| **Critico** | Autoridad de Sellado de Tiempo (TSA) | Sellado RFC 3161 con serial monotonicamente creciente | 4 horas | 0 (sin perdida) |
-| **Critico** | Servicio OCSP | Consulta de estado de revocacion | 2 horas | 0 (sin perdida) |
-| **Critico** | Consenso BFT | Ordenamiento y finalizacion de bloques (HotStuff + DPoS) | 4 horas | 0 (sin perdida) |
-| **Alto** | Firma electronica (FES/FEA) | Creacion y validacion de firmas | 8 horas | 1 hora |
-| **Alto** | Red P2P | Propagacion de bloques via push-gossip TCP/TLS | 4 horas | N/A |
-| **Alto** | Registro de auditoria | Log con cadena de hashes SHA-256 | 4 horas | 0 (sin perdida) |
-| **Medio** | API REST | Endpoints `/api/v1/*` para integraciones | 8 horas | 1 hora |
-| **Medio** | Cliente ligero | Modo degradado `NODE_MODE=light` | 12 horas | N/A |
-| **Bajo** | Block Explorer / Dashboards | Visualizacion y monitoreo | 24 horas | 4 horas |
+| Nivel | Servicio | Descripcion |
+|---|---|---|
+| **Critico** | Autoridad de Certificacion (CA) | Emision y revocacion de certificados |
+| **Critico** | Autoridad de Sellado de Tiempo (TSA) | Sellado RFC 3161 con serial monotonicamente creciente |
+| **Critico** | Servicio OCSP | Consulta de estado de revocacion |
+| **Critico** | Consenso BFT | Ordenamiento y finalizacion de bloques (HotStuff + DPoS) |
+| **Alto** | Firma electronica (FES/FEA) | Creacion y validacion de firmas |
+| **Alto** | Red P2P | Propagacion de bloques via push-gossip TCP/TLS |
+| **Alto** | Registro de auditoria | Log con cadena de hashes SHA-256 |
+| **Medio** | API REST | Endpoints `/api/v1/*` para integraciones |
+| **Medio** | Cliente ligero | Modo degradado `NODE_MODE=light` |
+| **Bajo** | Block Explorer / Dashboards | Visualizacion y monitoreo |
 
-**RTO** = Recovery Time Objective (tiempo maximo de recuperacion).
-**RPO** = Recovery Point Objective (perdida maxima de datos tolerada).
+No existen RTO (Recovery Time Objective) ni RPO (Recovery Point Objective) comprometidos.
 
 ### 3.2 Dependencias criticas
 
@@ -118,7 +118,6 @@ Consenso BFT (HotStuff + DPoS)
     |
     +-- RocksDB (almacenamiento de bloques, WAL)
     |       |
-    |       +-- Volumen Docker persistente (sandbox-data)
     |       +-- Sistema de archivos del host
     |
     +-- Red P2P (TCP/TLS push-gossip)
@@ -164,7 +163,7 @@ CA / TSA / OCSP
 
 La arquitectura de Goya Ledger provee tolerancia a fallas bizantinas de forma nativa:
 
-- **Tolerancia**: El consenso HotStuff tolera hasta `f` nodos bizantinos donde `n >= 3f + 1`. En un despliegue de 3 nodos peer + 1 orderer, el sistema tolera 1 falla.
+- **Tolerancia**: El consenso HotStuff tolera hasta `f` nodos bizantinos donde `n >= 3f + 1`. La red actual tiene 4 nodos validadores, por lo que tolera 1 falla.
 - **Quorum**: Las operaciones de escritura requieren quorum de `2f + 1` nodos. La perdida de quorum detiene la finalizacion de bloques pero no corrompe el estado existente.
 - **Propagacion**: El protocolo push-gossip asegura que los bloques finalizados se repliquen a todos los nodos activos.
 - **Recuperacion automatica**: Un nodo que se reincorpora a la red sincroniza automaticamente los bloques faltantes desde los peers.
@@ -174,9 +173,8 @@ La arquitectura de Goya Ledger provee tolerancia a fallas bizantinas de forma na
 | Capa | Mecanismo | Descripcion |
 |---|---|---|
 | WAL (Write-Ahead Log) | `flush_wal()` de RocksDB | Garantiza que las escrituras pendientes se persistan a disco antes de confirmar. Invocado explicitamente en operaciones criticas. |
-| Volumenes Docker | `sandbox-data` volume | Datos de RocksDB persistidos en volumen Docker nombrado, independiente del ciclo de vida del contenedor. |
 | Replicacion por consenso | Push-gossip BFT | Cada bloque finalizado se replica a todos los nodos del cluster. Redundancia inherente `n`-fold. |
-| Backup periodico | `scripts/sandbox-backup.sh` | Crea tarball comprimido del volumen de datos con timestamp. Restauracion via `sandbox-backup.sh restore <tarball>`. |
+| Copias locales | Operador | El operador conserva copias locales. No existe un proceso automatizado de respaldo diario fuera del sitio. |
 
 ### 4.3 Modo de operacion degradada
 
@@ -194,7 +192,6 @@ Ante la indisponibilidad del cluster completo, se dispone de las siguientes estr
 
 ### 4.4 Proteccion de claves criptograficas
 
-- Las claves privadas del PSC se almacenan separadas de los datos operativos.
 - El modulo criptografico (`crates/pqc_crypto_module/`) encapsula todas las operaciones de firma (Ed25519, ML-DSA-65) y hashing (SHA-256).
 - En produccion (`RUST_BC_ENV=production`), se requiere `TLS_CERT_PATH` y `TLS_KEY_PATH`.
 - Las billeteras de identidad se almacenan como JSON cifrado (DID como clave, JSON de billetera cifrado como valor).
@@ -208,161 +205,35 @@ Ante la indisponibilidad del cluster completo, se dispone de las siguientes estr
 
 | Nivel | Descripcion | Criterio de activacion | Autoridad |
 |---|---|---|---|
-| **Nivel 1** | Incidente menor | Falla de un nodo individual, servicio degradado pero operativo | Administrador de sistemas |
-| **Nivel 2** | Incidente mayor | Perdida de quorum BFT, servicio de certificacion interrumpido | Oficial de Seguridad |
-| **Nivel 3** | Desastre | Perdida total de infraestructura, compromiso de claves | Director del PSC |
+| **Nivel 1** | Incidente menor | Falla de un nodo individual, servicio degradado pero operativo | Operador |
+| **Nivel 2** | Incidente mayor | Perdida de quorum BFT, servicio de certificacion interrumpido | Operador |
+| **Nivel 3** | Desastre | Perdida total de infraestructura, compromiso de claves | Operador |
 
 ### 5.2 Procedimiento de recuperacion Nivel 1 — Falla de nodo individual
 
-**Tiempo estimado de recuperacion: 30 minutos a 2 horas.**
-
-```bash
-# 1. Diagnosticar el estado del cluster
-./scripts/bcctl.sh status
-
-# 2. Verificar salud de los nodos restantes
-curl -sk https://localhost:8080/api/v1/health
-curl -sk https://localhost:8082/api/v1/health
-curl -sk https://localhost:8084/api/v1/health
-
-# 3. Reiniciar el contenedor del nodo afectado
-docker compose restart node2
-
-# 4. Verificar reincorporacion al cluster
-./scripts/bcctl.sh status
-
-# 5. Confirmar sincronizacion de bloques
-# El nodo reincorporado sincroniza automaticamente via push-gossip
-
-# 6. Ejecutar pruebas de verificacion
-./scripts/e2e-test.sh
-```
-
-Si el reinicio no resuelve el problema:
-
-```bash
-# Opcion A: Recrear el contenedor preservando el volumen
-docker compose up -d --force-recreate node2
-
-# Opcion B: Si el volumen esta corrupto, restaurar desde backup
-./scripts/sandbox-backup.sh restore backups/goya-sandbox-YYYYMMDD-HHMMSS.tar.gz
-./scripts/sandbox.sh
-```
+1. Verificar el estado de salud de los nodos restantes.
+2. Reiniciar el servicio del nodo afectado.
+3. Si los datos del nodo estan danados, resincronizarlo desde los demas validadores.
+4. Confirmar que el nodo se reincorpora y alcanza la altura de bloque de la red.
 
 ### 5.3 Procedimiento de recuperacion Nivel 2 — Perdida de quorum
 
-**Tiempo estimado de recuperacion: 2 a 4 horas.**
-
-```bash
-# 1. Evaluar cuantos nodos estan operativos
-for port in 8080 8082 8084 8086; do
-    echo "Puerto $port: $(curl -sk --max-time 5 https://localhost:$port/api/v1/health || echo 'INACCESIBLE')"
-done
-
-# 2. Si se dispone de al menos un nodo sano, iniciar nodo de emergencia
-#    con rol combinado peer_and_orderer para restaurar servicio minimo
-docker run -d \
-    -e NODE_ROLE=peer_and_orderer \
-    -e STORAGE_BACKEND=rocksdb \
-    -e STORAGE_PATH=/app/data/rocksdb \
-    -e ACL_MODE=enforced \
-    -e SIGNING_ALGORITHM=ml-dsa-65 \
-    -e RUST_BC_ENV=production \
-    -e TLS_CERT_PATH=/app/certs/cert.pem \
-    -e TLS_KEY_PATH=/app/certs/key.pem \
-    -v emergency-data:/app/data \
-    -p 8080:8080 \
-    goya-ledger:latest
-
-# 3. Restaurar datos desde el ultimo backup disponible
-./scripts/sandbox-backup.sh restore backups/goya-sandbox-YYYYMMDD-HHMMSS.tar.gz
-
-# 4. Verificar integridad del registro de auditoria
-#    (La cadena de hashes SHA-256 permite detectar manipulacion)
-curl -sk https://localhost:8080/api/v1/audit/verify
-
-# 5. Verificar integridad del serial TSA
-#    (El serial debe ser monotonicamente creciente; verificar que
-#     no se haya retrocedido tras la restauracion)
-
-# 6. Restaurar nodos adicionales progresivamente
-#    Los nuevos nodos sincronizaran via push-gossip
-
-# 7. Validar operacion completa del cluster
-./scripts/e2e-test.sh   # 71 aserciones E2E
-```
+1. Evaluar cuantos nodos estan operativos.
+2. Restaurar los nodos caidos, resincronizandolos desde los nodos sanos o desde las copias locales del operador.
+3. Verificar la integridad del registro de auditoria (cadena de hashes SHA-256, `verify_audit_chain()`).
+4. Verificar que el serial TSA no haya retrocedido tras la restauracion.
+5. Validar que el consenso vuelve a finalizar bloques.
 
 ### 5.4 Procedimiento de recuperacion Nivel 3 — Desastre total
 
-**Tiempo estimado de recuperacion: 4 a 24 horas.**
+No existe un sitio alterno propio. Ante una perdida total:
 
-#### Fase 1: Activacion del sitio alterno (0-2 horas)
-
-1. Notificar al equipo de respuesta segun el Plan de Comunicaciones (seccion 7).
-2. Activar la infraestructura en el sitio alterno o proveedor cloud alternativo.
-3. Restaurar la imagen Docker de Goya Ledger desde el registro de contenedores.
-
-#### Fase 2: Restauracion de datos (2-6 horas)
-
-```bash
-# 1. Crear volumenes en la nueva infraestructura
-docker volume create sandbox-data
-
-# 2. Restaurar desde el backup offsite mas reciente
-./scripts/sandbox-backup.sh restore /path/to/offsite-backup.tar.gz
-
-# 3. Restaurar claves criptograficas desde custodia segura
-#    - Claves TLS del nodo
-#    - Claves de firma del PSC (Ed25519 / ML-DSA-65)
-#    Estas claves NO forman parte del backup de datos RocksDB
-#    y se custodian por separado.
-
-# 4. Configurar variables de entorno de produccion
-export RUST_BC_ENV=production
-export TLS_CERT_PATH=/path/to/restored/cert.pem
-export TLS_KEY_PATH=/path/to/restored/key.pem
-export STORAGE_BACKEND=rocksdb
-export ACL_MODE=enforced
-```
-
-#### Fase 3: Verificacion y puesta en servicio (6-12 horas)
-
-```bash
-# 1. Levantar cluster con configuracion de produccion
-docker compose up -d
-
-# 2. Verificar salud de todos los nodos
-./scripts/bcctl.sh status
-
-# 3. Verificar integridad de la cadena de bloques
-#    Cada bloque referencia el hash del bloque anterior;
-#    la verificacion recorre la cadena completa.
-
-# 4. Verificar integridad del registro de auditoria
-#    La cadena de hashes SHA-256 (previous_hash -> entry_hash)
-#    debe ser consistente en toda la secuencia.
-
-# 5. Verificar continuidad del serial TSA
-#    El serial debe ser estrictamente mayor que el ultimo emitido
-#    antes del desastre. Si hay duda, avanzar el serial manualmente.
-
-# 6. Ejecutar suite completa de pruebas
-./scripts/e2e-test.sh          # 71 aserciones E2E
-./scripts/recovery-test.sh     # Pruebas de recuperacion
-
-# 7. Verificar servicios criticos individualmente
-#    - Emision de certificado de prueba
-#    - Solicitud de sellado de tiempo
-#    - Consulta OCSP
-#    - Creacion de firma FES y FEA
-```
-
-#### Fase 4: Normalizacion (12-24 horas)
-
-1. Restaurar nodos adicionales para alcanzar la configuracion nominal del cluster.
-2. Reconfigurar DNS y balanceadores de carga hacia la nueva infraestructura.
-3. Notificar a los suscriptores y partes confiantes la restauracion del servicio.
-4. Documentar el incidente en el registro de auditoria.
+1. Levantar nodos nuevos en un proveedor de hosting.
+2. Restaurar la cadena desde cualquier nodo sobreviviente o desde las copias locales del operador.
+3. Restaurar las claves criptograficas necesarias para operar los nodos.
+4. Verificar la integridad de la cadena de bloques, del registro de auditoria y la continuidad del serial TSA.
+5. Notificar a los suscriptores y partes confiantes la restauracion del servicio.
+6. Documentar el incidente en el registro de auditoria.
 
 ### 5.5 Procedimiento de compromiso de claves privadas
 
@@ -383,80 +254,9 @@ Este escenario requiere accion inmediata conforme al articulo 12 de la Ley 19.79
 
 ### 6.1 Politica de respaldos
 
-| Tipo de respaldo | Frecuencia | Retencion | Ubicacion | Mecanismo |
-|---|---|---|---|---|
-| Backup completo RocksDB | Diario | 30 dias | Sitio primario + offsite | `scripts/sandbox-backup.sh` |
-| Backup incremental WAL | Cada 4 horas | 7 dias | Sitio primario | Copia de archivos WAL de RocksDB |
-| Backup de claves criptograficas | Tras cada rotacion | Indefinida | Custodia segura offsite (HSM o caja fuerte) | Manual, cifrado |
-| Backup de configuracion | Tras cada cambio | 90 dias | Repositorio Git | Versionado en codigo |
-| Copia de registro de auditoria | Diario | 10 anios (art. 24 D.S. 181) | Almacenamiento offsite inmutable | Export CSV + hash de verificacion |
+La recuperacion se basa en resincronizar un nodo desde los demas validadores: la cadena esta replicada en los 4 nodos. El operador ademas conserva copias locales. No existe un proceso automatizado de respaldo diario fuera del sitio, ni un sitio de respaldo geograficamente separado propio, ni HSM de respaldo.
 
-### 6.2 Procedimiento de backup
-
-#### Backup automatizado diario
-
-```bash
-#!/bin/bash
-# /etc/cron.d/goya-backup (ejecutar como root o usuario docker)
-# 0 2 * * * /opt/goya-ledger/scripts/backup-diario.sh
-
-set -euo pipefail
-BACKUP_DIR="/backups/goya-ledger"
-RETENTION_DAYS=30
-
-# 1. Ejecutar backup del volumen Docker
-cd /opt/goya-ledger
-./scripts/sandbox-backup.sh "$BACKUP_DIR"
-
-# 2. Verificar integridad del backup
-LATEST=$(ls -t "$BACKUP_DIR"/goya-sandbox-*.tar.gz | head -1)
-tar tzf "$LATEST" > /dev/null 2>&1 || {
-    echo "ERROR: Backup corrupto: $LATEST" | mail -s "ALERTA: Backup Goya Ledger" seguridad@goya-ledger.cl
-    exit 1
-}
-
-# 3. Copiar a ubicacion offsite
-rsync -az "$LATEST" offsite-backup:/backups/goya-ledger/
-
-# 4. Limpiar backups antiguos
-find "$BACKUP_DIR" -name "goya-sandbox-*.tar.gz" -mtime +$RETENTION_DAYS -delete
-
-# 5. Registrar en log de operaciones
-echo "$(date -Iseconds) BACKUP OK: $(basename $LATEST)" >> /var/log/goya-backup.log
-```
-
-#### Backup de claves criptograficas
-
-Las claves privadas del PSC se respaldan mediante procedimiento manual que requiere presencia de dos custodios:
-
-1. Exportar claves en formato cifrado (AES-256-GCM).
-2. Dividir la clave de cifrado mediante esquema Shamir Secret Sharing (2-de-3).
-3. Entregar cada fragmento a un custodio diferente.
-4. Almacenar en ubicaciones fisicas separadas (caja fuerte bancaria, HSM offsite).
-5. Registrar la operacion en el registro de auditoria.
-
-### 6.3 Procedimiento de restauracion
-
-#### Restauracion completa desde backup
-
-```bash
-# 1. Detener el cluster
-docker compose -f docker-compose.sandbox.yml down
-
-# 2. Restaurar el volumen de datos desde tarball
-./scripts/sandbox-backup.sh restore backups/goya-sandbox-YYYYMMDD-HHMMSS.tar.gz
-# Este comando:
-#   - Elimina el volumen existente (rust-bc_sandbox-data)
-#   - Crea un volumen nuevo
-#   - Extrae el tarball en el volumen
-
-# 3. Reiniciar el cluster
-./scripts/sandbox.sh
-
-# 4. Verificar integridad post-restauracion
-./scripts/bcctl.sh status
-./scripts/e2e-test.sh
-```
+### 6.2 Procedimiento de restauracion
 
 #### Restauracion del serial TSA
 
@@ -479,9 +279,6 @@ El serial de la TSA es un valor monotonicamente creciente que se persiste en dis
 #   1. Cada entry_hash es correcto para sus datos
 #   2. Cada previous_hash coincide con el entry_hash de la entrada anterior
 
-# Invocar verificacion via API
-curl -sk https://localhost:8080/api/v1/audit/verify
-
 # Si la cadena esta rota, los registros anteriores al punto de rotura
 # siguen siendo validos. Documentar la brecha y reiniciar la cadena
 # desde el ultimo registro valido.
@@ -493,28 +290,23 @@ curl -sk https://localhost:8080/api/v1/audit/verify
 
 ### 7.1 Equipo de respuesta ante incidentes
 
-| Rol | Responsabilidad | Contacto |
-|---|---|---|
-| Director del PSC | Autoridad maxima. Activa Nivel 3. Comunica a entidad acreditadora. | Definir |
-| Oficial de Seguridad | Coordina respuesta tecnica. Activa Nivel 2. Evalua impacto. | Definir |
-| Administrador de Sistemas | Ejecuta procedimientos tecnicos de recuperacion. Activa Nivel 1. | Definir |
-| Asesor Legal | Evalua obligaciones regulatorias de notificacion. | Definir |
-| Responsable de Comunicaciones | Coordina notificaciones a suscriptores y partes confiantes. | Definir |
+La operacion la realiza un unico operador, que coordina la respuesta. No existe un equipo de respuesta, turnos de guardia ni personal 24/7.
 
 ### 7.2 Matriz de comunicacion
+
+Objetivo de notificacion; no existe hoy un proceso formal que garantice estos plazos.
 
 | Destinatario | Cuando notificar | Plazo maximo | Medio | Contenido |
 |---|---|---|---|---|
 | Subsecretaria de Economia | Incidente Nivel 2 o 3 | 24 horas | Oficio formal + correo electronico | Descripcion del incidente, impacto, acciones tomadas |
 | Suscriptores de certificados | Compromiso de claves o interrupcion > 4 horas | 48 horas | Correo electronico + publicacion web | Estado del servicio, acciones recomendadas |
 | Partes confiantes | Cambio en estado de certificados | 48 horas | Actualizacion CRL + OCSP | CRL actualizada, respuestas OCSP actualizadas |
-| Equipo tecnico interno | Todo incidente | Inmediato | Canal de comunicacion de emergencia | Detalles tecnicos, procedimientos a ejecutar |
 | Autoridad de proteccion de datos | Brecha de datos personales | 72 horas (Ley 19.628) | Oficio formal | Datos afectados, medidas de mitigacion |
 
 ### 7.3 Plantilla de notificacion a suscriptores
 
 ```
-Asunto: [GOYA LEDGER PSC] Notificacion de incidente de servicio
+Asunto: [GOYA LEDGER] Notificacion de incidente de servicio
 
 Estimado(a) suscriptor(a):
 
@@ -538,55 +330,21 @@ Proximo comunicado: [FECHA Y HORA]
 
 Atentamente,
 [Nombre]
-Prestador de Servicios de Certificacion Goya Ledger
+Goya Ledger
 ```
 
 ---
 
 ## 8. Pruebas y ejercicios
 
-### 8.1 Calendario de pruebas
+### 8.1 Estado de las pruebas
 
-| Tipo de prueba | Frecuencia | Participantes | Documentacion |
-|---|---|---|---|
-| Backup y restauracion | Mensual | Administrador de Sistemas | Registro de prueba firmado |
-| Recuperacion de nodo individual (Nivel 1) | Trimestral | Equipo tecnico | Informe de prueba |
-| Recuperacion de quorum (Nivel 2) | Semestral | Equipo tecnico + Oficial de Seguridad | Informe de prueba |
-| Simulacro de desastre (Nivel 3) | Anual | Todo el equipo de respuesta | Informe ejecutivo |
-| Prueba de comunicaciones de crisis | Semestral | Equipo de respuesta | Registro de tiempos |
-| Verificacion de integridad de backups | Mensual | Administrador de Sistemas | Registro automatizado |
-
-### 8.2 Procedimiento de prueba de backup y restauracion
-
-```bash
-# Prueba mensual de backup y restauracion
-# Ejecutar en entorno de pruebas, nunca en produccion
-
-# 1. Crear backup del entorno de produccion
-./scripts/sandbox-backup.sh /tmp/prueba-backup/
-
-# 2. Levantar entorno de pruebas aislado
-docker compose -f docker-compose.test.yml up -d
-
-# 3. Restaurar backup en entorno de pruebas
-./scripts/sandbox-backup.sh restore /tmp/prueba-backup/goya-sandbox-*.tar.gz
-
-# 4. Ejecutar suite de pruebas completa
-./scripts/e2e-test.sh        # 71 aserciones E2E
-./scripts/recovery-test.sh   # Pruebas de recuperacion
-
-# 5. Verificar integridad de cadena de bloques y registro de auditoria
-# 6. Documentar resultados
-
-# 7. Destruir entorno de pruebas
-docker compose -f docker-compose.test.yml down -v
-```
+No existe un calendario de pruebas ni ejercicios de recuperacion ante desastres probados. Las pruebas realizadas hasta ahora son internas: pruebas automatizadas y campanas adversariales internas. Objetivo futuro: definir y ejecutar pruebas periodicas de recuperacion.
 
 ### 8.3 Criterios de exito
 
 Cada prueba debe cumplir los siguientes criterios para considerarse exitosa:
 
-- [ ] Tiempo de recuperacion dentro del RTO definido para el nivel correspondiente.
 - [ ] Integridad de la cadena de bloques verificada (todos los hashes consistentes).
 - [ ] Integridad del registro de auditoria verificada (cadena de hashes SHA-256 intacta).
 - [ ] Serial TSA monotonicamente creciente post-restauracion.
@@ -607,7 +365,6 @@ Cada prueba ejecutada debe generar un registro que contenga:
 6. Desviaciones o problemas encontrados.
 7. Acciones correctivas requeridas.
 8. Firma del responsable de la prueba.
-9. Firma del Oficial de Seguridad (para pruebas Nivel 2 y 3).
 
 ---
 
@@ -615,77 +372,52 @@ Cada prueba ejecutada debe generar un registro que contenga:
 
 ### 9.1 Revision periodica
 
-El presente Plan sera revisado y actualizado en las siguientes circunstancias:
+Objetivo futuro: revisar y actualizar el Plan ante cualquiera de los siguientes eventos:
 
-- **Revision programada**: Semestralmente, en los meses de enero y julio.
-- **Revision extraordinaria**: Dentro de los 30 dias siguientes a cualquiera de los siguientes eventos:
-  - Ejecucion de un procedimiento de recuperacion real (no simulado).
-  - Cambio significativo en la arquitectura del sistema.
-  - Cambio en la legislacion o normativa aplicable.
-  - Resultado insatisfactorio en una prueba del Plan.
-  - Incorporacion de nuevos servicios criticos.
-  - Cambio en el algoritmo de firma (por ejemplo, migracion a nuevos esquemas post-cuanticos).
+- Ejecucion de un procedimiento de recuperacion real (no simulado).
+- Cambio significativo en la arquitectura del sistema.
+- Cambio en la legislacion o normativa aplicable.
+- Resultado insatisfactorio en una prueba del Plan.
+- Incorporacion de nuevos servicios criticos.
+- Cambio en el algoritmo de firma (por ejemplo, migracion a nuevos esquemas post-cuanticos).
 
 ### 9.2 Control de cambios
 
-Toda modificacion al Plan debe seguir el siguiente procedimiento:
-
-1. Identificacion de la necesidad de cambio (revision programada o evento gatillante).
-2. Elaboracion de la propuesta de modificacion por el Oficial de Seguridad.
-3. Revision por el equipo tecnico y el asesor legal.
-4. Aprobacion por el Director del PSC.
-5. Actualizacion de la version del documento y registro en la tabla de control de cambios.
-6. Comunicacion de los cambios a todo el personal involucrado.
-7. Capacitacion si los cambios afectan procedimientos operativos.
+Las modificaciones al Plan las realiza el operador y quedan registradas en el historial git del repositorio.
 
 ### 9.3 Tabla de control de cambios
 
 | Version | Fecha | Autor | Descripcion del cambio | Aprobado por |
 |---|---|---|---|---|
-| 1.0 | Pendiente | Oficial de Seguridad | Version inicial del Plan | Pendiente |
+| 1.0 | Pendiente | Operador | Version inicial del Plan | Pendiente |
 
 ### 9.4 Distribucion
 
-El Plan se distribuye en los siguientes formatos y ubicaciones:
-
-- **Repositorio de codigo**: `docs/policy/PLAN-CONTINGENCIA.md` (version controlada en Git).
-- **Copia impresa**: Oficina del Director del PSC y sala de servidores.
-- **Copia digital offsite**: Almacenamiento cifrado en ubicacion geograficamente separada.
-
-Toda copia impresa o digital fuera del repositorio debe ser destruida al emitirse una nueva version.
+El Plan se distribuye en el repositorio de codigo: `docs/policy/PLAN-CONTINGENCIA.md` (version controlada en Git).
 
 ---
 
 ## Anexo A: Lista de verificacion rapida
 
-### A.1 Verificacion diaria del operador
+### A.1 Monitoreo automatico
 
-```bash
-# Ejecutar cada dia por el administrador de sistemas
-./scripts/bcctl.sh status              # Estado del cluster
-curl -sk https://localhost:8080/api/v1/health  # Salud del nodo principal
-```
+Una sonda automatica notariza cada hora un valor de prueba y verifica el recibo fuera de linea. Una metrica de latido (heartbeat) de salud tiene alarmas. No existe SOC, SIEM ni monitoreo 24/7.
 
 ### A.2 Verificacion post-incidente
 
-- [ ] Todos los nodos reportan estado saludable (`bcctl.sh status`).
+- [ ] Todos los nodos reportan estado saludable.
 - [ ] Consenso BFT activo y produciendo bloques.
 - [ ] Serial TSA monotonicamente creciente.
 - [ ] Cadena de hashes del registro de auditoria intacta.
 - [ ] Servicios CA, TSA y OCSP responden correctamente.
 - [ ] Suite E2E completa (71 aserciones) pasa sin errores.
-- [ ] Backups programados ejecutandose correctamente.
 - [ ] Incidente documentado en el registro de auditoria.
 
 ### A.3 Contactos de emergencia
 
 | Rol | Nombre | Telefono | Correo |
 |---|---|---|---|
-| Director del PSC | Por definir | -- | -- |
-| Oficial de Seguridad | Por definir | -- | -- |
-| Administrador de Sistemas | Por definir | -- | -- |
-| Asesor Legal | Por definir | -- | -- |
-| Soporte Infraestructura Cloud | Por definir | -- | -- |
+| Operador | Por definir | -- | -- |
 
 ---
 

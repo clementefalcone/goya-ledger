@@ -1,14 +1,13 @@
-# Plan de Seguridad — Goya Ledger PSC
+# Plan de Seguridad — Goya Ledger
 
-**Prestador de Servicios de Certificacion Goya Ledger**
+**Goya Ledger -- sin acreditacion como Prestador de Servicios de Certificacion (PSC)**
 
 | Campo | Valor |
 |---|---|
 | Version | 1.0 |
 | Fecha | 2026-08-13 |
-| Clasificacion | Confidencial |
+| Clasificacion | Publico |
 | Aprobado por | [Nombre del Representante Legal] |
-| Proximo revision | 2027-08-13 |
 
 ---
 
@@ -16,7 +15,7 @@
 
 ### 1.1. Proposito
 
-El presente Plan de Seguridad establece las politicas, controles tecnicos y procedimientos operacionales que Goya Ledger, en calidad de Prestador de Servicios de Certificacion (PSC), implementa para proteger la infraestructura de firma electronica, las claves criptograficas, los certificados digitales y la informacion de los suscriptores.
+El presente Plan de Seguridad establece las politicas, controles tecnicos y procedimientos operacionales que Goya Ledger aplica para proteger la infraestructura de firma electronica, las claves criptograficas, los certificados digitales y la informacion de los suscriptores. Goya Ledger no esta acreditada como Prestador de Servicios de Certificacion (PSC).
 
 Este documento constituye un requisito exigido por el Decreto Supremo N.o 181 de 2002 del Ministerio de Economia, Fomento y Turismo, para efectos de la acreditacion ante la Subsecretaria de Economia y Empresas de Menor Tamano.
 
@@ -28,7 +27,7 @@ El plan cubre la totalidad de los sistemas, procesos y personal involucrados en:
 - La operacion de la Autoridad de Certificacion (CA), la Autoridad de Registro (RA) y la Autoridad de Sellado de Tiempo (TSA).
 - La infraestructura de nodo blockchain basada en Rust/Actix-Web que sustenta la plataforma.
 - Los servicios de validacion de certificados (OCSP, CRL).
-- El almacenamiento y proteccion de claves criptograficas en HSM.
+- El almacenamiento y proteccion de claves criptograficas.
 - Los registros de auditoria con cadena de hash.
 - Los servicios de identidad descentralizada (DID).
 
@@ -73,33 +72,11 @@ Quedan fuera del alcance los sistemas de terceros conectados mediante el modulo 
 
 ### 3.1. Estructura organizacional
 
-El PSC Goya Ledger mantiene la siguiente estructura de roles de seguridad, conforme al articulo 14 del DS 181:
-
-| Rol | Responsabilidad |
-|---|---|
-| Oficial de Seguridad (CISO) | Responsable de la aplicacion y supervision del presente plan. Reporta al Representante Legal. |
-| Administrador de CA | Opera la Autoridad de Certificacion. Ejecuta ceremonias de claves. Custodio de credenciales HSM. |
-| Oficial de Registro (RA) | Valida identidad de suscriptores. Verifica documentacion (RUT, biometria). Modulo: `src/identity/ra.rs`. |
-| Administrador de Sistemas | Gestiona la infraestructura de servidores, redes y contenedores Docker. |
-| Auditor Interno | Revisa registros de auditoria, verifica integridad de cadena de hash, ejecuta auditorias periodicas. |
-| Custodios de Claves (minimo 3) | Participan en la ceremonia de claves M-de-N. Cada custodio posee un fragmento. Modulo: `src/pki_ceremony.rs`. |
+Goya Ledger tiene tres fundadores. La operacion la realiza un unico operador. No existe un oficial de seguridad dedicado, equipo de seguridad, personal 24/7 ni turnos de guardia.
 
 ### 3.2. Segregacion de funciones
 
-Se aplica el principio de segregacion de funciones (separation of duties) conforme a NCh-ISO 27002 control 6.1.2:
-
-- Ningun individuo puede desempenar simultaneamente los roles de Administrador de CA y Auditor Interno.
-- La ceremonia de generacion de claves requiere la presencia de al menos 3 custodios, 2 testigos y 1 notario publico.
-- El acceso al HSM en produccion requiere autenticacion multi-factor (PIN del custodio + presencia fisica).
-
-### 3.3. Comite de seguridad
-
-Se constituye un Comite de Seguridad de la Informacion que sesiona trimestralmente para:
-
-- Revisar incidentes de seguridad del periodo.
-- Evaluar la eficacia de los controles implementados.
-- Aprobar cambios al presente Plan de Seguridad.
-- Supervisar el cumplimiento del plan de continuidad del negocio.
+No existe segregacion de funciones: el unico operador concentra la administracion de sistemas y la operacion. No se ha realizado ninguna ceremonia de claves M-de-N, por lo que no existen custodios, testigos ni acta notarial.
 
 ---
 
@@ -111,45 +88,40 @@ Se constituye un Comite de Seguridad de la Informacion que sesiona trimestralmen
 
 | Activo | Clasificacion | Ubicacion | Responsable |
 |---|---|---|---|
-| Clave privada de CA raiz | Estrictamente confidencial | HSM offline (FIPS 140-2 L3) | Custodios de claves |
-| Clave privada de CA intermedia | Estrictamente confidencial | HSM operacional (FIPS 140-2 L3) | Administrador de CA |
-| Claves de firma FEA de suscriptores | Confidencial | HSM operacional | Suscriptor / Administrador de CA |
-| Certificados de suscriptores | Publico | RocksDB + directorio LDAP | Administrador de Sistemas |
-| Registros de auditoria (hash chain) | Confidencial | RocksDB con cifrado AES-256-GCM | Auditor Interno |
-| Datos biometricos ISO 19794-2 | Estrictamente confidencial | Almacenamiento cifrado at-rest | Oficial de Registro |
-| Base de datos de identidades DID | Confidencial | RocksDB | Administrador de Sistemas |
+| Certificados de suscriptores | Publico | RocksDB (no se emiten hoy) | Operador |
+| Registros de auditoria (hash chain) | Confidencial | RocksDB | Operador |
+| Base de datos de identidades DID | Confidencial | RocksDB | Operador |
 
 #### 4.1.2. Activos de software
 
 | Componente | Modulo | Funcion |
 |---|---|---|
 | Nodo blockchain | `src/main.rs`, `src/lib.rs` | Nucleo del sistema; API HTTP Actix-Web |
-| Modulo criptografico | `crates/pqc_crypto_module/` | Operaciones criptograficas FIPS; Ed25519, ML-DSA-65, RSA, SHA-256 |
+| Modulo criptografico | `crates/pqc_crypto_module/` | Operaciones criptograficas; Ed25519, ML-DSA-65, RSA, SHA-256 |
 | Motor de firma | `src/signature/` | FES (Ed25519), FEA (ML-DSA-65 + biometria), CAdES, XAdES, PAdES |
 | Gestion de identidad | `src/identity/` | DID, claves, HSM PKCS#11, firma, RA, ZKP |
 | Sellado de tiempo | `src/tsa/` | TSA RFC 3161 con codificacion DER |
 | Control de acceso | `src/acl/` | ACL permisivo/estricto via `ACL_MODE` |
 | Auditoria | `src/audit.rs`, `src/audit_retention.rs` | Registro con hash chain, retencion 7 anos |
 | PKI | `src/pki_ceremony.rs`, `src/pki_lifecycle.rs`, `src/pki_policy.rs` | Ceremonia M-de-N, ciclo de vida, politicas |
-| Almacenamiento | `src/storage/` | RocksDB con cifrado at-rest AES-256-GCM |
+| Almacenamiento | `src/storage/` | RocksDB |
 | Red P2P | `src/network/` | TLS mutuo, gossip, propagacion de bloques |
 | Consenso | `src/consensus/` | DAG + HotStuff BFT + DPoS |
 | Forense | `src/forensic.rs` | Analisis forense digital |
 
 #### 4.1.3. Activos fisicos
 
-| Activo | Cantidad minima | Ubicacion |
+| Activo | Cantidad | Ubicacion |
 |---|---|---|
-| HSM FIPS 140-2 Level 3 | 2 (primario + respaldo) | Datacenter Tier III, Chile |
-| Servidores de nodo | 3 (minimo para BFT) | Datacenter Tier III |
-| Medios de respaldo cifrados | 2 juegos | Datacenter + sitio alterno |
-| Tarjetas de operador HSM | Segun esquema M-de-N | Custodia individual |
+| Servidores de nodo validador | 4 | 1 VPS arrendado y 3 instancias de AWS Lightsail |
+
+No existen HSM, tarjetas de operador HSM ni medios de respaldo fisicos custodiados.
 
 ### 4.2. Clasificacion de la informacion
 
 Se adoptan cuatro niveles de clasificacion conforme a NCh-ISO 27002:
 
-1. **Estrictamente confidencial**: Claves privadas de CA, datos biometricos, credenciales HSM.
+1. **Estrictamente confidencial**: Claves privadas, datos biometricos.
 2. **Confidencial**: Registros de auditoria, datos personales de suscriptores, configuraciones de seguridad.
 3. **Uso interno**: Documentacion tecnica, procedimientos operacionales, codigo fuente.
 4. **Publico**: Certificados emitidos, CPS publicado, CRL, respuestas OCSP.
@@ -158,77 +130,23 @@ Se adoptan cuatro niveles de clasificacion conforme a NCh-ISO 27002:
 
 ## 5. Seguridad del personal
 
-### 5.1. Requisitos previos a la contratacion
+### 5.1. Estado actual
 
-Todo el personal que opere en roles definidos en la seccion 3.1 debera:
-
-- Presentar certificado de antecedentes vigente emitido por el Registro Civil e Identificacion.
-- Firmar acuerdo de confidencialidad y no divulgacion.
-- Firmar declaracion de conflictos de interes.
-- Acreditar competencia tecnica pertinente al rol mediante titulo profesional o certificacion reconocida.
-
-### 5.2. Verificacion de antecedentes
-
-Para los roles de Administrador de CA y Custodios de Claves se requiere adicionalmente:
-
-- Verificacion de antecedentes comerciales (DICOM/Equifax).
-- Verificacion de antecedentes penales.
-- Referencia de al menos dos empleadores anteriores.
-
-### 5.3. Capacitacion
-
-El personal recibe capacitacion obligatoria en:
-
-| Tema | Frecuencia | Dirigido a |
-|---|---|---|
-| Politica de seguridad de la informacion | Anual | Todo el personal |
-| Procedimiento de ceremonia de claves | Previo a cada ceremonia | Custodios, testigos, Administrador de CA |
-| Respuesta a incidentes de seguridad | Semestral | Todo el personal tecnico |
-| Proteccion de datos personales | Anual | Oficial de Registro, Administrador de Sistemas |
-| Actualizacion normativa (Ley 19.799, DS 181) | Anual | CISO, Administrador de CA, Auditor Interno |
-
-### 5.4. Desvinculacion
-
-Al termino de la relacion laboral:
-
-- Se revocan inmediatamente todas las credenciales de acceso (ACL, HSM, VPN, acceso fisico).
-- Se recuperan tarjetas de operador HSM y cualquier medio fisico.
-- Se ejecuta un traspaso documentado de funciones.
-- El acuerdo de confidencialidad permanece vigente por 5 anos posteriores a la desvinculacion.
+La operacion la realiza un unico operador. Objetivo futuro: definir requisitos de seleccion, verificacion de antecedentes, capacitacion y desvinculacion cuando se incorpore personal operativo.
 
 ---
 
 ## 6. Seguridad fisica y ambiental
 
-### 6.1. Perimetro de seguridad fisica
+### 6.1. Infraestructura
 
-La infraestructura critica del PSC se aloja en un datacenter Tier III ubicado en territorio chileno, conforme al DS 181 articulo 15. El datacenter debe cumplir:
+Goya Ledger no posee datacenter, racks, sala de ceremonias ni instalaciones fisicas propias. Los 4 nodos validadores corren en un VPS arrendado y en instancias de AWS Lightsail; la seguridad fisica es la que proveen esos proveedores de hosting, y sus certificaciones no son de Goya Ledger. No existen controles fisicos propios (CCTV, salas de acceso controlado, cajas fuertes).
 
-- Control de acceso biometrico y tarjeta de proximidad en todas las puertas.
-- Circuito cerrado de television (CCTV) con grabacion continua y retencion minima de 90 dias.
-- Registro de ingreso y salida de todo personal y visitantes.
-- Deteccion y extincion automatica de incendios.
-- Sistema de alimentacion ininterrumpida (UPS) con autonomia minima de 30 minutos.
-- Grupo electrogeno con arranque automatico y autonomia minima de 24 horas.
-- Climatizacion redundante N+1.
+### 6.2. HSM
 
-### 6.2. Sala de ceremonias
+No existe HSM en produccion. El repositorio contiene codigo de proveedor HSM (`src/identity/hsm.rs`) que no se usa en produccion.
 
-Para la ejecucion de ceremonias de claves (`src/pki_ceremony.rs`), se dispone de una sala con:
-
-- Acceso restringido exclusivamente al personal autorizado para la ceremonia.
-- CCTV con grabacion de la totalidad del procedimiento.
-- Inhibicion de senales inalambricas durante la ceremonia.
-- Registro notarial del procedimiento.
-
-### 6.3. Proteccion del HSM
-
-- El HSM se instala en rack cerrado con llave, dentro de la zona de maxima seguridad del datacenter.
-- El acceso al rack requiere doble autorizacion (Administrador de CA + Oficial de Seguridad).
-- Las tarjetas de operador se almacenan en caja fuerte con acceso M-de-N.
-- El HSM de respaldo se ubica en un sitio geograficamente separado.
-
-Referencia detallada: `docs/compliance/PHYSICAL-SECURITY.md`.
+Referencia detallada: `docs/compliance/SF01-PHYSICAL-SECURITY.md`.
 
 ---
 
@@ -238,15 +156,13 @@ Referencia detallada: `docs/compliance/PHYSICAL-SECURITY.md`.
 
 #### 7.1.1. TLS y cifrado en transito
 
-Todas las comunicaciones se protegen mediante TLS 1.3 con las siguientes configuraciones:
+El codigo ofrece las siguientes capacidades de TLS:
 
 | Control | Implementacion |
 |---|---|
-| TLS mutuo (mTLS) | Obligatorio para comunicacion entre nodos P2P (`src/network/mod.rs`) |
-| Certificate pinning | Implementado para conexiones criticas CA-a-nodo |
-| OCSP stapling | Habilitado en el servidor HTTP; respuestas OCSP pre-cargadas |
-| Suites criptograficas | TLS_AES_256_GCM_SHA384, TLS_CHACHA20_POLY1305_SHA256 |
-| Certificados de servidor | Emitidos por la CA intermedia del PSC |
+| TLS mutuo (mTLS) | Soportado (`src/tls.rs`) |
+| Certificate pinning | Soportado para certificados de cliente (`src/tls.rs`) |
+| OCSP stapling | Soportado (`src/tls.rs`) |
 
 En entorno de produccion (`RUST_BC_ENV=production`), las variables `TLS_CERT_PATH` y `TLS_KEY_PATH` son obligatorias. El sistema rechaza el arranque sin ellas.
 
@@ -254,10 +170,10 @@ En entorno de produccion (`RUST_BC_ENV=production`), las variables `TLS_CERT_PAT
 
 La red peer-to-peer (`src/network/`) utiliza:
 
-- Protocolo TCP con TLS mutuo para todas las conexiones entre nodos.
+- Protocolo TCP con TLS.
 - Push-gossip para propagacion de bloques (`src/network/gossip.rs`).
 - Mensajeria tipada: `SubmitTransaction`, `OrderedBlock`, `StateRequest`, `StateResponse`.
-- Identificacion de nodos mediante DID: `did:goya:{pubkey_hex[..16]}`.
+- Identificacion de nodos mediante DID derivado de la clave publica.
 
 #### 7.1.3. API HTTP
 
@@ -278,7 +194,6 @@ La API expuesta en `/api/v1` implementa:
 | Aspecto | Implementacion |
 |---|---|
 | Contenerizacion | Docker multi-nodo (`docker compose`) |
-| Infraestructura en la nube | Fly.io para entornos no productivos |
 | Automatizacion | Scripts de despliegue (`scripts/sandbox.sh`, `scripts/bcctl.sh`) |
 | E2E | 71 aserciones automatizadas (`scripts/e2e-test.sh`) |
 | Pre-commit | `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test --lib` |
@@ -287,18 +202,16 @@ La API expuesta en `/api/v1` implementa:
 
 Todo cambio en el codigo fuente pasa por:
 
-1. Revision de codigo por pares.
-2. Suite de pruebas automatizadas (2.400+ tests).
-3. Validacion de frontera criptografica (`cargo test --test crypto_boundary`).
-4. Analisis estatico con Clippy (warnings tratados como errores).
-5. Formateo obligatorio con `cargo fmt`.
+1. Suite de pruebas automatizadas.
+2. Validacion de frontera criptografica (`cargo test --test crypto_boundary`).
+3. Analisis estatico con Clippy (warnings tratados como errores).
+4. Formateo obligatorio con `cargo fmt`.
 
 #### 7.2.3. Respaldo y recuperacion
 
-- Respaldo diario de RocksDB con cifrado.
-- Respaldo de configuracion HSM (`HsmSigningProvider::backup_info()`).
+- La recuperacion de un nodo se hace resincronizandolo desde los demas validadores: la cadena esta replicada en los 4 nodos. El operador ademas conserva copias locales. No existe un proceso automatizado de respaldo diario fuera del sitio.
 - El secreto de recuperacion del vault (`VAULT_RECOVERY_SECRET`) era un secreto en texto plano en la configuracion de un nodo, sin HSM ni reparto M-de-N. Esta en retiro: desde diciembre de 2026 ningun codigo lo usa.
-- Procedimiento de recuperacion documentado en `docs/compliance/BUSINESS-CONTINUITY-DR.md`.
+- Procedimiento de recuperacion documentado en `docs/policy/PLAN-CONTINGENCIA.md`.
 
 ---
 
@@ -311,7 +224,7 @@ El sistema implementa control de acceso basado en dos modos, configurables media
 | Modo | Comportamiento | Uso |
 |---|---|---|
 | `permissive` | Permite operaciones por defecto; registra violaciones | Desarrollo y pruebas |
-| `strict` | Deniega operaciones no expresamente autorizadas | **Produccion (obligatorio)** |
+| `strict` | Deniega operaciones no expresamente autorizadas | Recomendado para produccion |
 
 La implementacion se encuentra en `src/acl/`:
 
@@ -327,26 +240,20 @@ La funcion `enforce_acl` se invoca en cada handler de la API para verificar auto
 | Mecanismo | Aplicacion |
 |---|---|
 | Firma digital DID | Autenticacion de nodos y suscriptores. Derivacion canonica: `identity::did::did_from_pubkey_hex()`. |
-| PKCS#11 PIN + tarjeta | Acceso operacional al HSM (`src/identity/hsm.rs`) |
-| mTLS con certificado de cliente | Comunicacion inter-nodo |
+| mTLS con certificado de cliente | Comunicacion inter-nodo (soportado) |
 | Credenciales de operador | Acceso a la consola de administracion |
 
 ### 8.3. Gestion de identidades
 
 La plataforma utiliza identificadores descentralizados (DID) con el metodo `did:goya`:
 
-- Formato: `did:goya:{pubkey_hex[..16]}`.
+- Formato: `did:goya:` seguido de un hash de la clave publica.
 - Derivacion canonica via `identity::did::did_from_pubkey_hex()` — toda generacion de DID debe usar esta funcion.
 - Registro y revocacion auditados (`AuditAction::DidRegistered`, `AuditAction::DidRevoked`).
 
 ### 8.4. Control de acceso al HSM
 
-El acceso al HSM se controla mediante:
-
-- Configuracion via variables de entorno: `HSM_PKCS11_LIB`, `HSM_SLOT_ID`, `HSM_PIN`, `HSM_KEY_LABEL`.
-- Autenticacion mediante `HsmConfig::from_env()` (`src/identity/hsm.rs`).
-- Operaciones de firma y verificacion canalizadas exclusivamente a traves de `HsmSigningProvider`.
-- Proveedor simulado `SimulatedHsmProvider` disponible unicamente para pruebas; prohibido en produccion.
+No existe HSM en produccion. El repositorio incluye un proveedor HSM (`src/identity/hsm.rs`, configurable via `HSM_PKCS11_LIB`, `HSM_SLOT_ID`, `HSM_PIN`, `HSM_KEY_LABEL`) y un proveedor simulado `SimulatedHsmProvider` para pruebas; ninguno se usa en produccion.
 
 ---
 
@@ -364,7 +271,7 @@ Toda operacion criptografica se canaliza exclusivamente a traves del modulo `cra
 | ML-DSA-65 (FIPS 204) | Firma electronica avanzada (FEA) — post-cuantico | `crates/pqc_crypto_module/src/mldsa.rs` | 3.309 bytes |
 | RSA-2048/4096 | Interoperabilidad con sistemas externos | `crates/pqc_crypto_module/` | Variable |
 | SHA-256 (FIPS 180-4) | Hashing para cadena de auditoria, Merkle proofs | `crates/pqc_crypto_module/src/hashing.rs` | 32 bytes |
-| AES-256-GCM | Cifrado at-rest de RocksDB | Configuracion de almacenamiento | N/A |
+| AES-256-GCM | Cifrado de alias y respaldos de billetera | `crates/pqc_crypto_module/src/encrypt.rs` | N/A |
 | ML-KEM (FIPS 203) | Encapsulacion de claves post-cuantica | `crates/pqc_crypto_module/src/mlkem.rs` | Variable |
 
 Las firmas se almacenan como `Vec<u8>` (no `[u8; 64]`) para soportar tanto Ed25519 (64 bytes) como ML-DSA-65 (3.309 bytes). La serializacion se realiza en hexadecimal via el modulo `vec_hex`.
@@ -391,7 +298,7 @@ La Autoridad de Sellado de Tiempo implementa RFC 3161 con codificacion DER:
 
 ### 9.5. Autotests criptograficos
 
-El modulo criptografico ejecuta autotests al inicio (power-on self-tests) conforme a FIPS 140-2:
+El modulo criptografico ejecuta autotests al inicio (power-on self-tests) tomando FIPS 140-2 como referencia; el modulo no tiene validacion FIPS 140:
 
 - Modulo: `crates/pqc_crypto_module/src/self_tests.rs`.
 - Modo aprobado: `crates/pqc_crypto_module/src/approved_mode.rs`.
@@ -402,13 +309,11 @@ El modulo criptografico ejecuta autotests al inicio (power-on self-tests) confor
 
 | Etapa | Control | Modulo |
 |---|---|---|
-| Generacion | Ceremonia M-de-N con custodios, testigos y notario | `src/pki_ceremony.rs` |
-| Almacenamiento | HSM FIPS 140-2 Level 3 via PKCS#11 | `src/identity/hsm.rs` |
-| Distribucion | Certificados X.509 emitidos por CA intermedia | `src/pki_lifecycle.rs` |
-| Uso | Firma delegada al HSM; clave privada nunca exportada | `src/identity/signing.rs` |
+| Generacion | Codigo de ceremonia M-de-N disponible; no se ha realizado ninguna ceremonia | `src/pki_ceremony.rs` |
+| Almacenamiento | Sin HSM en produccion; codigo de proveedor HSM sin uso | `src/identity/hsm.rs` |
+| Distribucion | Emision de certificados X.509 | `src/pki_lifecycle.rs` |
 | Rotacion | Politica de vigencia definida en CP/CPS | `src/pki_policy.rs` |
 | Revocacion | CRL (RFC 5280) y OCSP (RFC 6960) | `src/pki_lifecycle.rs` |
-| Destruccion | Procedimiento de destruccion en HSM con acta notarial | `src/pki_ceremony.rs` |
 
 La politica de claves (`src/pki_policy.rs`) define:
 
@@ -494,11 +399,11 @@ Referencia adicional: `src/forensic_pentest.rs` para pruebas de penetracion.
 
 El procedimiento detallado se encuentra en `docs/compliance/INCIDENT-RESPONSE-PLAN.md`. En sintesis:
 
-1. **Deteccion**: Monitoreo continuo de logs, alertas automaticas, verificacion periodica de cadena de hash.
+1. **Deteccion**: Una sonda automatica notariza cada hora un valor de prueba y verifica el recibo fuera de linea; una metrica de latido (heartbeat) de salud tiene alarmas. No existe SOC, SIEM ni monitoreo 24/7.
 2. **Clasificacion**: Categorizacion por severidad (critica, alta, media, baja).
 3. **Contencion**: Aislamiento del sistema afectado, revocacion de credenciales comprometidas.
 4. **Erradicacion**: Eliminacion de la causa raiz, parcheo de vulnerabilidades.
-5. **Recuperacion**: Restauracion desde respaldos verificados, re-emision de certificados si corresponde.
+5. **Recuperacion**: Resincronizacion desde los demas validadores, re-emision de certificados si corresponde.
 6. **Leccion aprendida**: Informe post-incidente, actualizacion de controles.
 
 ### 10.5. Notificacion
@@ -509,51 +414,31 @@ Conforme al articulo 16 del DS 181, el PSC debe notificar a la Subsecretaria de 
 - Integridad de la cadena de auditoria.
 - Disponibilidad del servicio de validacion (OCSP/CRL) por mas de 4 horas.
 
-Adicionalmente, se notifica a los suscriptores afectados dentro de 48 horas.
-
 ---
 
 ## 11. Continuidad del negocio
 
 ### 11.1. Plan de continuidad
 
-El plan detallado se encuentra en `docs/compliance/BUSINESS-CONTINUITY-DR.md`. Los elementos clave incluyen:
+El plan detallado se encuentra en `docs/policy/PLAN-CONTINGENCIA.md`. Los elementos clave incluyen:
 
 #### 11.1.1. Objetivos de recuperacion
 
-| Metrica | Objetivo |
-|---|---|
-| RTO (Recovery Time Objective) | 4 horas para servicios de validacion (OCSP/CRL) |
-| RPO (Recovery Point Objective) | 1 hora para registros de auditoria |
-| Disponibilidad anual | 99.5% para servicios de certificacion |
+No existe SLA ni compromiso contractual de disponibilidad, RTO o RPO.
 
 #### 11.1.2. Arquitectura de alta disponibilidad
 
 - Consenso BFT (`src/consensus/bft/`) con tolerancia a fallas bizantinas: el sistema tolera hasta f nodos maliciosos con 3f+1 nodos totales.
-- Despliegue multi-nodo via Docker Compose.
-- RocksDB con replicacion entre nodos.
+- 4 nodos validadores: 1 VPS arrendado y 3 instancias de AWS Lightsail; con n = 4 el consenso tolera 1 falla.
+- La cadena se replica en los 4 nodos; un nodo se recupera resincronizandolo desde los demas validadores.
 
 #### 11.1.3. Respaldo y recuperacion de claves
 
-- Respaldo cifrado del HSM en sitio alterno geograficamente separado.
-- Procedimiento de recuperacion de claves documentado y probado semestralmente.
 - El secreto de recuperacion del vault (`VAULT_RECOVERY_SECRET`) era un secreto en texto plano en la configuracion de un nodo, sin HSM ni reparto M-de-N. Esta en retiro: desde diciembre de 2026 ningun codigo lo usa.
-
-#### 11.1.4. Servicios de validacion
-
-- OCSP responder con respuestas pre-firmadas para garantizar disponibilidad durante contingencia.
-- CRL publicada cada 24 horas en condiciones normales; publicacion de emergencia en caso de revocacion de CA.
 
 ### 11.2. Pruebas del plan
 
-Se realizan pruebas del plan de continuidad con la siguiente periodicidad:
-
-| Tipo de prueba | Frecuencia |
-|---|---|
-| Prueba de escritorio (table-top) | Trimestral |
-| Prueba de respaldo y restauracion | Mensual |
-| Prueba de failover completo | Semestral |
-| Simulacro de compromiso de clave CA | Anual |
+No existe un calendario de pruebas del plan de continuidad ni ejercicios de recuperacion ante desastres probados. Las pruebas realizadas hasta ahora son internas: pruebas automatizadas y campanas adversariales internas.
 
 ---
 
@@ -563,57 +448,48 @@ Se realizan pruebas del plan de continuidad con la siguiente periodicidad:
 
 #### 12.1.1. Ley 19.799
 
-El PSC cumple con los requisitos de la Ley 19.799 mediante:
+Correspondencia entre los requisitos de la Ley 19.799 y el sistema (Goya Ledger no esta acreditada como PSC):
 
 | Requisito | Implementacion |
 |---|---|
 | Art. 2 — Firma electronica simple | FES via Ed25519 (`src/signature/mod.rs`) |
 | Art. 2 — Firma electronica avanzada | FEA via ML-DSA-65 + biometria ISO 19794-2 (`src/signature/mod.rs`, `src/signature/iso19794.rs`) |
 | Art. 12 — Obligaciones del PSC | CPS publicado, auditoria, revocacion, sellado de tiempo |
-| Art. 14 — Seguro de responsabilidad civil | Contratado conforme a PSC-CERTIFICATION-ROADMAP fase 1.3 |
 
 #### 12.1.2. Decreto Supremo N.o 181
 
 | Articulo | Requisito | Control |
 |---|---|---|
-| Art. 13 | Infraestructura tecnica adecuada | HSM FIPS 140-2 L3, datacenter Tier III |
-| Art. 14 | Personal cualificado | Seccion 5 del presente plan |
-| Art. 15 | Seguridad fisica | Seccion 6; `docs/compliance/PHYSICAL-SECURITY.md` |
+| Art. 13 | Infraestructura tecnica adecuada | Sin HSM ni datacenter propio; 4 nodos validadores en hosting arrendado |
+| Art. 14 | Personal cualificado | Un unico operador; seccion 5 del presente plan |
+| Art. 15 | Seguridad fisica | Sin seguridad fisica propia; seccion 6 |
 | Art. 16 | Notificacion de incidentes | Seccion 10.5 |
 | Art. 17 | Registros de operacion | Auditoria con hash chain, retencion 7 anos |
-| Art. 18 | Plan de contingencia | Seccion 11; `docs/compliance/BUSINESS-CONTINUITY-DR.md` |
+| Art. 18 | Plan de contingencia | Seccion 11; `docs/policy/PLAN-CONTINGENCIA.md` |
 
 #### 12.1.3. FIPS 140-2
 
-El modulo criptografico (`crates/pqc_crypto_module/`) se disena conforme a FIPS 140-2:
+El modulo criptografico (`crates/pqc_crypto_module/`) se disena tomando FIPS 140-2 como referencia; no tiene validacion FIPS 140:
 
 - Autotests al inicio (`self_tests.rs`).
 - Modo aprobado (`approved_mode.rs`).
-- Generador de numeros aleatorios validado (`rng.rs`).
+- Generador de numeros aleatorios (`rng.rs`).
 - Frontera criptografica verificada por prueba automatizada.
 
 Referencia: `docs/compliance/FIPS-140-MODULE.md`.
 
 ### 12.2. Auditorias
 
-| Tipo | Frecuencia | Alcance |
-|---|---|---|
-| Auditoria interna de seguridad | Semestral | Todos los controles del presente plan |
-| Auditoria externa de cumplimiento | Anual | Conformidad con DS 181 y NCh-ISO 27001 |
-| Prueba de penetracion | Anual | Infraestructura y aplicacion; `src/forensic_pentest.rs` |
-| Verificacion de integridad de logs | Diaria (automatizada) | `verify_audit_chain()` |
-| Revision de codigo de seguridad | Por cada release | Analisis estatico (Clippy) + revision de pares |
+No se han realizado auditorias externas ni pruebas de penetracion de terceros, y Goya Ledger no tiene certificaciones (ISO 27001, SOC 2, validacion FIPS 140, acreditacion PSC). Las pruebas realizadas son internas: pruebas automatizadas y campanas adversariales internas.
 
 ### 12.3. Mejora continua
 
-El presente Plan de Seguridad se revisa y actualiza:
+Objetivo futuro: revisar y actualizar el presente Plan de Seguridad:
 
 - Al menos una vez al ano.
 - Ante cualquier incidente de seguridad significativo.
 - Ante cambios normativos relevantes.
 - Ante cambios sustanciales en la arquitectura del sistema.
-
-Cada revision se documenta con numero de version, fecha y aprobacion del Comite de Seguridad.
 
 ---
 
@@ -639,7 +515,7 @@ Cada revision se documenta con numero de version, fecha y aprobacion del Comite 
 
 | Variable | Funcion | Valor en produccion |
 |---|---|---|
-| `ACL_MODE` | Modo de control de acceso | `strict` (obligatorio) |
+| `ACL_MODE` | Modo de control de acceso | `strict` (recomendado) |
 | `RUST_BC_ENV` | Entorno de ejecucion | `production` |
 | `TLS_CERT_PATH` | Ruta al certificado TLS del servidor | Requerido |
 | `TLS_KEY_PATH` | Ruta a la clave privada TLS del servidor | Requerido |
