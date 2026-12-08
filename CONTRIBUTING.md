@@ -33,7 +33,7 @@ We are committed to providing a welcoming and inclusive environment. All contrib
 
 ```bash
 # 1. Clone repository
-git clone https://github.com/clementefalcone/goya-ledger.git
+git clone https://github.com/mysaturnus/goya-ledger.git
 cd goya-ledger
 
 # 2. Install pre-commit hooks
@@ -53,7 +53,7 @@ cargo check
 ### 1. Issue Tracking
 
 **Before starting work:**
-- Check [Issues](https://github.com/clementefalcone/goya-ledger/issues) for existing work
+- Check [Issues](https://github.com/mysaturnus/goya-ledger/issues) for existing work
 - Create issue if not exists (use templates below)
 - Link your PR to the issue
 
@@ -353,8 +353,8 @@ RUST_BACKTRACE=1 cargo build 2>&1 | head -50
 - **Architecture:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - **API Contract:** [docs/API_CONTRACT.md](docs/API_CONTRACT.md)
 - **Branching Strategy:** [docs/dev/BRANCHING_STRATEGY.md](docs/dev/BRANCHING_STRATEGY.md)
-- **GitHub Issues:** [issues](https://github.com/clementefalcone/goya-ledger/issues)
-- **Discussions:** [discussions](https://github.com/clementefalcone/goya-ledger/discussions)
+- **GitHub Issues:** [issues](https://github.com/mysaturnus/goya-ledger/issues)
+- **Discussions:** [discussions](https://github.com/mysaturnus/goya-ledger/discussions)
 
 ---
 
