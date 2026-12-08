@@ -97,6 +97,8 @@ Los nodos validadores se alojan en un VPS arrendado y en instancias de AWS Light
 
 Goya Ledger no puede verificar directamente los controles fisicos de los proveedores. La mitigacion existente es la replicacion de la cadena en los 4 nodos validadores, repartidos entre dos proveedores: un nodo puede recuperarse resincronizandolo desde los demas validadores.
 
+Riesgo residual: **Medio**. La replicacion cubre la perdida de un nodo, pero el consenso necesita 3 de los 4 validadores: un incidente que afecte a dos nodos a la vez detiene la red hasta recuperarlos. No hay sitio alterno, SLA con los proveedores ni auditoria de sus controles.
+
 ---
 
 ## 6. Llaves Criptograficas

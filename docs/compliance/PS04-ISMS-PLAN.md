@@ -68,7 +68,7 @@ El SGSI abarca la totalidad de los servicios de confianza, sistemas de soporte, 
 | Servicio | Descripcion | Norma tecnica |
 |----------|-------------|---------------|
 | Autoridad Certificadora (CA) | Emision, gestion y revocacion de certificados X.509 para FEA con ML-DSA-65 (FIPS 204) | Ley 19.799, DS 181, D.S. 24/2019 |
-| Autoridad de Sellado de Tiempo (TSA) | Sellos de tiempo RFC 3161 con precision NTP verificada | RFC 3161, ETSI EN 319 422 |
+| Autoridad de Sellado de Tiempo (TSA) | Sellos de tiempo RFC 3161; la TSA rechaza sellar si la sincronizacion NTP comprobada al arrancar no esta confirmada o supera 5 s | RFC 3161, ETSI EN 319 422 |
 | Respondedor OCSP | Consultas de estado de certificados en tiempo real | RFC 6960, ETSI EN 319 411-2 |
 | Autoridad de Registro (RA) | Verificacion de identidad presencial y remota | DS 181 Art. 13, ETSI EN 319 411-1 |
 | Infraestructura blockchain BFT | Nodos Rust/Actix-Web 4, consenso HotStuff + DPoS, almacenamiento RocksDB | N/A (infraestructura interna) |
@@ -179,30 +179,32 @@ Los roles y responsabilidades del SGSI se definen en PS02 seccion 7 como objetiv
 
 El plan de tratamiento de riesgos del SGSI se deriva directamente de PS01 (GOYA-PS01-001) seccion 7. Los controles seleccionados para tratar cada riesgo se documentan en la Declaracion de Aplicabilidad (seccion 8).
 
-La siguiente tabla resume la relacion entre los riesgos de nivel Medio o superior de PS01 y los controles del SGSI:
+La siguiente tabla resume la relacion entre los riesgos de nivel Medio o superior de PS01 y los controles del SGSI. El riesgo residual se califica con la escala de PS01 seccion 2.4 segun los controles que existen hoy, no segun los controles planificados. Un riesgo sin control efectivo conserva su nivel inherente.
 
-| Riesgo PS01 | Nivel | Controles ISO 27002:2022 seleccionados | Riesgo residual meta |
-|-------------|-------|----------------------------------------|----------------------|
-| R-02: Robo de clave CA intermedia | Medio (10) | 8.24, 8.2, 5.3 | Bajo (4) |
-| R-03: Intrusion a nodos BFT | Medio (12) | 8.20, 8.5, 8.8 | Bajo (6) |
-| R-04: DDoS contra API Gateway | Medio (12) | 8.26, 8.6 | Bajo (6) |
-| R-05: Emision no autorizada por administrador | Medio (10) | 5.3, 8.15, 8.2 | Bajo (4) |
-| R-06: Certificado a identidad falsa | Alto (15) | 5.17, 8.15, 6.1 | Bajo (6) |
-| R-07: Falla NTP en TSA | Medio (12) | 8.17 | Bajo (4) |
-| R-09: Fork de cadena | Medio (8) | 8.25, 8.29 | Bajo (4) |
-| R-10: HNDL sobre FES | Medio (12) | 8.24 | Bajo (4) |
-| R-12: Fallo en transicion cripto | Medio (8) | 8.32, 8.24 | Bajo (4) |
-| R-13: Vulnerabilidad en ML-DSA-65 | Medio (10) | 8.28, 8.8 | Bajo (4) |
-| R-14: Phishing contra operador | Medio (12) | 6.3, 8.5 | Bajo (4) |
-| R-15: Compromiso de dependencia | Medio (8) | 8.25, 5.21 | Bajo (4) |
-| R-17: Error de configuracion | Medio (9) | 8.9 | Bajo (3) |
-| R-23: Explotacion de CVE | Medio (9) | 8.8 | Bajo (3) |
-| R-25: Ataque Sybil | Medio (8) | 8.5, 5.17 | Bajo (4) |
-| R-26: Exfiltracion por personal | Medio (8) | 5.10, 6.2, 6.6 | Bajo (4) |
-| R-28: Error en verificacion RA | Medio (12) | 5.17, 8.15 | Bajo (4) |
-| R-30: Agotamiento de almacenamiento | Medio (9) | 8.6 | Bajo (3) |
-| R-32: Bug en consenso o firma | Medio (10) | 8.28, 8.25, 8.29 | Bajo (4) |
-| R-35: Violacion Ley 19.628 | Medio (8) | 5.34, 8.11 | Bajo (4) |
+| Riesgo PS01 | Nivel inherente | Controles ISO 27002:2022 seleccionados | Control que existe hoy | Riesgo residual hoy |
+|-------------|-----------------|----------------------------------------|------------------------|---------------------|
+| R-02: Robo de clave CA intermedia | Medio (10) | 8.24, 8.2, 5.3 | No opera una CA ni existe clave CA intermedia | No aplica hoy. Si se opera una CA sin HSM, Medio (10) |
+| R-03: Intrusion a nodos BFT | Medio (12) | 8.20, 8.5, 8.8 | TLS con autenticacion mutua entre validadores; el consenso exige 3 de 4 validadores; archivos de claves con permisos restringidos | Medio (12) |
+| R-04: DDoS contra API Gateway | Medio (12) | 8.26, 8.6 | Limite de tasa por cliente en la API | Medio (12) |
+| R-05: Emision no autorizada por administrador | Medio (10) | 5.3, 8.15, 8.2 | No se emiten certificados | No aplica hoy. Si se emiten con un unico operador sin segregacion, Medio (10) |
+| R-06: Certificado a identidad falsa | Alto (15) | 5.17, 8.15, 6.1 | No opera una CA ni una RA | No aplica hoy |
+| R-07: Falla NTP en TSA | Medio (12) | 8.17 | La TSA rechaza sellar si la sincronizacion NTP no esta confirmada o supera 5 s; la sincronizacion se comprueba solo al arrancar el nodo | Medio (12) |
+| R-09: Fork de cadena | Medio (8) | 8.25, 8.29 | Consenso BFT con certificados de quorum; sello de estado y comparacion de huella al resincronizar; sin auditoria externa | Medio (8) |
+| R-10: HNDL sobre FES | Medio (12) | 8.24 | ML-DSA-65 disponible para firmas nuevas; las firmas FES existentes siguen en Ed25519; guia de migracion pendiente | Medio (12) |
+| R-12: Fallo en transicion cripto | Medio (8) | 8.32, 8.24 | Algoritmo declarado en cada estructura firmada; cuarentena de algoritmos en produccion; pruebas de regresion | Medio (8) |
+| R-13: Vulnerabilidad en ML-DSA-65 | Medio (10) | 8.28, 8.8 | Vectores ACVP del NIST en las pruebas; los recibos de consenso llevan una firma ML-DSA y otra SLH-DSA; sin auditoria externa ni validacion FIPS | Medio (8) |
+| R-14: Phishing contra operador | Medio (12) | 6.3, 8.5 | Un unico operador con acceso a todos los sistemas; sin programa de concientizacion ni segregacion de funciones | Alto (15) |
+| R-15: Compromiso de dependencia | Medio (8) | 8.25, 5.21 | Versiones fijadas en Cargo.lock; `cargo audit` en el gate completo, ejecutado manualmente | Medio (8) |
+| R-17: Error de configuracion | Medio (9) | 8.9 | Despliegue por scripts con verificacion del binario por hash; un unico operador sin revision por pares | Medio (9) |
+| R-23: Explotacion de CVE | Medio (9) | 8.8 | `cargo audit` en el gate completo, ejecutado manualmente; sin escaneo programado | Medio (9) |
+| R-25: Ataque Sybil | Medio (8) | 8.5, 5.17 | Conjunto fijo de 4 validadores definido por configuracion; no hay admision abierta de validadores | Bajo (4) |
+| R-26: Exfiltracion por personal | Medio (8) | 5.10, 6.2, 6.6 | Un unico operador; sin acuerdos de confidencialidad ni controles de salida de datos | Medio (8) |
+| R-28: Error en verificacion RA | Medio (12) | 5.17, 8.15 | No opera una RA | No aplica hoy |
+| R-30: Agotamiento de almacenamiento | Medio (9) | 8.6 | El monitoreo vigente cubre vivacidad, no capacidad | Medio (9) |
+| R-32: Bug en consenso o firma | Medio (10) | 8.28, 8.25, 8.29 | Pruebas automatizadas, fuzzing, pruebas formales parciales y una red de pruebas adversarial; sin auditoria externa | Medio (10) |
+| R-35: Violacion Ley 19.628 | Medio (8) | 5.34, 8.11 | Los registros nuevos se anclan como compromisos con sal; quedan registros historicos sin sal; sin DPO | Medio (8) |
+
+Con los controles de hoy, ningun riesgo Medio baja a Bajo salvo R-25, y R-14 sube a Alto. Los controles planificados de la Declaracion de Aplicabilidad (seccion 8) son los que permitirian bajar estos niveles; ninguno se considera en la calificacion hasta que exista.
 
 ### 5.2 Objetivos de seguridad del SGSI
 
@@ -214,7 +216,7 @@ Los objetivos de seguridad del SGSI son los definidos en PS02 seccion 5.1. La si
 | OS-02 | Disponibilidad de servicios CA, TSA, OCSP | 8.14, 8.6, 5.29, 5.30 | Disponibilidad mensual | Sin meta definida (no existe SLA) |
 | OS-03 | Precision temporal del servicio TSA | 8.17 | Desviacion maxima respecto a UTC | <= 1 segundo |
 | OS-04 | Verificacion de identidad de solicitantes FEA | 5.17, 6.1, 8.15 | Tasa de error en verificacion | < 0.5% |
-| OS-05 | Integridad de registros de auditoria | 5.33, 8.15, 8.13 | Fallas en verificacion de cadena hash | 0/trimestre |
+| OS-05 | Integridad de registros de auditoria | 5.33, 8.15, 8.13 | Sin KPI definido | -- |
 | OS-06 | Proteccion de datos personales (Ley 19.628) | 5.34, 8.11, 8.10, 8.24 | Incidentes de fuga de datos | 0/ano |
 | OS-07 | Resiliencia criptografica frente a amenazas cuanticas | 8.24, 8.28, 8.8 | Certificados FEA emitidos con ML-DSA-65 | 100% |
 | OS-08 | Prevencion de emision no autorizada | 5.3, 8.15, 8.2 | Emisiones fuera de flujo RA | 0/ano |
@@ -372,7 +374,7 @@ La siguiente tabla lista los 93 controles de ISO/IEC 27002:2022 con su aplicabil
 | 5.4 | Responsabilidades de la direccion | Si | Compromiso gerencial requerido por ISO 27001 clausula 5.1 | Planificado | Ver seccion 4.1 |
 | 5.5 | Contacto con autoridades | Si | Obligatorio para PSC acreditado (Entidad Acreditadora, CSIRT) | Planificado | Directorio de contactos pendiente |
 | 5.6 | Contacto con grupos de interes especial | Si | Comunidades de seguridad PKI, ETSI, foros de criptografia PQC | Parcial | Participacion informal, sin proceso formal |
-| 5.7 | Inteligencia de amenazas | Si | Monitoreo de amenazas a PKI y criptografia (R-13, R-23) | Parcial | cargo-audit continuo, monitoreo de CVE manual |
+| 5.7 | Inteligencia de amenazas | Si | Monitoreo de amenazas a PKI y criptografia (R-13, R-23) | Parcial | cargo-audit en el gate completo, ejecutado manualmente; monitoreo de CVE manual |
 | 5.8 | Seguridad de la informacion en gestion de proyectos | Si | Cambios al PSC deben evaluar impacto en seguridad | Parcial | Proceso informal en desarrollo |
 | 5.9 | Inventario de informacion y otros activos asociados | Si | Requerido para gestion de riesgos (PS01 seccion 3) | Parcial | PS01 secciones 3.1-3.4; inventario no actualizado a la infraestructura actual |
 | 5.10 | Uso aceptable de informacion y otros activos asociados | Si | Prevencion de exfiltracion de datos (R-26) | Planificado | Politica de uso aceptable pendiente |
@@ -382,23 +384,23 @@ La siguiente tabla lista los 93 controles de ISO/IEC 27002:2022 con su aplicabil
 | 5.14 | Transferencia de informacion | Si | Proteccion de datos en transito entre componentes del PSC | Parcial | TLS en transito |
 | 5.15 | Control de acceso | Si | Principio de minimo privilegio en todos los sistemas (PS02 seccion 8.1) | Parcial | ACL (`enforce_acl`, `ACL_MODE`) |
 | 5.16 | Gestion de identidades | Si | Identificacion unica de personal y sistemas del PSC | Parcial | DIDs implementados para sistemas, gestion de identidad de personal parcial |
-| 5.17 | Informacion de autenticacion | Si | Verificacion de identidad de suscriptores (R-06, R-28, OS-04) | Parcial | Modulo RA (`src/identity/ra.rs`) |
+| 5.17 | Informacion de autenticacion | Si | Verificacion de identidad de suscriptores (R-06, R-28, OS-04) | Planificado | No opera una RA |
 | 5.18 | Derechos de acceso | Si | Gestion del ciclo de vida de accesos al PSC | Parcial | ACL implementado, proceso de revision trimestral pendiente |
 | 5.19 | Seguridad de la informacion en relaciones con proveedores | Si | Proteccion de datos compartidos con proveedores de hosting y de identidad | Planificado | Evaluacion de seguridad de proveedores de hosting pendiente |
 | 5.20 | Abordaje de seguridad en acuerdos con proveedores | Si | Clausulas de seguridad en contratos con proveedores cloud | Planificado | Revision de terminos de proveedores pendiente |
-| 5.21 | Gestion de seguridad en la cadena de suministro TIC | Si | Seguridad de dependencias Rust y cadena de build (R-15, OS-09) | Parcial | cargo-audit y Cargo.lock con versiones fijadas, SBOM pendiente |
+| 5.21 | Gestion de seguridad en la cadena de suministro TIC | Si | Seguridad de dependencias Rust y cadena de build (R-15, OS-09) | Parcial | cargo-audit ejecutado manualmente y Cargo.lock con versiones fijadas, SBOM pendiente |
 | 5.22 | Monitoreo, revision y gestion de cambios de proveedores | Si | Verificacion continua de seguridad de proveedores de hosting | Planificado | Proceso de revision de proveedores pendiente |
 | 5.23 | Seguridad de la informacion para uso de servicios cloud | Si | Proteccion de datos y servicios en proveedores de hosting (R-03) | Planificado | Uso de VPS arrendado y AWS Lightsail; sin evaluacion formal de los proveedores |
 | 5.24 | Planificacion y preparacion de gestion de incidentes | Si | Requerido para respuesta a compromiso de clave y otros incidentes | Parcial | Plan documentado (PS07, PS03 seccion 6.3); un unico operador, sin equipo de respuesta |
 | 5.25 | Evaluacion y decision sobre eventos de seguridad | Si | Clasificacion P1-P4 de incidentes | Parcial | Clasificacion P1-P4 documentada en PS07 y PS02 seccion 8.6 |
 | 5.26 | Respuesta a incidentes de seguridad de la informacion | Si | Procedimientos de respuesta ante compromiso de clave, intrusion, DDoS | Parcial | Procedimientos documentados en PS07 y PS03 seccion 6.3 |
 | 5.27 | Aprendizaje de incidentes de seguridad de la informacion | Si | Post-mortem obligatorio para cada incidente | Parcial | Procedimiento post-mortem documentado en PS07 |
-| 5.28 | Recopilacion de evidencia | Si | Preservacion de evidencia para analisis forense y regulatorio | Parcial | Logs de auditoria append-only, procedimiento forense formal pendiente |
+| 5.28 | Recopilacion de evidencia | Si | Preservacion de evidencia para analisis forense y regulatorio | Parcial | Registro de auditoria por solicitud HTTP en cada nodo, procedimiento forense formal pendiente |
 | 5.29 | Seguridad de la informacion durante disrupcion | Si | Continuidad de servicios criticos CA, TSA, OCSP (R-21, OS-10) | Parcial | Cadena replicada en 4 validadores; PS03 (GOYA-PS03-001) documentado |
 | 5.30 | Preparacion de TIC para continuidad del negocio | Si | Continuidad TIC de servicios criticos | Parcial | Sin RTO ni RPO comprometidos; recuperacion por resincronizacion desde los demas validadores |
 | 5.31 | Requisitos legales, regulatorios y contractuales | Si | Cumplimiento Ley 19.799, DS 181, Ley 19.628, Ley 21.459 | Parcial | Requisitos identificados en PS02 seccion 4; sin acreditacion ni auditoria externa |
 | 5.32 | Derechos de propiedad intelectual | Si | Proteccion de codigo fuente y licencias de dependencias | Parcial | Cargo.lock con licencias, politica formal de PI pendiente |
-| 5.33 | Proteccion de registros | Si | Integridad de registros de auditoria (R-19, OS-05) | Implementado | Cadena hash SHA-256 append-only en RocksDB |
+| 5.33 | Proteccion de registros | Si | Integridad de registros de auditoria (R-19, OS-05) | Parcial | Registro de auditoria por solicitud HTTP en cada nodo |
 | 5.34 | Privacidad y proteccion de informacion de identificacion personal | Si | Proteccion de datos de suscriptores (R-35, OS-06, Ley 19.628) | Parcial | Aislamiento de datos, cifrado en transito; cifrado en reposo y politica de retencion pendientes |
 | 5.35 | Revision independiente de seguridad de la informacion | Si | Auditoria externa anual requerida por EA-103 | Planificado | Sin auditoria externa realizada |
 | 5.36 | Cumplimiento con politicas, reglas y estandares | Si | Verificacion de cumplimiento de PS02 | Parcial | Gate local (fmt, clippy, tests) verifica estandares tecnicos, auditoria interna de procesos pendiente |
@@ -442,32 +444,32 @@ La siguiente tabla lista los 93 controles de ISO/IEC 27002:2022 con su aplicabil
 |---------|--------|-----------|---------------|--------|------------|
 | 8.1 | Dispositivos de punto final de usuario | Si | Equipos de administracion del PSC y app desktop Tauri | Parcial | Tauri sandboxed, politica de endpoints de administracion pendiente |
 | 8.2 | Derechos de acceso privilegiado | Si | Control de acceso administrativo a CA, nodos BFT (R-02, R-05, OS-01, OS-08) | Parcial | ACL (`enforce_acl`); un unico operador con acceso privilegiado |
-| 8.3 | Restriccion de acceso a informacion | Si | Aislamiento de datos por servicio y rol | Implementado | Channels, ACL por endpoint |
+| 8.3 | Restriccion de acceso a informacion | Si | Aislamiento de datos por servicio y rol | Parcial | Channels; ACL en rutas administrativas y de escritura de canales, chaincode, organizaciones, datos privados y red |
 | 8.4 | Acceso a codigo fuente | Si | Control de acceso al repositorio goya-ledger | Implementado | Control de acceso del repositorio Git |
-| 8.5 | Autenticacion segura | Si | Autenticacion de operadores y nodos del PSC (R-03, R-14) | Parcial | Firma de mensajes entre nodos; mTLS soportado en codigo |
+| 8.5 | Autenticacion segura | Si | Autenticacion de operadores y nodos del PSC (R-03, R-14) | Parcial | Verificacion de firma de anuncios de peers y de bloques contra claves de validadores confiables; mTLS soportado en codigo |
 | 8.6 | Gestion de capacidad | Si | Prevencion de agotamiento de recursos (R-30, R-34) | Parcial | Latido de salud con alarmas; gestion formal de capacidad pendiente |
 | 8.7 | Proteccion contra software malicioso | Si | Prevencion de ejecucion de codigo malicioso en nodos | Implementado | Rust memory safety, Wasm sandbox, sin ejecucion de codigo arbitrario |
-| 8.8 | Gestion de vulnerabilidades tecnicas | Si | Deteccion y remediacion de CVE (R-13, R-23, OS-09) | Parcial | cargo-audit implementado, proceso formal con SLA de remediacion en definicion |
+| 8.8 | Gestion de vulnerabilidades tecnicas | Si | Deteccion y remediacion de CVE (R-13, R-23, OS-09) | Parcial | cargo-audit ejecutado manualmente, proceso formal con SLA de remediacion en definicion |
 | 8.9 | Gestion de configuracion | Si | Control de configuracion de nodos y servicios (R-17) | Implementado | Variables de entorno documentadas, RUST_BC_ENV para produccion |
 | 8.10 | Eliminacion de informacion | Si | Destruccion de datos personales al cumplir periodo de retencion (OS-06) | Planificado | Zeroizacion de claves implementada, eliminacion de datos de registro pendiente |
-| 8.11 | Enmascaramiento de datos | Si | Proteccion de PII en logs y respuestas de API (R-35) | Parcial | Logs estructurados sin PII, enmascaramiento sistematico pendiente |
+| 8.11 | Enmascaramiento de datos | Si | Proteccion de PII en logs y respuestas de API (R-35) | Parcial | El registro de auditoria guarda la IP de origen; enmascaramiento pendiente |
 | 8.12 | Prevencion de fuga de datos | Si | Prevencion de exfiltracion de claves y datos de suscriptores (R-26) | Parcial | Aislamiento de red, ACL; monitoreo de exfiltracion pendiente |
 | 8.13 | Respaldo de informacion | Si | Respaldos de RocksDB para recuperacion (R-16, OS-10) | Parcial | Cadena replicada en 4 validadores; resincronizacion; copias locales del operador; sin respaldo automatizado diario fuera del sitio |
 | 8.14 | Redundancia de instalaciones de procesamiento de informacion | Si | Disponibilidad de servicios criticos (OS-02) | Implementado | 4 validadores; el consenso BFT tolera 1 falla (f en 3f+1) |
-| 8.15 | Registro de eventos | Si | Trazabilidad de todas las operaciones del PSC (R-05, R-06, OS-05, OS-08) | Implementado | Cadena hash SHA-256 append-only, AuditAction por operacion |
+| 8.15 | Registro de eventos | Si | Trazabilidad de todas las operaciones del PSC (R-05, R-06, OS-05, OS-08) | Parcial | Registro de solicitudes HTTP y de algunos eventos de dominio (`AuditAction`) |
 | 8.16 | Monitoreo de actividades | Si | Deteccion de anomalias y eventos de seguridad (R-03) | Parcial | Sonda horaria de notarizacion con verificacion fuera de linea del recibo; latido de salud con alarmas; sin SOC, SIEM ni monitoreo 24/7 |
 | 8.17 | Sincronizacion de relojes | Si | Precision temporal para TSA (R-07, OS-03) | Implementado | Fuente de tiempo NTP (`NtpTimeSource`); la TSA rechaza sellar si NTP no esta sincronizado |
 | 8.18 | Uso de programas utilitarios privilegiados | Si | Control de herramientas con acceso privilegiado en nodos | Parcial | Acceso SSH restringido, inventario de utilidades pendiente |
 | 8.19 | Instalacion de software en sistemas en produccion | Si | Control de despliegues en nodos de produccion (R-18) | Parcial | Gate local de calidad antes de desplegar; sin revision por pares ni aprobacion independiente |
-| 8.20 | Seguridad de redes | Si | Proteccion de comunicaciones entre nodos BFT y API (R-03, R-29) | Parcial | Verificacion de firma en gossip; TLS y mTLS soportados en codigo |
-| 8.21 | Seguridad de servicios de red | Si | Proteccion de servicios de red expuestos | Implementado | Rate limiting, CORS restrictivo |
+| 8.20 | Seguridad de redes | Si | Proteccion de comunicaciones entre nodos BFT y API (R-03, R-29) | Parcial | Verificacion de firma de anuncios de peers y de bloques; TLS y mTLS soportados en codigo |
+| 8.21 | Seguridad de servicios de red | Si | Proteccion de servicios de red expuestos | Parcial | Rate limiting; CORS configurable via `CORS_ALLOWED_ORIGINS` |
 | 8.22 | Segregacion de redes | Si | Separacion entre red P2P interna y API publica (R-03) | Parcial | Puertos separados para API y P2P |
 | 8.23 | Filtrado web | No | El PSC no proporciona acceso web a usuarios internos desde sus servidores | N/A | Servidores sin navegador, solo API |
 | 8.24 | Uso de criptografia | Si | Algoritmos criptograficos para firma, cifrado y hashing (R-01, R-02, R-10, OS-01, OS-07) | Implementado | ML-DSA-65 (FIPS 204) para FEA, Ed25519 para FES, SHA-256, TLS, pqc_crypto_module |
 | 8.25 | Ciclo de vida de desarrollo seguro | Si | Desarrollo seguro del software del PSC (R-15, R-18, R-32, OS-09) | Parcial | Gate local con fmt/clippy/test y crypto_boundary; sin revision por pares |
-| 8.26 | Requisitos de seguridad de aplicaciones | Si | Validacion de entradas, rate limiting, manejo de errores (R-04) | Implementado | Middleware de validacion, rate limiting (RPS/RPM/RPH), ApiResponse con trace ID |
+| 8.26 | Requisitos de seguridad de aplicaciones | Si | Validacion de entradas, rate limiting, manejo de errores (R-04) | Implementado | Middleware de validacion, rate limiting (`RATE_LIMIT_PER_SECOND`/`_PER_MINUTE`/`_PER_HOUR`), ApiResponse con trace ID |
 | 8.27 | Principios de ingenieria y arquitectura de sistemas seguros | Si | Arquitectura de seguridad del PSC | Implementado | Defensa en profundidad, modulo criptografico centralizado, crypto_boundary |
-| 8.28 | Codificacion segura | Si | Practicas de codificacion segura en Rust (R-13, R-32) | Implementado | Rust memory safety, clippy -D warnings, no unsafe en modulo de firma |
+| 8.28 | Codificacion segura | Si | Practicas de codificacion segura en Rust (R-13, R-32) | Implementado | Rust memory safety, clippy -D warnings, sin unsafe en `src/identity/signing.rs`; el modulo criptografico usa unsafe acotado para FFI y mlock |
 | 8.29 | Pruebas de seguridad en desarrollo y aceptacion | Si | Verificacion de seguridad antes de despliegue (R-32) | Parcial | Tests unitarios y de integracion, campanas adversariales internas; sin prueba de penetracion de terceros |
 | 8.30 | Desarrollo externalizado | No | Todo el desarrollo es interno | N/A | Repositorio goya-ledger bajo control interno |
 | 8.31 | Separacion de ambientes de desarrollo, prueba y produccion | Si | Aislamiento entre ambientes (R-18) | Implementado | RUST_BC_ENV, Docker Compose por ambiente |
@@ -499,8 +501,8 @@ No se ha realizado ninguna ceremonia de claves de CA raiz ni de reparto M-de-N, 
 |----|-------|-----------|-----------|--------------------|--------------------|
 | K-01 | Clave privada CA raiz | ML-DSA-65 (FIPS 204) | Firma de certificado CA intermedia, firma de CRL raiz | No generada (sin ceremonia) | AC-01 |
 | K-02 | Clave privada CA intermedia | ML-DSA-65 (FIPS 204) | Firma de certificados FEA de suscriptores, firma de CRL | No en uso: no opera una CA (sin HSM) | AC-02 |
-| K-03 | Clave privada TSA | ML-DSA-65 (FIPS 204) | Firma de sellos de tiempo RFC 3161 | Critica (sin HSM) | AC-03 |
-| K-04 | Clave privada OCSP | ML-DSA-65 (FIPS 204) | Firma de respuestas OCSP | Critica (sin HSM) | AC-04 |
+| K-03 | Clave privada TSA | ML-DSA-65 (FIPS 204) | Firma de sellos de tiempo RFC 3161; hoy es la clave de firma del nodo, sin clave dedicada | Critica (sin HSM) | AC-03 |
+| K-04 | Clave privada OCSP | ML-DSA-65 (FIPS 204) | Firma de respuestas OCSP; hoy es la clave de firma del nodo, sin clave dedicada | Critica (sin HSM) | AC-04 |
 | K-05 | Claves de suscriptores FEA | ML-DSA-65 (FIPS 204) | Firma electronica avanzada | Alta (generadas en cliente) | AC-05 |
 | K-06 | Claves de suscriptores FES | Ed25519 (FIPS 186-5) | Firma electronica simple | Media (generadas en cliente) | AC-05 |
 | K-07 | Claves OID4VCI | ES256 (ECDSA P-256) | Firma de tokens OAuth 2.0 para emision de credenciales verificables | Alta | N/A |
@@ -568,7 +570,7 @@ No se ha realizado ninguna ceremonia M-de-N: no existen fragmentos, custodios ni
 
 | Evento | Procedimiento | Verificacion |
 |--------|---------------|-------------|
-| Rotacion de clave operativa | Zeroizacion de clave anterior en memoria (sobrescritura con ceros) | Log de auditoria registra evento de zeroizacion |
+| Rotacion de clave operativa | Zeroizacion de clave anterior en memoria (sobrescritura con ceros) | Sin registro automatico |
 | Desmantelamiento de nodo | Zeroizacion de todas las claves en memoria + destruccion de volumenes persistentes | Verificacion por el operador |
 | Compromiso de clave | Procedimiento de emergencia PS03 seccion 6.3: revocacion inmediata + destruccion de clave comprometida | Log de auditoria + informe a Entidad Acreditadora |
 | Zeroizacion en software | pqc_crypto_module implementa zeroize trait sobre buffers de clave | Verificado por test unitario |
@@ -620,17 +622,17 @@ Hoy no opera una CA: no se han generado claves de CA y no se emiten certificados
 |-----------|-------|-----------|
 | SLA de disponibilidad | No existe | Consenso BFT con tolerancia a fallas (f en 3f+1); 4 validadores toleran 1 falla |
 | Monitoreo | Cada hora | Sonda de notarizacion con verificacion fuera de linea del recibo; latido de salud con alarmas |
-| Proteccion DDoS | Rate limiting | RATE_LIMIT_RPS, RPM, RPH configurables |
+| Proteccion DDoS | Rate limiting | RATE_LIMIT_PER_SECOND, RATE_LIMIT_PER_MINUTE, RATE_LIMIT_PER_HOUR configurables |
 
 ### 10.4 Integridad
 
 | Mecanismo | Descripcion |
 |-----------|-------------|
-| Firma criptografica de CRL | Cada CRL firmada con clave CA (ML-DSA-65), verificable por terceros |
-| Firma de respuestas OCSP | Cada respuesta OCSP firmada con clave OCSP (ML-DSA-65) |
+| Firma criptografica de CRL | La CRL DER se firma con la clave de la CA TLS configurada |
+| Firma de respuestas OCSP | Respuestas OCSP firmadas con la clave de firma del nodo (ML-DSA-65 por defecto) |
 | Inmutabilidad blockchain | Certificados almacenados en bloques con hash SHA-256 encadenado |
 | Consenso BFT | Tolerancia a nodos bizantinos previene alteracion unilateral |
-| Verificacion de firma en gossip | Mensajes P2P firmados y verificados antes de procesamiento |
+| Verificacion de firma en gossip | Anuncios de peers y bloques verificados contra claves de validadores confiables |
 
 ---
 
@@ -657,7 +659,7 @@ Con un unico operador no existe separacion de accesos por rol. Objetivo futuro: 
 
 El acceso se implementa mediante:
 
-- ACL por endpoint (`enforce_acl`).
+- ACL en rutas administrativas y de escritura (`enforce_acl`).
 - Registro de solicitudes HTTP en el log de auditoria.
 
 ### 11.3 Cifrado
@@ -698,10 +700,10 @@ Hoy solo operan una sonda horaria que notariza un valor de prueba y verifica el 
 | Metrica | Fuente | Frecuencia | Responsable | Umbral de alerta |
 |---------|--------|------------|-------------|------------------|
 | Disponibilidad de servicios CA, TSA, OCSP (OS-02) | Latido de salud, sonda horaria | Continua | Operador | Alarma de latido |
-| Desviacion temporal TSA vs UTC (OS-03) | Fuente de tiempo NTP de la TSA | Cada solicitud TSA | Automatico | > 500ms |
+| Desviacion temporal TSA vs UTC (OS-03) | Estado de sincronizacion NTP comprobado al arrancar el nodo | Cada solicitud TSA | Automatico | > 5 s |
 | Incidentes de compromiso de clave (OS-01) | Registro de incidentes | Continua | Operador | Cualquier incidente |
 | Emisiones fuera de flujo RA (OS-08) | Log de auditoria, revision cruzada | Semanal | Operador | Cualquier emision |
-| CVE criticas sin parche > 30 dias (OS-09) | cargo-audit | Semanal | Operador | Cualquier CVE |
+| CVE criticas sin parche > 30 dias (OS-09) | cargo-audit | Manual, en el gate completo | Operador | Cualquier CVE |
 | Tasa de error en verificacion de identidad (OS-04) | Revision cruzada de aprobaciones RA | Mensual | Operador | > 0.5% |
 | Porcentaje de FEA con ML-DSA-65 (OS-07) | Registro de certificados emitidos | Mensual | Operador | < 100% |
 | Fuga de datos personales (OS-06) | Registro de incidentes | Continua | Operador | Cualquier incidente |
