@@ -72,7 +72,7 @@ All configuration is via environment variables. No config files needed.
 |----------|---------|-------------|
 | `RUST_BC_ENV` | — | Set to `production` to enforce TLS |
 | `ACL_MODE` | `permissive` | `strict` (deny without mTLS identity) or `permissive` (log-only) |
-| `CORS_ALLOWED_ORIGINS` | `*` | Comma-separated allowed origins (e.g. `https://app.example.com,https://admin.example.com`) |
+| `CORS_ALLOWED_ORIGINS` | `DEFAULT_ALLOWED_ORIGINS` in `src/api/cors.rs` | Comma-separated allowed origins (e.g. `https://app.example.com,https://admin.example.com`) |
 
 ### Production Security Requirements
 
