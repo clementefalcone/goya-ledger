@@ -8,8 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Default retention period: 7 years in seconds (Chile, ETSI TS 102 042).
-pub const DEFAULT_RETENTION_SECS: u64 = 7 * 365 * 24 * 3600;
+pub const DEFAULT_RETENTION_SECS: u64 = 365 * 24 * 3600;
 
 /// UAE retention period: 15 years in seconds (Federal Decree-Law 46/2021 Art. 10).
 pub const UAE_RETENTION_SECS: u64 = 15 * 365 * 24 * 3600;
@@ -31,8 +30,8 @@ impl Default for AuditRetentionPolicy {
     fn default() -> Self {
         Self {
             min_retention_secs: DEFAULT_RETENTION_SECS,
-            max_retention_secs: 0,
-            auto_purge_enabled: false,
+            max_retention_secs: DEFAULT_RETENTION_SECS,
+            auto_purge_enabled: true,
         }
     }
 }
@@ -57,10 +56,7 @@ impl AuditRetentionPolicy {
 
     /// Check if an entry is eligible for purge (older than max_retention).
     pub fn is_purgeable(&self, entry_timestamp_secs: u64, now_secs: u64) -> bool {
-        if self.max_retention_secs == 0 {
-            return false;
-        }
-        if now_secs < entry_timestamp_secs {
+        if self.max_retention_secs == 0 || self.is_retained(entry_timestamp_secs, now_secs) {
             return false;
         }
         let age = now_secs - entry_timestamp_secs;
@@ -124,11 +120,28 @@ mod tests {
     }
 
     #[test]
-    fn default_retention_is_7_years() {
+    fn default_policy_purges_after_one_year() {
         let policy = AuditRetentionPolicy::default();
-        assert_eq!(policy.min_retention_secs, 7 * 365 * 24 * 3600);
-        assert_eq!(policy.max_retention_secs, 0);
-        assert!(!policy.auto_purge_enabled);
+        assert_eq!(policy.min_retention_secs, 31_536_000);
+        assert_eq!(policy.max_retention_secs, 31_536_000);
+        assert!(policy.min_retention_secs <= policy.max_retention_secs);
+        assert!(policy.auto_purge_enabled);
+        let now = 1_700_000_000;
+        assert!(policy.is_purgeable(now - 31_536_001, now));
+        assert!(!policy.is_purgeable(now - 31_536_000, now));
+        assert!(!policy.is_purgeable(now - 3600, now));
+    }
+
+    #[test]
+    fn purge_never_removes_entries_inside_min_retention() {
+        let policy = AuditRetentionPolicy {
+            min_retention_secs: 3 * 365 * 24 * 3600,
+            max_retention_secs: 365 * 24 * 3600,
+            auto_purge_enabled: true,
+        };
+        let now = 1_700_000_000;
+        assert!(!policy.is_purgeable(now - 2 * 365 * 24 * 3600, now));
+        assert!(policy.is_purgeable(now - 4 * 365 * 24 * 3600, now));
     }
 
     #[test]
@@ -169,7 +182,10 @@ mod tests {
 
     #[test]
     fn not_purgeable_when_max_is_zero() {
-        let policy = AuditRetentionPolicy::default();
+        let policy = AuditRetentionPolicy {
+            max_retention_secs: 0,
+            ..Default::default()
+        };
         assert!(!policy.is_purgeable(0, 2_000_000_000));
     }
 

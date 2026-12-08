@@ -3058,4 +3058,50 @@ mod tests {
         let purged = AuditStore::purge_expired(&store, &policy, 2_000_000_000).unwrap();
         assert_eq!(purged, 0);
     }
+
+    #[tokio::test]
+    async fn default_policy_task_purges_rocksdb_log_older_than_a_year_at_start() {
+        use crate::audit::{AuditAction, AuditEntry, AuditStore};
+        let (store, _dir) = tmp_store();
+        let entry_aged = |days: i64, trace: &str| AuditEntry {
+            timestamp: (chrono::Utc::now() - chrono::Duration::days(days)).to_rfc3339(),
+            action: AuditAction::HttpRequest,
+            method: "GET".to_string(),
+            path: format!("/{trace}"),
+            org_id: String::new(),
+            source_ip: "127.0.0.1".to_string(),
+            status_code: 200,
+            trace_id: trace.to_string(),
+            duration_ms: 0,
+            metadata: None,
+            previous_hash: String::new(),
+            entry_hash: String::new(),
+        };
+        store.append(&entry_aged(366, "older-than-a-year")).unwrap();
+        store
+            .append(&entry_aged(364, "younger-than-a-year"))
+            .unwrap();
+        store.append(&entry_aged(0, "today")).unwrap();
+        let store: std::sync::Arc<dyn AuditStore> = std::sync::Arc::new(store);
+
+        let handle = crate::audit::spawn_auto_purge_task(
+            store.clone(),
+            crate::audit_retention::AuditRetentionPolicy::default(),
+            std::time::Duration::from_secs(24 * 3600),
+            std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        );
+        let mut remaining = Vec::new();
+        for _ in 0..100 {
+            remaining = store.query(None, None, None, None, 100).unwrap();
+            if remaining.len() == 2 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        handle.abort();
+
+        let mut kept: Vec<_> = remaining.iter().map(|e| e.trace_id.as_str()).collect();
+        kept.sort_unstable();
+        assert_eq!(kept, ["today", "younger-than-a-year"]);
+    }
 }
