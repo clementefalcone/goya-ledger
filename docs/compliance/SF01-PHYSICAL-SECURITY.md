@@ -64,7 +64,7 @@ La infraestructura se organiza en tres niveles (tiers) con requisitos de segurid
 
 | Nivel | Descripcion | Ubicacion | Componentes |
 |-------|-------------|-----------|-------------|
-| **Nivel 1 -- Alta seguridad** | Boveda offline para CA raiz y material criptografico | Instalacion fisica controlada (caja de seguridad bancaria o boveda dedicada) | HSM, llaves raiz, equipos de ceremonia, shares de recuperacion |
+| **Nivel 1 -- Alta seguridad** | Boveda offline para CA raiz y material criptografico | Instalacion fisica controlada (caja de seguridad bancaria o boveda dedicada) | HSM, llaves raiz, equipos de ceremonia |
 | **Nivel 2 -- Operativo** | Infraestructura de produccion para CA intermedia, TSA, OCSP, RA | Fly.io datacenter IAD (Ashburn, Virginia) | Nodos BFT, almacenamiento RocksDB, red P2P, API publica |
 | **Nivel 3 -- Soporte** | Estaciones de administracion, desarrollo, monitoreo | Oficinas del equipo operativo | Estaciones de trabajo, consolas de administracion, entornos de staging |
 
@@ -100,7 +100,7 @@ La siguiente tabla mapea cada control de ISO/IEC 27002:2022 seccion 7 a su imple
 | 7.6 | Trabajo en areas seguras | Si | COM | Nivel 2: politica del datacenter (sin dispositivos fotograficos, supervision de visitantes). Nivel 1: regla de dos personas, prohibicion de dispositivos electronicos personales, testigos en ceremonias. | Politica de areas restringidas; actas de ceremonia |
 | 7.7 | Escritorio limpio y pantalla limpia | Si | GL | Nivel 3: politica de escritorio limpio. Bloqueo automatico de pantalla a 5 minutos. No se almacena material criptografico en estaciones de trabajo. | Politica interna; configuracion de screensaver; auditorias periodicas |
 | 7.8 | Ubicacion y proteccion de equipos | Si | PP (Nivel 2), GL (Nivel 1) | Nivel 2: racks en datacenter con control ambiental (18-27C, 40-60% HR). Nivel 1: HSM en boveda con condiciones controladas. | Reportes ambientales del datacenter; registro de condiciones de boveda |
-| 7.9 | Seguridad de activos fuera de las instalaciones | Si | GL | Medios de respaldo cifrados (AES-256) durante transporte. Shares de recuperacion distribuidos geograficamente. Equipos de ceremonia transportados en contenedores de seguridad con sellos anti-tamper. | Procedimiento de transporte; registro de sellos; cifrado verificable |
+| 7.9 | Seguridad de activos fuera de las instalaciones | Si | GL | Medios de respaldo cifrados (AES-256) durante transporte. Equipos de ceremonia transportados en contenedores de seguridad con sellos anti-tamper. | Procedimiento de transporte; registro de sellos; cifrado verificable |
 | 7.10 | Medios de almacenamiento | Si | GL | Cifrado en reposo para todos los medios. Destruccion segura (NIST SP 800-88) al fin de vida. Inventario mensual de medios con material criptografico. | Inventario de medios; certificados de destruccion; politica de cifrado |
 | 7.11 | Servicios de soporte (utilidades) | Si | PP (Nivel 2), GL (Nivel 1) | Nivel 2: datacenter con UPS + generador diesel, alimentacion electrica redundante, enlaces de red redundantes. Nivel 1: boveda independiente de servicios continuos (acceso puntual para ceremonias). | SLA del datacenter; especificaciones de redundancia electrica |
 | 7.12 | Seguridad del cableado | Si | PP (Nivel 2) | Nivel 2: cableado estructurado en datacenter (piso elevado o bandejas aereas), puertos no utilizados deshabilitados. Nivel 1: no aplica (equipos air-gapped). | Diagrama de cableado del datacenter; configuracion de puertos |
@@ -180,7 +180,7 @@ La CA raiz opera exclusivamente offline. El material criptografico raiz se almac
 | **Control de acceso** | Llave fisica + combinacion numerica, acceso dual obligatorio |
 | **Registro** | Bitacora firmada por ambos custodios en cada acceso |
 | **CCTV** | Camara sobre la boveda con retencion minima 1 ano |
-| **Contenido** | HSM con llaves raiz, shares de recuperacion (M-of-N), equipos de ceremonia |
+| **Contenido** | HSM con llaves raiz, equipos de ceremonia |
 | **Conectividad** | Ninguna (air-gapped) |
 | **Dispositivos electronicos** | Prohibidos dentro de la boveda excepto equipos de ceremonia dedicados |
 
@@ -208,15 +208,9 @@ Cada acceso a la boveda de llaves raiz sigue un protocolo ceremonial:
 
 La lista de custodios se revisa semestralmente. La revocacion de acceso se ejecuta dentro de 24 horas ante cambio de rol o desvinculacion.
 
-### 6.4 Shares de recuperacion
+### 6.4 Secreto de recuperacion del vault
 
-Los shares de recuperacion del `VAULT_RECOVERY_SECRET` se distribuyen bajo esquema M-of-N:
-
-- **N total:** Minimo 5 shares.
-- **M umbral:** Minimo 3 para reconstruccion.
-- **Distribucion geografica:** Cada share en ubicacion fisica distinta.
-- **Custodia individual:** Un share por custodio, sin duplicacion.
-- **Cifrado individual:** Cada share cifrado con la llave personal del custodio.
+El secreto de recuperacion del vault (`VAULT_RECOVERY_SECRET`) era un secreto en texto plano en la configuracion de un nodo, sin HSM ni reparto M-de-N. Esta en retiro: desde diciembre de 2026 ningun codigo lo usa.
 
 ---
 
@@ -337,7 +331,6 @@ El mantenimiento de hardware en Nivel 2 es responsabilidad del proveedor cloud c
 ### 10.1 Material criptografico (Nivel 1)
 
 - **HSM al fin de vida:** Zeroizacion del material criptografico seguida de destruccion fisica supervisada. Acta notarial con numero de serie, fecha y testigos.
-- **Medios con shares de recuperacion:** Destruccion fisica (trituracion) con certificado de destruccion.
 - **Equipos de ceremonia:** Borrado seguro (NIST SP 800-88 Rev.1, metodo Clear o Purge) antes de reutilizacion o destruccion.
 
 ### 10.2 Infraestructura cloud (Nivel 2)
@@ -360,7 +353,7 @@ Los riesgos identificados en PS01 (Plan de Gestion de Riesgos) con componente de
 | Riesgo PS01 | Categoria | Control SF01 | Seccion |
 |-------------|-----------|--------------|---------|
 | R-PHYS-01: Acceso no autorizado a instalaciones | Acceso fisico | Controles 7.1, 7.2, 7.6; ceremonia de acceso | 4.1, 6.2, 8 |
-| R-PHYS-02: Perdida de material criptografico | Proteccion de activos | Boveda offline, shares M-of-N | 6 |
+| R-PHYS-02: Perdida de material criptografico | Proteccion de activos | Boveda offline | 6 |
 | R-PHYS-03: Desastre natural (incendio, inundacion, sismo) | Continuidad | Controles 7.5; proteccion por nivel | 7 |
 | R-PHYS-04: Falla de suministro electrico | Disponibilidad | Control 7.11; redundancia del datacenter | 4.1 (7.11), 7.4 |
 | R-PHYS-05: Falla de telecomunicaciones | Disponibilidad | Redundancia de red del datacenter | 7.5 |

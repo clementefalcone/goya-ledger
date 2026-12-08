@@ -198,7 +198,7 @@ Ante la indisponibilidad del cluster completo, se dispone de las siguientes estr
 - El modulo criptografico (`crates/pqc_crypto_module/`) encapsula todas las operaciones de firma (Ed25519, ML-DSA-65) y hashing (SHA-256).
 - En produccion (`RUST_BC_ENV=production`), se requiere `TLS_CERT_PATH` y `TLS_KEY_PATH`.
 - Las billeteras de identidad se almacenan como JSON cifrado (DID como clave, JSON de billetera cifrado como valor).
-- El secreto de recuperacion del vault (`VAULT_RECOVERY_SECRET`) se custodia conforme al procedimiento de gestion de secretos.
+- El secreto de recuperacion del vault (`VAULT_RECOVERY_SECRET`) era un secreto en texto plano en la configuracion de un nodo, sin HSM ni reparto M-de-N. Esta en retiro: desde diciembre de 2026 ningun codigo lo usa.
 
 ---
 
@@ -314,7 +314,6 @@ docker volume create sandbox-data
 # 3. Restaurar claves criptograficas desde custodia segura
 #    - Claves TLS del nodo
 #    - Claves de firma del PSC (Ed25519 / ML-DSA-65)
-#    - VAULT_RECOVERY_SECRET
 #    Estas claves NO forman parte del backup de datos RocksDB
 #    y se custodian por separado.
 

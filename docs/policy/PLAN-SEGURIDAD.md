@@ -297,7 +297,7 @@ Todo cambio en el codigo fuente pasa por:
 
 - Respaldo diario de RocksDB con cifrado.
 - Respaldo de configuracion HSM (`HsmSigningProvider::backup_info()`).
-- La variable `VAULT_RECOVERY_SECRET` almacena el secreto de recuperacion del vault.
+- El secreto de recuperacion del vault (`VAULT_RECOVERY_SECRET`) era un secreto en texto plano en la configuracion de un nodo, sin HSM ni reparto M-de-N. Esta en retiro: desde diciembre de 2026 ningun codigo lo usa.
 - Procedimiento de recuperacion documentado en `docs/compliance/BUSINESS-CONTINUITY-DR.md`.
 
 ---
@@ -537,7 +537,7 @@ El plan detallado se encuentra en `docs/compliance/BUSINESS-CONTINUITY-DR.md`. L
 
 - Respaldo cifrado del HSM en sitio alterno geograficamente separado.
 - Procedimiento de recuperacion de claves documentado y probado semestralmente.
-- Secreto de recuperacion almacenado via `VAULT_RECOVERY_SECRET`.
+- El secreto de recuperacion del vault (`VAULT_RECOVERY_SECRET`) era un secreto en texto plano en la configuracion de un nodo, sin HSM ni reparto M-de-N. Esta en retiro: desde diciembre de 2026 ningun codigo lo usa.
 
 #### 11.1.4. Servicios de validacion
 
@@ -649,7 +649,7 @@ Cada revision se documenta con numero de version, fecha y aprobacion del Comite 
 | `RATE_LIMIT_RPS` | Limite de solicitudes por segundo | Segun capacidad |
 | `RATE_LIMIT_RPM` | Limite de solicitudes por minuto | Segun capacidad |
 | `RATE_LIMIT_RPH` | Limite de solicitudes por hora | Segun capacidad |
-| `VAULT_RECOVERY_SECRET` | Secreto de recuperacion del vault | Almacenado en HSM |
+| `VAULT_RECOVERY_SECRET` | Secreto de recuperacion del vault, en retiro (ningun codigo lo usa) | Texto plano en la configuracion del nodo; sin HSM ni reparto M-de-N |
 | `NETWORK_ID` | Identificador de red | Unico por entorno |
 
 ## Anexo C — Glosario

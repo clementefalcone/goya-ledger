@@ -649,7 +649,7 @@ Antes de habilitar nodos en nuevas jurisdicciones, se realizara una Evaluacion d
 
 - **HSM**: Soporte para modulos de seguridad de hardware (`src/identity/hsm.rs`) para almacenamiento de claves de CA.
 - **Ceremonia de claves**: Procedimiento documentado en `docs/policy/PROCEDIMIENTO-CEREMONIA-CLAVES.md`.
-- **Recuperacion**: Mecanismo de recuperacion de vault configurado por `VAULT_RECOVERY_SECRET`.
+- **Recuperacion**: El secreto de recuperacion del vault (`VAULT_RECOVERY_SECRET`) era un secreto en texto plano en la configuracion de un nodo, sin HSM ni reparto M-de-N. Esta en retiro: desde diciembre de 2026 ningun codigo lo usa.
 
 ### 11.2 Medidas organizativas
 

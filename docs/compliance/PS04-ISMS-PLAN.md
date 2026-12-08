@@ -605,7 +605,6 @@ Este seccion detalla el plan de gestion del ciclo de vida de las claves criptogr
   5. Los fragmentos se almacenan en ubicaciones fisicas independientes con control de acceso registrado.
   6. La recombinacion requiere la presencia fisica de M custodios con sus fragmentos.
 - **Verificacion:** Simulacro anual de recombinacion con fragmentos de prueba (no la clave real).
-- **Referencia:** VAULT_RECOVERY_SECRET para el mecanismo tecnico.
 
 #### 9.4.2 Claves operativas (K-02, K-03, K-04)
 
