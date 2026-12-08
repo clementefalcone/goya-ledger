@@ -1,9 +1,8 @@
 use actix_web::http::Method;
 
-pub const DEFAULT_ALLOWED_ORIGINS: [&str; 3] = [
+pub const DEFAULT_ALLOWED_ORIGINS: [&str; 2] = [
     "https://wallet.mysaturnus.com",
     "https://research.mysaturnus.com",
-    "https://server1.useremotion.com",
 ];
 
 fn default_allowed_origins() -> Vec<String> {
