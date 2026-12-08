@@ -1,5 +1,18 @@
 use actix_web::http::Method;
 
+pub const DEFAULT_ALLOWED_ORIGINS: [&str; 3] = [
+    "https://wallet.mysaturnus.com",
+    "https://research.mysaturnus.com",
+    "https://server1.useremotion.com",
+];
+
+fn default_allowed_origins() -> Vec<String> {
+    DEFAULT_ALLOWED_ORIGINS
+        .iter()
+        .map(|o| o.to_string())
+        .collect()
+}
+
 /// CORS policy configuration
 #[allow(dead_code)] // Fields used via builder methods
 #[derive(Clone, Debug)]
@@ -21,7 +34,7 @@ pub struct CorsPolicy {
 impl Default for CorsPolicy {
     fn default() -> Self {
         Self {
-            allowed_origins: vec!["*".to_string()],
+            allowed_origins: default_allowed_origins(),
             allowed_methods: vec![
                 Method::GET,
                 Method::POST,
@@ -57,7 +70,7 @@ impl CorsPolicy {
 
     /// Build CORS policy from environment variables.
     ///
-    /// - `CORS_ALLOWED_ORIGINS`: comma-separated list of origins (default: `"*"`)
+    /// - `CORS_ALLOWED_ORIGINS`: comma-separated list of origins (default: `DEFAULT_ALLOWED_ORIGINS`)
     /// - Logs a warning in production (`RUST_BC_ENV=production`) if wildcard is used.
     pub fn from_env() -> Self {
         let origins: Vec<String> = std::env::var("CORS_ALLOWED_ORIGINS")
@@ -67,7 +80,7 @@ impl CorsPolicy {
                     .filter(|o| !o.is_empty())
                     .collect()
             })
-            .unwrap_or_else(|_| vec!["*".to_string()]);
+            .unwrap_or_else(|_| default_allowed_origins());
 
         let env_mode = std::env::var("RUST_BC_ENV").unwrap_or_default();
         if env_mode == "production" && origins.contains(&"*".to_string()) {
@@ -197,7 +210,9 @@ mod tests {
     #[test]
     fn test_cors_policy_default() {
         let policy = CorsPolicy::default();
-        assert!(policy.allowed_origins.contains(&"*".to_string()));
+        assert!(!policy.allowed_origins.contains(&"*".to_string()));
+        assert!(policy.is_origin_allowed("https://wallet.mysaturnus.com"));
+        assert!(!policy.is_origin_allowed("https://other.com"));
         assert!(policy.allowed_methods.contains(&Method::GET));
         assert!(policy.allowed_methods.contains(&Method::POST));
         assert!(!policy.allow_credentials);
@@ -218,7 +233,7 @@ mod tests {
 
     #[test]
     fn test_cors_wildcard_origin() {
-        let policy = CorsPolicy::default();
+        let policy = CorsPolicy::new().with_origins(vec!["*".to_string()]);
         assert!(policy.is_origin_allowed("https://example.com"));
         assert!(policy.is_origin_allowed("https://other.com"));
         assert!(policy.is_origin_allowed("*"));
@@ -238,7 +253,7 @@ mod tests {
 
     #[test]
     fn test_build_cors_headers_wildcard() {
-        let policy = CorsPolicy::default();
+        let policy = CorsPolicy::new().with_origins(vec!["*".to_string()]);
         let headers = policy.build_headers("https://example.com");
 
         assert!(headers
@@ -330,9 +345,9 @@ mod tests {
         assert!(policy.is_origin_allowed("https://admin.example.com"));
         assert!(!policy.is_origin_allowed("https://evil.com"));
 
-        // Test default (wildcard) when env var is absent.
         std::env::remove_var("CORS_ALLOWED_ORIGINS");
         let policy = CorsPolicy::from_env();
-        assert!(policy.is_origin_allowed("https://anything.com"));
+        assert!(policy.is_origin_allowed("https://research.mysaturnus.com"));
+        assert!(!policy.is_origin_allowed("https://anything.com"));
     }
 }
