@@ -391,6 +391,7 @@ El sistema implementa los siete principios fundacionales de Privacy by Design (C
 | R-08 | Acceso de autoridades extranjeras a datos de suscriptores chilenos | Baja | Alto | **Medio** |
 | R-09 | Perdida de disponibilidad de datos de auditoria por fallo del almacenamiento | Baja | Medio | **Bajo** |
 | R-10 | Uso de computacion cuantica futura para romper firmas Ed25519 | Muy baja (horizonte 10+ anos) | Critico | **Medio** |
+| R-13 | Uso de una credencial de la billetera por un tercero o cuando ya no deberia valer: credenciales sin vencimiento, al portador, sin prueba de posesion y sin revocacion | Media | Alto | **Alto** |
 
 #### 7.4.2 Analisis detallado de riesgos criticos
 
@@ -428,13 +429,14 @@ El riesgo residual se califica segun los controles que existen hoy. Un riesgo si
 | R-08 | Sin nombre ni RUT en cadena (solo DIDs, hashes y compromisos). Tres de los cuatro nodos y sus registros de auditoria, con DIDs en las rutas, estan alojados en un proveedor estadounidense | **Medio** |
 | R-09 | La cadena se replica en 4 validadores y se recupera por resincronizacion. El registro de auditoria es local a cada nodo: no se replica por consenso ni se respalda | **Bajo** |
 | R-10 | Los recibos de consenso llevan una firma ML-DSA y otra SLH-DSA; los DIDs pueden rotar a ML-DSA-65; el campo `signature_algorithm` identifica el algoritmo de cada estructura firmada. Las firmas Ed25519 historicas permanecen | **Bajo** |
+| R-13 | Hallazgos previos resueltos en diciembre de 2026 para las credenciales nuevas: vencen al ano de su emision; quedan ligadas a una clave del titular, que prueba su posesion al recibirlas y firma con ella al presentarlas; el titular puede revocarlas, lo que marca su indice en una lista de estado publica anclada en cadena y revoca su ancla; la gemela ML-DSA-65 comparte el indice y se revoca con ella. Controles pendientes: retiro de la clave con que se firmaron las credenciales del esquema anterior y revocacion por el emisor | **Medio** |
 
 ### 7.6 Resultado de la evaluacion
 
 Con los controles de hoy, el riesgo residual global del tratamiento **no es aceptable** para datos personales reales:
 
 - **R-03 (Compromiso de claves privadas)** y **R-12 (Abuso de privilegios)** quedan en **Alto**: no hay HSM ni segregacion de funciones, y un unico operador tiene acceso privilegiado a todos los nodos.
-- **R-02, R-05 y R-08** quedan en **Medio**; **R-06** queda en **Bajo**.
+- **R-02, R-05, R-08 y R-13** quedan en **Medio**; **R-06** queda en **Bajo**.
 
 Conforme al articulo 36 del GDPR, un riesgo residual alto exige consulta previa a la autoridad de control antes de tratar datos de residentes en la UE. Bajar R-03 y R-12 requiere los controles planificados (HSM, segregacion de funciones, auditoria independiente); ninguno se considera en esta calificacion hasta que exista.
 
@@ -752,7 +754,7 @@ No opera hoy: el modulo de RA fue retirado del codigo y el nodo no recopila dato
 | **Destinatarios** | Partes confiantes (verificadores); repositorios publicos de certificados |
 | **Transferencias internacionales** | Posible (ETSI TL, interoperabilidad europea) |
 | **Plazo de conservacion** | Vigencia del certificado + 7 anos |
-| **Medidas de seguridad** | Firma digital del emisor |
+| **Medidas de seguridad** | Firma ES256 del emisor con gemela ML-DSA-65; vencimiento a 1 ano; vinculo con la clave del titular; revocacion por el titular mediante lista de estado y ancla |
 | **Modulos del sistema** | `src/identity/sd_jwt.rs` |
 
 ### A.4 Actividad: Registro de auditoria
@@ -822,6 +824,7 @@ No opera hoy: el modulo de RA fue retirado del codigo y el nodo no recopila dato
 | R-10 | Computacion cuantica vs. Ed25519 | Muy baja | Critico | **Medio** |
 | R-11 | Error humano del oficial RA en proofing | Media | Alto | **Alto** |
 | R-12 | Abuso de privilegios por administrador | Baja | Critico | **Alto** |
+| R-13 | Uso de credenciales de billetera al portador o sin vigencia | Media | Alto | **Alto** |
 
 ### B.3 Matriz de riesgo residual (con los controles de hoy)
 
@@ -839,6 +842,7 @@ No opera hoy: el modulo de RA fue retirado del codigo y el nodo no recopila dato
 | R-10 | Computacion cuantica | Recibos ML-DSA + SLH-DSA; rotacion a ML-DSA-65 | **Bajo** |
 | R-11 | Error humano RA | No existe RA | **No aplica hoy** |
 | R-12 | Abuso de privilegios | Un unico operador sin segregacion ni auditoria independiente | **Alto** |
+| R-13 | Credenciales al portador o sin vigencia | Credenciales nuevas con vencimiento, vinculo al titular y revocacion por el titular; pendientes el retiro de la clave anterior y la revocacion por el emisor | **Medio** |
 
 ### B.4 Mapa de calor
 
@@ -847,7 +851,8 @@ No opera hoy: el modulo de RA fue retirado del codigo y el nodo no recopila dato
             +----------+-----------+-----------+-----------+
 Alta        |          | R-05      |           |           |
             +----------+-----------+-----------+-----------+
-Media       |          | R-06      | R-01,R-11 |           |
+Media       |          | R-06      | R-01,R-11,|           |
+            |          |           | R-13      |           |
             +----------+-----------+-----------+-----------+
 Baja        |          | R-09      | R-02,R-07,| R-03,R-12 |
             |          |           | R-08      |           |
