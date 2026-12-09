@@ -28,7 +28,7 @@ El plan cubre la totalidad de los sistemas, procesos y personal involucrados en:
 - La infraestructura de nodo blockchain basada en Rust/Actix-Web que sustenta la plataforma.
 - Los servicios de validacion de certificados (OCSP, CRL).
 - El almacenamiento y proteccion de claves criptograficas.
-- Los registros de auditoria con cadena de hash.
+- Los registros de auditoria.
 - Los servicios de identidad descentralizada (DID).
 
 ### 1.3. Exclusiones
@@ -57,8 +57,8 @@ Quedan fuera del alcance los sistemas de terceros conectados mediante el modulo 
 
 | Documento | Ubicacion |
 |---|---|
-| Politica de Certificacion (CP) | `docs/compliance/` — exportable via API |
-| Declaracion de Practicas de Certificacion (CPS) | `docs/compliance/` — exportable via API |
+| Politica de Certificacion (CP) | `docs/policy/CP.md`; la API publica la version generada desde `src/pki_policy.rs` |
+| Declaracion de Practicas de Certificacion (CPS) | `docs/policy/CPS.md`; la API publica la version generada desde `src/pki_policy.rs` |
 | Plan de Continuidad del Negocio | `docs/compliance/BUSINESS-CONTINUITY-DR.md` |
 | Plan de Respuesta a Incidentes | `docs/compliance/INCIDENT-RESPONSE-PLAN.md` |
 | Marco de Cumplimiento | `docs/compliance/COMPLIANCE-FRAMEWORK.md` |
@@ -89,7 +89,7 @@ No existe segregacion de funciones: el unico operador concentra la administracio
 | Activo | Clasificacion | Ubicacion | Responsable |
 |---|---|---|---|
 | Certificados de suscriptores | Publico | RocksDB (no se emiten hoy) | Operador |
-| Registros de auditoria (hash chain) | Confidencial | RocksDB | Operador |
+| Registros de auditoria | Confidencial | RocksDB | Operador |
 | Base de datos de identidades DID | Confidencial | RocksDB | Operador |
 
 #### 4.1.2. Activos de software
@@ -97,15 +97,15 @@ No existe segregacion de funciones: el unico operador concentra la administracio
 | Componente | Modulo | Funcion |
 |---|---|---|
 | Nodo blockchain | `src/main.rs`, `src/lib.rs` | Nucleo del sistema; API HTTP Actix-Web |
-| Modulo criptografico | `crates/pqc_crypto_module/` | Operaciones criptograficas; Ed25519, ML-DSA-65, RSA, SHA-256 |
+| Modulo criptografico | `crates/pqc_crypto_module/` | ML-DSA-65, SLH-DSA, ML-KEM, SHA3, AES-256-GCM; Ed25519 y SHA-256 como primitivas legacy |
 | Motor de firma | `src/signature/` | FES (Ed25519), FEA (ML-DSA-65 + biometria), CAdES, XAdES, PAdES |
-| Gestion de identidad | `src/identity/` | DID, claves, HSM PKCS#11, firma, RA, ZKP |
+| Gestion de identidad | `src/identity/` | DID, claves, HSM PKCS#11 (sin uso en produccion), firma, ZKP |
 | Sellado de tiempo | `src/tsa/` | TSA RFC 3161 con codificacion DER |
-| Control de acceso | `src/acl/` | ACL permisivo/estricto via `ACL_MODE` |
-| Auditoria | `src/audit.rs`, `src/audit_retention.rs` | Registro con hash chain, retencion 7 anos |
-| PKI | `src/pki_ceremony.rs`, `src/pki_lifecycle.rs`, `src/pki_policy.rs` | Ceremonia M-de-N, ciclo de vida, politicas |
+| Control de acceso | `src/acl/`, `src/api/errors.rs` | ACL permisivo/estricto via `ACL_MODE` |
+| Auditoria | `src/audit.rs`, `src/audit_retention.rs` | Registro de solicitudes HTTP; politica de retencion minima de 7 anos definida, sin purga en produccion |
+| PKI | `src/pki_ceremony.rs`, `src/pki_lifecycle.rs`, `src/pki_policy.rs` | Registro y validacion de ceremonias (participantes, pasos, umbral), sin reparto de claves; CRL y expiracion; politicas |
 | Almacenamiento | `src/storage/` | RocksDB |
-| Red P2P | `src/network/` | TLS mutuo, gossip, propagacion de bloques |
+| Red P2P | `src/network/` | TLS y TLS mutuo configurables, membresia, difusion de bloques |
 | Consenso | `src/consensus/` | DAG + HotStuff BFT + DPoS |
 | Forense | `src/forensic.rs` | Analisis forense digital |
 
@@ -170,8 +170,8 @@ En entorno de produccion (`RUST_BC_ENV=production`), las variables `TLS_CERT_PAT
 
 La red peer-to-peer (`src/network/`) utiliza:
 
-- Protocolo TCP con TLS.
-- Push-gossip para propagacion de bloques (`src/network/gossip.rs`).
+- Protocolo TCP, con TLS si se configura.
+- Membresia en `src/network/gossip.rs`; difusion de bloques en `src/network/mod.rs`.
 - Mensajeria tipada: `SubmitTransaction`, `OrderedBlock`, `StateRequest`, `StateResponse`.
 - Identificacion de nodos mediante DID derivado de la clave publica.
 
@@ -181,11 +181,11 @@ La API expuesta en `/api/v1` implementa:
 
 | Control | Configuracion |
 |---|---|
-| Rate limiting | Configurable via `RATE_LIMIT_RPS`, `RATE_LIMIT_RPM`, `RATE_LIMIT_RPH` |
+| Rate limiting | Configurable via `RATE_LIMIT_PER_SECOND`, `RATE_LIMIT_PER_MINUTE`, `RATE_LIMIT_PER_HOUR` |
 | CORS | Origenes permitidos via `CORS_ALLOWED_ORIGINS` |
 | Timeout | `HTTP_REQUEST_TIMEOUT_SECS` (configurable) |
-| Trazabilidad | Trace ID en cada respuesta (`ApiResponse<T>`) |
-| Envelope estandar | Todas las respuestas envueltas en `ApiResponse<T>` con trace ID |
+| Trazabilidad | Trace ID en las respuestas JSON (`ApiResponse<T>`) |
+| Envelope estandar | Las respuestas JSON usan `ApiResponse<T>` con trace ID |
 
 ### 7.2. Gestion de operaciones
 
@@ -195,12 +195,12 @@ La API expuesta en `/api/v1` implementa:
 |---|---|
 | Contenerizacion | Docker multi-nodo (`docker compose`) |
 | Automatizacion | Scripts de despliegue (`scripts/sandbox.sh`, `scripts/bcctl.sh`) |
-| E2E | 71 aserciones automatizadas (`scripts/e2e-test.sh`) |
-| Pre-commit | `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test --lib` |
+| E2E | Aserciones automatizadas en `scripts/e2e-test.sh` |
+| Pre-push | `cargo fmt --check`, `cargo clippy -- -D warnings`, `crypto_boundary`, `signed_route_coverage`, `cargo test --lib`, `cargo test --doc` |
 
 #### 7.2.2. Gestion de cambios
 
-Todo cambio en el codigo fuente pasa por:
+El gate previo a publicar un cambio (`.githooks/pre-push`) ejecuta:
 
 1. Suite de pruebas automatizadas.
 2. Validacion de frontera criptografica (`cargo test --test crypto_boundary`).
@@ -223,7 +223,7 @@ El sistema implementa control de acceso basado en dos modos, configurables media
 
 | Modo | Comportamiento | Uso |
 |---|---|---|
-| `permissive` | Permite operaciones por defecto; registra violaciones | Desarrollo y pruebas |
+| `permissive` | Permite las operaciones sin registrar las denegaciones | Desarrollo y pruebas |
 | `strict` | Deniega operaciones no expresamente autorizadas | Recomendado para produccion |
 
 La implementacion se encuentra en `src/acl/`:
@@ -233,7 +233,7 @@ La implementacion se encuentra en `src/acl/`:
 - `src/acl/provider.rs` — Proveedor de politicas.
 - `src/acl/resources.rs` — Definicion de recursos protegidos.
 
-La funcion `enforce_acl` se invoca en cada handler de la API para verificar autorizacion.
+La funcion `enforce_acl` protege las rutas administrativas y de escritura de canales, chaincode, organizaciones, datos privados, MSP, snapshots, oraculos, descubrimiento, red y bloques. Otras rutas de escritura exigen la firma del titular, comprobada por `tests/signed_route_coverage.rs`.
 
 ### 8.2. Autenticacion
 
@@ -261,7 +261,7 @@ No existe HSM en produccion. El repositorio incluye un proveedor HSM (`src/ident
 
 ### 9.1. Politica criptografica
 
-Toda operacion criptografica se canaliza exclusivamente a traves del modulo `crates/pqc_crypto_module/`, conforme al principio de frontera criptografica. Queda expresamente prohibido el uso directo de las bibliotecas `sha2`, `ed25519_dalek` u otras en el codigo fuente de `src/`. Esta restriccion se verifica automaticamente mediante `cargo test --test crypto_boundary`.
+Las operaciones criptograficas se canalizan a traves del modulo `crates/pqc_crypto_module/`, conforme al principio de frontera criptografica. El uso directo de bibliotecas como `sha2` o `ed25519_dalek` en `src/` esta prohibido, salvo RSA y ECDSA P-256 en `src/identity/signing.rs` y `src/signature/verify.rs`, que el test permite expresamente. Esta restriccion se verifica mediante `cargo test --test crypto_boundary`.
 
 ### 9.2. Algoritmos aprobados
 
@@ -269,14 +269,14 @@ Toda operacion criptografica se canaliza exclusivamente a traves del modulo `cra
 |---|---|---|---|
 | Ed25519 (RFC 8032) | Firma electronica simple (FES) | `crates/pqc_crypto_module/src/legacy.rs` | 64 bytes |
 | ML-DSA-65 (FIPS 204) | Firma electronica avanzada (FEA) — post-cuantico | `crates/pqc_crypto_module/src/mldsa.rs` | 3.309 bytes |
-| RSA-2048/4096 | Interoperabilidad con sistemas externos | `crates/pqc_crypto_module/` | Variable |
-| SHA-256 (FIPS 180-4) | Hashing para cadena de auditoria, Merkle proofs | `crates/pqc_crypto_module/src/hashing.rs` | 32 bytes |
-| AES-256-GCM | Cifrado de alias y respaldos de billetera | `crates/pqc_crypto_module/src/encrypt.rs` | N/A |
+| RSA-2048 | Interoperabilidad con sistemas externos | `src/identity/signing.rs` | Variable |
+| SHA-256 (FIPS 180-4) | Hashing legacy, Merkle proofs | `crates/pqc_crypto_module/src/legacy.rs` | 32 bytes |
+| AES-256-GCM | Disponible en el modulo; el nodo guarda alias y boveda ya cifrados por el cliente | `crates/pqc_crypto_module/src/encrypt.rs` | N/A |
 | ML-KEM (FIPS 203) | Encapsulacion de claves post-cuantica | `crates/pqc_crypto_module/src/mlkem.rs` | Variable |
 
 Las firmas se almacenan como `Vec<u8>` (no `[u8; 64]`) para soportar tanto Ed25519 (64 bytes) como ML-DSA-65 (3.309 bytes). La serializacion se realiza en hexadecimal via el modulo `vec_hex`.
 
-Todo struct firmado incluye el campo `signature_algorithm: SigningAlgorithm` con `#[serde(default)]` para garantizar la trazabilidad del algoritmo utilizado.
+La mayoria de los structs firmados incluye el campo `signature_algorithm: SigningAlgorithm` para identificar el algoritmo utilizado.
 
 ### 9.3. Formatos de firma electronica
 
@@ -286,40 +286,40 @@ Todo struct firmado incluye el campo `signature_algorithm: SigningAlgorithm` con
 | XAdES | ETSI EN 319 132 | `src/signature/xades.rs` |
 | PAdES | ETSI EN 319 142 | `src/signature/pades.rs`, `src/signature/pades_der.rs` |
 
-El modulo `src/signature/verify.rs` implementa el despachador unificado `verify_signature` y la funcion `validate_fes_fea` para validar el nivel de firma (simple vs. avanzada).
+El despachador unificado `verify_signature` (`src/signature/verify.rs`) y la funcion `validate_fes_fea` (`src/signature/mod.rs`) validan el nivel de firma (simple vs. avanzada).
 
 ### 9.4. Sellado de tiempo
 
 La Autoridad de Sellado de Tiempo implementa RFC 3161 con codificacion DER:
 
 - Modulo: `src/tsa/mod.rs` y `src/tsa/rfc3161_der.rs`.
-- NTP enforcement obligatorio para garantizar precision temporal.
-- Los sellos de tiempo se incluyen como atributos firmados en CAdES-T.
+- La TSA rechaza sellar si la sincronizacion NTP, comprobada al arrancar el nodo, no esta confirmada o supera 5 s de desviacion.
+- En CAdES-T el sello de tiempo se incluye como atributo no firmado (`timeStampToken`).
 
 ### 9.5. Autotests criptograficos
 
-El modulo criptografico ejecuta autotests al inicio (power-on self-tests) tomando FIPS 140-2 como referencia; el modulo no tiene validacion FIPS 140:
+El modulo criptografico incluye autotests tomando FIPS 140-2 como referencia; el nodo no los ejecuta al arrancar y el modulo no tiene validacion FIPS 140:
 
 - Modulo: `crates/pqc_crypto_module/src/self_tests.rs`.
 - Modo aprobado: `crates/pqc_crypto_module/src/approved_mode.rs`.
 - Generador de numeros aleatorios: `crates/pqc_crypto_module/src/rng.rs`.
-- Vectores de prueba CAVP NIST para SHA-256 y Ed25519 (RFC 8032).
+- Pruebas de respuesta conocida (KAT) de SHA3-256, ML-DSA-65, ML-KEM, SLH-DSA y del RNG.
 
 ### 9.6. Gestion del ciclo de vida de claves
 
 | Etapa | Control | Modulo |
 |---|---|---|
-| Generacion | Codigo de ceremonia M-de-N disponible; no se ha realizado ninguna ceremonia | `src/pki_ceremony.rs` |
+| Generacion | Codigo de registro de ceremonias disponible, sin reparto de claves; no se ha realizado ninguna ceremonia | `src/pki_ceremony.rs` |
 | Almacenamiento | Sin HSM en produccion; codigo de proveedor HSM sin uso | `src/identity/hsm.rs` |
-| Distribucion | Emision de certificados X.509 | `src/pki_lifecycle.rs` |
+| Distribucion | No se emiten certificados | -- |
 | Rotacion | Politica de vigencia definida en CP/CPS | `src/pki_policy.rs` |
-| Revocacion | CRL (RFC 5280) y OCSP (RFC 6960) | `src/pki_lifecycle.rs` |
+| Revocacion | CRL (RFC 5280) y OCSP (RFC 6960) | `src/pki_lifecycle.rs`, `src/msp/ocsp.rs` |
 
 La politica de claves (`src/pki_policy.rs`) define:
 
 - Vigencia maxima de certificados de suscriptor.
 - Vigencia de certificados de CA intermedia y raiz.
-- Algoritmos permitidos por nivel de firma.
+- Algoritmos y key usage por perfil.
 - Restricciones de uso de claves (key usage, extended key usage).
 
 ### 9.7. Firma dual y transicion post-cuantica
@@ -338,10 +338,7 @@ Referencia detallada: `docs/compliance/PQC-ENTERPRISE.md`.
 
 El sistema de auditoria (`src/audit.rs`) implementa:
 
-- **Cadena de hash**: Cada entrada (`AuditEntry`) contiene `previous_hash` y `entry_hash`, formando una cadena inmutable verificable.
-- **Verificacion de integridad**: `verify_audit_chain()` valida la integridad de toda la cadena.
-- **Sellado**: `AuditEntry::seal()` calcula el hash de la entrada enlazandola con la anterior.
-- **Verificacion individual**: `AuditEntry::verify()` comprueba la consistencia de una entrada.
+- **Registro por solicitud**: cada solicitud HTTP recibida por el nodo genera una entrada (`AuditEntry`) en el almacenamiento del nodo.
 
 #### 10.1.1. Eventos auditados
 
@@ -350,8 +347,7 @@ El enum `AuditAction` registra, entre otros:
 - `HttpRequest` — Toda solicitud HTTP recibida.
 - `BlockMined` — Bloque comprometido.
 - `WalletCreated` — Creacion de billetera.
-- `TokenTransfer`, `TokenStaked`, `TokenUnstaked` — Operaciones con tokens.
-- `ChaincodeInstalled`, `ChaincodeUpgraded` — Cambios en smart contracts.
+- `ChaincodeInstalled` — Instalacion de smart contracts.
 - `DidRegistered`, `DidRevoked` — Operaciones de identidad.
 
 #### 10.1.2. Campos de cada registro
@@ -453,7 +449,7 @@ Correspondencia entre los requisitos de la Ley 19.799 y el sistema (Goya Ledger 
 | Requisito | Implementacion |
 |---|---|
 | Art. 2 — Firma electronica simple | FES via Ed25519 (`src/signature/mod.rs`) |
-| Art. 2 — Firma electronica avanzada | FEA via ML-DSA-65 + biometria ISO 19794-2 (`src/signature/mod.rs`, `src/signature/iso19794.rs`) |
+| Art. 2 — Firma electronica avanzada | FEA via ML-DSA-65 con compromiso biometrico (`src/signature/mod.rs`); validador ISO 19794-2 disponible (`src/signature/iso19794.rs`) |
 | Art. 12 — Obligaciones del PSC | CPS publicado, auditoria, revocacion, sellado de tiempo |
 
 #### 12.1.2. Decreto Supremo N.o 181
@@ -464,14 +460,14 @@ Correspondencia entre los requisitos de la Ley 19.799 y el sistema (Goya Ledger 
 | Art. 14 | Personal cualificado | Un unico operador; seccion 5 del presente plan |
 | Art. 15 | Seguridad fisica | Sin seguridad fisica propia; seccion 6 |
 | Art. 16 | Notificacion de incidentes | Seccion 10.5 |
-| Art. 17 | Registros de operacion | Auditoria con hash chain, retencion 7 anos |
+| Art. 17 | Registros de operacion | Registro de solicitudes HTTP; politica de retencion minima de 7 anos definida, sin purga en produccion |
 | Art. 18 | Plan de contingencia | Seccion 11; `docs/policy/PLAN-CONTINGENCIA.md` |
 
 #### 12.1.3. FIPS 140-2
 
 El modulo criptografico (`crates/pqc_crypto_module/`) se disena tomando FIPS 140-2 como referencia; no tiene validacion FIPS 140:
 
-- Autotests al inicio (`self_tests.rs`).
+- Autotests disponibles en el modulo (`self_tests.rs`); el nodo no los ejecuta al arrancar.
 - Modo aprobado (`approved_mode.rs`).
 - Generador de numeros aleatorios (`rng.rs`).
 - Frontera criptografica verificada por prueba automatizada.
@@ -522,9 +518,9 @@ Objetivo futuro: revisar y actualizar el presente Plan de Seguridad:
 | `STORAGE_BACKEND` | Motor de almacenamiento | `rocksdb` |
 | `SIGNING_ALGORITHM` | Algoritmo de firma por defecto | `ml-dsa-65` (FEA) |
 | `LOG_FORMAT` | Formato de logs | `json` |
-| `RATE_LIMIT_RPS` | Limite de solicitudes por segundo | Segun capacidad |
-| `RATE_LIMIT_RPM` | Limite de solicitudes por minuto | Segun capacidad |
-| `RATE_LIMIT_RPH` | Limite de solicitudes por hora | Segun capacidad |
+| `RATE_LIMIT_PER_SECOND` | Limite de solicitudes por segundo | Segun capacidad |
+| `RATE_LIMIT_PER_MINUTE` | Limite de solicitudes por minuto | Segun capacidad |
+| `RATE_LIMIT_PER_HOUR` | Limite de solicitudes por hora | Segun capacidad |
 | `VAULT_RECOVERY_SECRET` | Secreto de recuperacion del vault, en retiro (ningun codigo lo usa) | Texto plano en la configuracion del nodo; sin HSM ni reparto M-de-N |
 | `NETWORK_ID` | Identificador de red | Unico por entorno |
 
