@@ -186,12 +186,7 @@ pub fn read_status(
         .map_err(|e| invalid(format!("system clock is before the unix epoch: {e}")))?
         .as_secs();
     require_unexpired(jwt, now)?;
-    if token.payload["status_list"]["bits"].as_u64() != Some(1) {
-        return Err(invalid(format!(
-            "only 1-bit status lists are read, got bits {}",
-            token.payload["status_list"]["bits"]
-        )));
-    }
+    require_one_bit_list(jwt)?;
     is_status_set(
         token.payload["status_list"]["lst"]
             .as_str()
@@ -280,6 +275,17 @@ pub fn check_publish_status_list(
         )));
     }
     Ok(Change::Write)
+}
+
+pub fn require_one_bit_list(jwt: &str) -> Result<(), IdentityOpError> {
+    let payload = split_compact_jwt(jwt)?.payload;
+    let bits = &payload["status_list"]["bits"];
+    if bits.as_u64() != Some(1) {
+        return Err(invalid(format!(
+            "only 1-bit status lists are read, got bits {bits}"
+        )));
+    }
+    Ok(())
 }
 
 pub fn require_unexpired(jwt: &str, now: u64) -> Result<(), IdentityOpError> {
