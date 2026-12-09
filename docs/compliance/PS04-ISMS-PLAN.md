@@ -195,7 +195,11 @@ La siguiente tabla resume la relacion entre los riesgos de nivel Medio o superio
 | R-13: Vulnerabilidad en ML-DSA-65 | Medio (10) | 8.28, 8.8 | Vectores ACVP del NIST en las pruebas; los recibos de consenso llevan una firma ML-DSA y otra SLH-DSA; sin auditoria externa ni validacion FIPS | Medio (8) |
 | R-14: Phishing contra operador | Medio (12) | 6.3, 8.5 | Un unico operador con acceso a todos los sistemas; sin programa de concientizacion ni segregacion de funciones | Alto (15) |
 | R-15: Compromiso de dependencia | Medio (8) | 8.25, 5.21 | Versiones fijadas en Cargo.lock; `cargo audit` en el gate completo, ejecutado manualmente | Medio (8) |
+| R-16: Corrupcion de RocksDB | Medio (8) | 8.13 | La cadena esta replicada en los 4 validadores: un nodo con su base danada se recupera resincronizandose desde los demas mientras la red sigue con 3 de 4; la recuperacion se comprueba en cada despliegue. El registro de auditoria de ese nodo no se replica ni se respalda y se perderia | Bajo (6) |
 | R-17: Error de configuracion | Medio (9) | 8.9 | Despliegue por scripts con verificacion del binario por hash; un unico operador sin revision por pares | Medio (9) |
+| R-18: Despliegue de codigo con errores | Medio (9) | 8.25, 8.31 | Gate local antes de publicar (formato, analisis estatico y pruebas); despliegue nodo por nodo con verificacion del binario por hash y binario anterior guardado para revertir; sin revision por pares | Medio (9) |
+| R-19: Eliminacion accidental de registros de auditoria | Medio (8) | 5.33 | El registro de cada nodo es local, sin replica ni respaldo; la purga automatica solo elimina entradas de mas de 1 ano | Medio (8) |
+| R-20: Expiracion de certificado TLS de nodo | Medio (9) | 8.24 | Renovacion manual de los certificados entre validadores; sin alerta de expiracion | Medio (9) |
 | R-23: Explotacion de CVE | Medio (9) | 8.8 | `cargo audit` en el gate completo, ejecutado manualmente; sin escaneo programado | Medio (9) |
 | R-25: Ataque Sybil | Medio (8) | 8.5, 5.17 | Conjunto fijo de 4 validadores definido por configuracion; no hay admision abierta de validadores | Bajo (4) |
 | R-26: Exfiltracion por personal | Medio (8) | 5.10, 6.2, 6.6 | Un unico operador; sin acuerdos de confidencialidad ni controles de salida de datos | Medio (8) |
@@ -204,7 +208,7 @@ La siguiente tabla resume la relacion entre los riesgos de nivel Medio o superio
 | R-32: Bug en consenso o firma | Medio (10) | 8.28, 8.25, 8.29 | Pruebas automatizadas, fuzzing, pruebas formales parciales y una red de pruebas adversarial; sin auditoria externa | Medio (10) |
 | R-35: Violacion Ley 19.628 | Medio (8) | 5.34, 8.11 | Los registros nuevos se anclan como compromisos con sal; quedan registros historicos sin sal; sin DPO | Medio (8) |
 
-Con los controles de hoy, ningun riesgo Medio baja a Bajo salvo R-25, y R-14 sube a Alto. Los controles planificados de la Declaracion de Aplicabilidad (seccion 8) son los que permitirian bajar estos niveles; ninguno se considera en la calificacion hasta que exista.
+Con los controles de hoy, ningun riesgo Medio baja a Bajo salvo R-16 y R-25, y R-14 sube a Alto. Los riesgos de nivel Bajo de PS01 (R-01, R-08, R-11, R-24, R-27, R-29, R-31, R-34) y los retirados por no haber instalaciones propias (R-21, R-22, R-33) se registran en PS01 y no requieren tratamiento en este plan. Los controles planificados de la Declaracion de Aplicabilidad (seccion 8) son los que permitirian bajar estos niveles; ninguno se considera en la calificacion hasta que exista.
 
 ### 5.2 Objetivos de seguridad del SGSI
 
@@ -446,7 +450,7 @@ La siguiente tabla lista los 93 controles de ISO/IEC 27002:2022 con su aplicabil
 | 8.2 | Derechos de acceso privilegiado | Si | Control de acceso administrativo a CA, nodos BFT (R-02, R-05, OS-01, OS-08) | Parcial | ACL (`enforce_acl`); un unico operador con acceso privilegiado |
 | 8.3 | Restriccion de acceso a informacion | Si | Aislamiento de datos por servicio y rol | Parcial | Channels; ACL en rutas administrativas y de escritura de canales, chaincode, organizaciones, datos privados y red |
 | 8.4 | Acceso a codigo fuente | Si | Control de acceso al repositorio goya-ledger | Implementado | Control de acceso del repositorio Git |
-| 8.5 | Autenticacion segura | Si | Autenticacion de operadores y nodos del PSC (R-03, R-14) | Parcial | Verificacion de firma de anuncios de peers y de bloques contra claves de validadores confiables; mTLS soportado en codigo |
+| 8.5 | Autenticacion segura | Si | Autenticacion de operadores y nodos del PSC (R-03, R-14) | Parcial | Verificacion de firma de anuncios de peers y de bloques contra claves de validadores confiables; TLS mutuo entre validadores verificado en vivo |
 | 8.6 | Gestion de capacidad | Si | Prevencion de agotamiento de recursos (R-30, R-34) | Parcial | Latido de salud con alarmas; gestion formal de capacidad pendiente |
 | 8.7 | Proteccion contra software malicioso | Si | Prevencion de ejecucion de codigo malicioso en nodos | Implementado | Rust memory safety, Wasm sandbox, sin ejecucion de codigo arbitrario |
 | 8.8 | Gestion de vulnerabilidades tecnicas | Si | Deteccion y remediacion de CVE (R-13, R-23, OS-09) | Parcial | cargo-audit ejecutado manualmente, proceso formal con SLA de remediacion en definicion |
@@ -461,7 +465,7 @@ La siguiente tabla lista los 93 controles de ISO/IEC 27002:2022 con su aplicabil
 | 8.17 | Sincronizacion de relojes | Si | Precision temporal para TSA (R-07, OS-03) | Implementado | Fuente de tiempo NTP (`NtpTimeSource`); la TSA rechaza sellar si NTP no esta sincronizado |
 | 8.18 | Uso de programas utilitarios privilegiados | Si | Control de herramientas con acceso privilegiado en nodos | Parcial | Acceso SSH restringido, inventario de utilidades pendiente |
 | 8.19 | Instalacion de software en sistemas en produccion | Si | Control de despliegues en nodos de produccion (R-18) | Parcial | Gate local de calidad antes de desplegar; sin revision por pares ni aprobacion independiente |
-| 8.20 | Seguridad de redes | Si | Proteccion de comunicaciones entre nodos BFT y API (R-03, R-29) | Parcial | Verificacion de firma de anuncios de peers y de bloques; TLS y mTLS soportados en codigo |
+| 8.20 | Seguridad de redes | Si | Proteccion de comunicaciones entre nodos BFT y API (R-03, R-29) | Parcial | Verificacion de firma de anuncios de peers y de bloques; TLS 1.3 mutuo con intercambio de claves hibrido X25519MLKEM768 entre validadores, verificado en vivo |
 | 8.21 | Seguridad de servicios de red | Si | Proteccion de servicios de red expuestos | Parcial | Rate limiting; CORS configurable via `CORS_ALLOWED_ORIGINS` |
 | 8.22 | Segregacion de redes | Si | Separacion entre red P2P interna y API publica (R-03) | Parcial | Puertos separados para API y P2P |
 | 8.23 | Filtrado web | No | El PSC no proporciona acceso web a usuarios internos desde sus servidores | N/A | Servidores sin navegador, solo API |
