@@ -127,6 +127,7 @@ pub async fn publish_status_list(
     let change = status_lists::check_publish_status_list(store.as_ref(), &status_list)
         .map_err(identity_op_error)?;
     status_lists::require_unexpired(&status_list.jwt, now_secs()).map_err(identity_op_error)?;
+    status_lists::require_one_bit_list(&status_list.jwt).map_err(identity_op_error)?;
     if change == Change::AlreadyApplied {
         return Err(ApiError::Conflict {
             reason: format!(
@@ -313,6 +314,19 @@ fn verify_delivered_credential(
             "status",
             format!(
                 "status.status_list.uri {status_list_uri:?} is not https://{{host}}/api/v1/issuers/{did}/status-lists/{{list_id}}"
+            ),
+        ));
+    }
+    let index = &status["status_list"]["idx"];
+    if !index
+        .as_u64()
+        .is_some_and(|index| index < status_lists::STATUS_LIST_ENTRIES as u64)
+    {
+        return Err(invalid_credential(
+            "status",
+            format!(
+                "status.status_list.idx {index} is not an integer below {}",
+                status_lists::STATUS_LIST_ENTRIES
             ),
         ));
     }
@@ -1160,15 +1174,24 @@ mod tests {
             };
             issue_sd_jwt_vc(&claims, &credential_key).unwrap().compact
         };
-        let pointing_at = |did: &str| {
+        let at_index = |did: &str, idx: serde_json::Value| {
             with_status(serde_json::json!({
-                "status_list": { "idx": 7, "uri": format!("{}/status-lists/{STATUS_LIST_ID}", issuer_url(did)) }
+                "status_list": { "idx": idx, "uri": format!("{}/status-lists/{STATUS_LIST_ID}", issuer_url(did)) }
             }))
         };
+        let pointing_at = |did: &str| at_index(did, 7.into());
+        let last_index = status_lists::STATUS_LIST_ENTRIES - 1;
 
         let refusals = [
             pointing_at(&other.did),
             with_status(serde_json::json!({ "status_list": { "idx": 7 } })),
+            with_status(serde_json::json!({
+                "status_list": { "uri": format!("{}/status-lists/{STATUS_LIST_ID}", issuer_url(&issuer.did)) }
+            })),
+            at_index(&issuer.did, (-1).into()),
+            at_index(&issuer.did, 7.5.into()),
+            at_index(&issuer.did, "7".into()),
+            at_index(&issuer.did, status_lists::STATUS_LIST_ENTRIES.into()),
         ];
         for credential in &refusals {
             assert_eq!(
@@ -1181,9 +1204,40 @@ mod tests {
                 &app,
                 issuer.did,
                 issuance.transaction_id,
-                &pointing_at(&issuer.did)
+                &at_index(&issuer.did, last_index.into())
             ),
             200
         );
+    }
+
+    #[actix_web::test]
+    async fn status_list_wider_than_one_bit_is_refused_at_the_api_but_still_replays() {
+        let state = web::Data::new(AppState::test_with_block_producer());
+        let app = issuers_app!(state);
+        let issuer = issuer();
+        let credential_key = EcdsaP256SigningProvider::generate();
+        register_key!(&app, &issuer, &credential_key);
+        let uri = status_list_uri(&issuer.did, STATUS_LIST_ID);
+        let with_bits = |bits: u64| {
+            let mut payload = status_list_payload(&issuer.did, STATUS_LIST_ID, 100);
+            payload["status_list"]["bits"] = bits.into();
+            status_list_jwt(&credential_key, status_list_header(), payload)
+        };
+
+        let store = get_channel_store(&state, ISSUER_CHANNEL).unwrap();
+        for bits in [2, 4, 8] {
+            assert_eq!(publish_status!(&app, &uri, &with_bits(bits)), 400);
+            let replayed = IssuerStatusList {
+                did: issuer.did.clone(),
+                list_id: STATUS_LIST_ID.to_string(),
+                jwt: with_bits(bits),
+            };
+            assert_eq!(
+                status_lists::check_publish_status_list(store.as_ref(), &replayed).unwrap(),
+                Change::Write
+            );
+        }
+        assert_eq!(served_status_list!(&app, &uri).0, 404);
+        assert_eq!(publish_status!(&app, &uri, &with_bits(1)), 200);
     }
 }
