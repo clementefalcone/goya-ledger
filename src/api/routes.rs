@@ -218,7 +218,7 @@ impl ApiRoutes {
                 web::get().to(issuers::jwt_vc_issuer_metadata),
             );
         // OpenID4VP (EUDI Wallet credential presentation)
-        cfg.service(oid4vp::list_rps)
+        cfg.service(oid4vp::create_request)
             .service(oid4vp::get_request)
             .service(oid4vp::submit_response);
         // Stats

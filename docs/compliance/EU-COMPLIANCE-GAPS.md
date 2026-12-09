@@ -60,9 +60,9 @@ No RP registry or access certificate validation. Wallet ecosystem requires verif
 - RP metadata (name, purpose, data requested) disclosed to wallet user
 
 **Action:**
-- [x] Design `RelyingPartyRegistry` with access certificate store → `RelyingParty` struct + `VpRequestStore.relying_parties`
-- [x] Add RP validation middleware to OID4VP endpoints → `create_request` returns 403 UNREGISTERED_RP
-- [x] Expose RP metadata in presentation request per ARF Topic 31 → `client_metadata` in response
+- [x] Identify the RP → `create_request` accepts only requests signed by an identity active on the ledger, whose DID is the `client_id` (401 otherwise)
+- [x] Expose RP metadata in presentation request per ARF Topic 31 → `client_metadata` (`client_name`, `purpose`) from the signed request
+- [ ] Access certificate validation or integration with a national RP registry
 - [ ] Test against EUDIW reference implementation
 
 **Effort:** 1-2 weeks

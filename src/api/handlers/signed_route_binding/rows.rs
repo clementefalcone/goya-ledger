@@ -4,6 +4,7 @@ use super::{
 };
 use crate::api::handlers::identity::{issue_challenge, now_secs};
 use crate::api::handlers::oid4vci::offer_message;
+use crate::api::handlers::oid4vp::presentation_request_message;
 use crate::api::handlers::pin::pin_generate_message;
 use crate::api::handlers::vault::vault_read_message;
 use crate::crypto::hasher::HashAlgorithm;
@@ -315,6 +316,22 @@ pub(super) fn rows<'a>(keys: &'a Keys, transaction_id: &str) -> Vec<Row<'a>> {
             move |s| {
                 let configuration_id = "IdentityCredential_sd_jwt";
                 json!({"issuer_did": keys.ml.did(), "issuer_public_key": s.public_key(), "credential_configuration_id": configuration_id, "issued_at": now, "signature": s.sign(&offer_message(&keys.ml.did(), configuration_id, now))})
+            },
+        ),
+        row(
+            "create_request",
+            "verifier",
+            post("/oid4vp/request".into()),
+            (&keys.ml, &keys.attacker_ml),
+            move |s| {
+                let request = json!({"client_id": keys.ml.did(), "response_uri": "https://verifier.example/cb", "dcql_query": {"credentials": [{"id": "pid", "format": "vc+sd-jwt", "claims": [{"path": ["$.given_name"]}]}]}});
+                let message =
+                    presentation_request_message(&keys.ml.did(), now, request.as_object().unwrap());
+                let mut body = request;
+                body["public_key"] = json!(s.public_key());
+                body["issued_at"] = json!(now);
+                body["signature"] = json!(s.sign(&message));
+                body
             },
         ),
         row(

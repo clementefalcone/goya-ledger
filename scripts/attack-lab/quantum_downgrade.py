@@ -88,6 +88,9 @@ class Issuer:
         return status
 
 
+VERIFIER = lab.Identity()
+
+
 def key_binding(holder_key, sd_jwt, nonce):
     payload = {"aud": RELYING_PARTY, "nonce": nonce, "iat": int(time.time()),
                "sd_hash": b64url(hashlib.sha256(sd_jwt.encode()).digest())}
@@ -95,12 +98,21 @@ def key_binding(holder_key, sd_jwt, nonce):
                        lambda signing_input: es256(holder_key, signing_input))
 
 
-def present(build_vp_token):
-    status, body = lab.call(0, "POST", "/oid4vp/request", {
-        "client_id": RELYING_PARTY, "response_uri": "https://verifier.attack-lab/cb",
+def signed_presentation_request(verifier):
+    request = {
+        "client_id": verifier.did, "response_uri": "https://verifier.attack-lab/cb",
         "dcql_query": {"credentials": [{"id": "pid", "format": "vc+sd-jwt",
                                         "claims": [{"path": ["$.given_name"]}]}]},
-    })
+    }
+    issued_at = int(time.time())
+    canonical = json.dumps(request, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    message = f"oid4vp:request:{verifier.did}:{issued_at}:{hashlib.sha256(canonical.encode()).hexdigest()}"
+    return {**request, "public_key": verifier.public_key.hex(), "issued_at": issued_at,
+            "signature": verifier.sign(message)}
+
+
+def present(build_vp_token):
+    status, body = lab.call(0, "POST", "/oid4vp/request", signed_presentation_request(VERIFIER))
     request = body["data"]
     status, body = lab.call(0, "POST", "/oid4vp/response",
                             {"vp_token": build_vp_token(request["nonce"]), "state": request["state"]})
@@ -207,8 +219,8 @@ def identity_downgrades():
 
 def main():
     issuer = Issuer()
-    lab.call(0, "POST", "/oid4vp/rp", {"client_id": RELYING_PARTY, "name": "Attack lab verifier",
-                                       "redirect_uris": ["https://verifier.attack-lab/cb"]})
+    if not any(registered(VERIFIER) for _ in range(3)):
+        raise RuntimeError(f"verifier {VERIFIER.did[:24]}... was never registered; results would be inconclusive")
     anchor_status, verifier_rows = verifier_attacks(issuer)
     print(f"issuer credential key: {issuer.registration}; legitimate anchor: {anchor_status}\n")
     rows = verifier_rows + [(name, str(status), not accepted(status)) for name, status in identity_downgrades()]

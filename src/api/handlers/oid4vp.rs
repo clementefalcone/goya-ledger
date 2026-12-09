@@ -118,62 +118,60 @@ pub struct VerificationResult {
     pub nonce_verified: bool,
 }
 
-/// Registered Relying Party (CIR 2025/848).
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct RelyingParty {
-    pub client_id: String,
-    pub name: String,
-    pub redirect_uris: Vec<String>,
-    #[serde(default)]
-    pub purpose: String,
-    #[serde(default)]
-    pub data_requested: Vec<String>,
-    pub registered_at: u64,
+const REQUEST_TTL_SECS: u64 = 600;
+const MAX_PENDING_REQUESTS: usize = 10_000;
+
+fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
 }
 
-/// In-memory request store for cross-device flow + RP registry.
+fn is_live(request: &AuthorizationRequest, now: u64) -> bool {
+    now.saturating_sub(request.created_at) < REQUEST_TTL_SECS
+}
+
 pub struct VpRequestStore {
     requests: RwLock<HashMap<String, AuthorizationRequest>>,
-    relying_parties: RwLock<HashMap<String, RelyingParty>>,
 }
 
 impl VpRequestStore {
     pub fn new() -> Self {
         Self {
             requests: RwLock::new(HashMap::new()),
-            relying_parties: RwLock::new(HashMap::new()),
         }
     }
 
-    pub fn store(&self, req: AuthorizationRequest) {
-        self.requests
-            .write()
-            .unwrap()
-            .insert(req.request_id.clone(), req);
+    pub fn store(&self, req: AuthorizationRequest) -> bool {
+        let mut requests = self.requests.write().unwrap();
+        let now = now_secs();
+        requests.retain(|_, pending| is_live(pending, now));
+        if requests.len() >= MAX_PENDING_REQUESTS {
+            return false;
+        }
+        requests.insert(req.request_id.clone(), req);
+        true
     }
 
     pub fn get(&self, id: &str) -> Option<AuthorizationRequest> {
-        self.requests.read().unwrap().get(id).cloned()
-    }
-
-    pub fn register_rp(&self, rp: RelyingParty) {
-        self.relying_parties
-            .write()
-            .unwrap()
-            .insert(rp.client_id.clone(), rp);
-    }
-
-    pub fn get_rp(&self, client_id: &str) -> Option<RelyingParty> {
-        self.relying_parties.read().unwrap().get(client_id).cloned()
-    }
-
-    pub fn list_rps(&self) -> Vec<RelyingParty> {
-        self.relying_parties
+        self.requests
             .read()
             .unwrap()
-            .values()
+            .get(id)
+            .filter(|request| is_live(request, now_secs()))
             .cloned()
-            .collect()
+    }
+
+    pub fn take_by_state(&self, state: &str) -> Option<AuthorizationRequest> {
+        let mut requests = self.requests.write().unwrap();
+        let id = requests
+            .iter()
+            .find(|(_, request)| request.state == state)
+            .map(|(id, _)| id.clone())?;
+        requests
+            .remove(&id)
+            .filter(|request| is_live(request, now_secs()))
     }
 }
 
@@ -204,159 +202,187 @@ fn claim_exists(claims: &serde_json::Value, key: &str) -> bool {
 // ── Endpoints ─────────────────────────────────────────────────────────────
 
 #[derive(Deserialize)]
-pub struct RegisterRpBody {
-    pub client_id: String,
-    pub name: String,
-    pub redirect_uris: Vec<String>,
-    #[serde(default)]
-    pub purpose: Option<String>,
-    #[serde(default)]
-    pub data_requested: Option<Vec<String>>,
-}
-
-#[post("/oid4vp/rp")]
-pub async fn register_rp(
-    store: web::Data<VpRequestStore>,
-    body: web::Json<RegisterRpBody>,
-) -> ApiResult<HttpResponse> {
-    let trace = uuid::Uuid::new_v4().to_string();
-
-    if body.client_id.is_empty() || body.name.is_empty() || body.redirect_uris.is_empty() {
-        return Ok(HttpResponse::BadRequest().json(ApiResponse::<()>::error(
-            err_dto(
-                "INVALID_REQUEST",
-                "client_id, name, and redirect_uris are required",
-            ),
-            400,
-        )));
-    }
-
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs();
-
-    let rp = RelyingParty {
-        client_id: body.client_id.clone(),
-        name: body.name.clone(),
-        redirect_uris: body.redirect_uris.clone(),
-        purpose: body.purpose.clone().unwrap_or_default(),
-        data_requested: body.data_requested.clone().unwrap_or_default(),
-        registered_at: now,
-    };
-
-    store.register_rp(rp);
-
-    Ok(HttpResponse::Created().json(ApiResponse::success(
-        serde_json::json!({ "client_id": body.client_id, "registered": true }),
-        trace,
-    )))
-}
-
-#[get("/oid4vp/rp")]
-pub async fn list_rps(store: web::Data<VpRequestStore>) -> ApiResult<HttpResponse> {
-    let trace = uuid::Uuid::new_v4().to_string();
-    let rps = store.list_rps();
-    Ok(HttpResponse::Ok().json(ApiResponse::success(rps, trace)))
-}
-
-#[derive(Deserialize)]
-pub struct CreateRequestBody {
+pub struct PresentationRequestFields {
     pub client_id: String,
     pub response_uri: String,
     pub dcql_query: Option<DcqlQuery>,
-    /// Legacy field — rejected with an explicit error per OID4VP 1.0 Final.
     #[serde(default)]
     pub presentation_definition: Option<serde_json::Value>,
     #[serde(default)]
     pub response_mode: Option<String>,
     #[serde(default)]
     pub client_id_scheme: Option<String>,
+    #[serde(default)]
+    pub client_name: Option<String>,
+    #[serde(default)]
+    pub purpose: Option<String>,
 }
 
-/// Create a presentation request (OID4VP 1.0 Final — DCQL only).
+#[derive(Deserialize, Serialize)]
+pub struct CreateRequestBody {
+    #[serde(flatten)]
+    pub request: serde_json::Map<String, serde_json::Value>,
+    pub public_key: String,
+    pub issued_at: u64,
+    pub signature: String,
+}
+
+fn canonical_json(value: &serde_json::Value) -> String {
+    match value {
+        serde_json::Value::Object(map) => {
+            let mut keys: Vec<&String> = map.keys().collect();
+            keys.sort();
+            let members: Vec<String> = keys
+                .into_iter()
+                .map(|key| {
+                    format!(
+                        "{}:{}",
+                        serde_json::Value::String(key.clone()),
+                        canonical_json(&map[key])
+                    )
+                })
+                .collect();
+            format!("{{{}}}", members.join(","))
+        }
+        serde_json::Value::Array(items) => format!(
+            "[{}]",
+            items
+                .iter()
+                .map(canonical_json)
+                .collect::<Vec<_>>()
+                .join(",")
+        ),
+        scalar => scalar.to_string(),
+    }
+}
+
+pub fn presentation_request_message(
+    client_id: &str,
+    issued_at: u64,
+    request: &serde_json::Map<String, serde_json::Value>,
+) -> String {
+    let digest = crate::crypto::hasher::hash_with(
+        crate::crypto::hasher::HashAlgorithm::Sha256,
+        canonical_json(&serde_json::Value::Object(request.clone())).as_bytes(),
+    );
+    format!(
+        "oid4vp:request:{client_id}:{issued_at}:{}",
+        hex::encode(digest)
+    )
+}
+
+fn is_signed_by_registered_identity(
+    ledger: &dyn crate::storage::traits::BlockStore,
+    did: &str,
+    public_key: &str,
+    message: &str,
+    signature: &str,
+) -> bool {
+    ledger
+        .read_identity(did)
+        .is_ok_and(|identity| identity.status == "active" && identity.public_key == public_key)
+        && crate::identity::operations::is_signed_by(public_key, message, signature)
+}
+
+fn bad_request(code: &str, message: &str) -> ApiResult<HttpResponse> {
+    Ok(HttpResponse::BadRequest().json(ApiResponse::<()>::error(err_dto(code, message), 400)))
+}
+
 #[post("/oid4vp/request")]
 pub async fn create_request(
     store: web::Data<VpRequestStore>,
+    state: web::Data<crate::app_state::AppState>,
     body: web::Json<CreateRequestBody>,
 ) -> ApiResult<HttpResponse> {
-    if store.get_rp(&body.client_id).is_none() {
-        return Ok(HttpResponse::Forbidden().json(ApiResponse::<()>::error(
-            err_dto(
-                "UNREGISTERED_RP",
-                "relying party must be registered via POST /oid4vp/rp before creating requests (CIR 2025/848)",
-            ),
-            403,
-        )));
+    let fields: PresentationRequestFields =
+        match serde_json::from_value(serde_json::Value::Object(body.request.clone())) {
+            Ok(fields) => fields,
+            Err(e) => return bad_request("INVALID_REQUEST", &format!("request fields: {e}")),
+        };
+    if fields.presentation_definition.is_some() {
+        return bad_request(
+            "INVALID_REQUEST",
+            "presentation_definition is not supported in OpenID4VP 1.0 Final; use dcql_query",
+        );
     }
-
-    if body.presentation_definition.is_some() {
-        return Ok(HttpResponse::BadRequest().json(ApiResponse::<()>::error(
-            err_dto(
-                "INVALID_REQUEST",
-                "presentation_definition is not supported in OpenID4VP 1.0 Final; use dcql_query",
-            ),
-            400,
-        )));
-    }
-
-    let dcql_query = match &body.dcql_query {
-        Some(q) => q.clone(),
-        None => {
-            return Ok(HttpResponse::BadRequest().json(ApiResponse::<()>::error(
-                err_dto("INVALID_REQUEST", "dcql_query is required"),
-                400,
-            )));
-        }
+    let Some(dcql_query) = fields.dcql_query else {
+        return bad_request("INVALID_REQUEST", "dcql_query is required");
     };
+    let freshness = crate::api::handlers::oid4vci::SIGNED_REQUEST_FRESHNESS_SECS;
+    if now_secs().abs_diff(body.issued_at) > freshness {
+        return bad_request(
+            "INVALID_REQUEST",
+            &format!(
+                "issued_at {} is more than {freshness} s from now",
+                body.issued_at
+            ),
+        );
+    }
+    let ledger = crate::api::handlers::channels::get_channel_store(&state, "default")?;
+    crate::identity::operations::require_live_algorithm(ledger.as_ref(), &body.public_key)
+        .map_err(crate::api::handlers::identity::identity_op_error)?;
+    let message = presentation_request_message(&fields.client_id, body.issued_at, &body.request);
+    if !is_signed_by_registered_identity(
+        ledger.as_ref(),
+        &fields.client_id,
+        &body.public_key,
+        &message,
+        &body.signature,
+    ) {
+        return Ok(HttpResponse::Unauthorized().json(ApiResponse::<()>::error(
+            err_dto(
+                "INVALID_VERIFIER_SIGNATURE",
+                &format!(
+                    "client_id {} is not an active identity registered with public_key, or signature does not verify over {message}",
+                    fields.client_id
+                ),
+            ),
+            401,
+        )));
+    }
 
     let trace = uuid::Uuid::new_v4().to_string();
     let nonce = hex::encode(crate::crypto::hasher::hash_with(
         crate::crypto::hasher::HashAlgorithm::Sha256,
         trace.as_bytes(),
     ));
-    let state = uuid::Uuid::new_v4().to_string();
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs();
-
+    let request_state = uuid::Uuid::new_v4().to_string();
     let request = AuthorizationRequest {
         request_id: trace.clone(),
-        client_id: body.client_id.clone(),
-        response_uri: body.response_uri.clone(),
+        client_id: fields.client_id,
+        response_uri: fields.response_uri,
         dcql_query,
-        response_mode: body
-            .response_mode
-            .clone()
-            .unwrap_or_else(default_response_mode),
-        client_id_scheme: body.client_id_scheme.clone(),
+        response_mode: fields.response_mode.unwrap_or_else(default_response_mode),
+        client_id_scheme: fields.client_id_scheme,
         nonce: nonce.clone(),
-        state: state.clone(),
-        created_at: now,
+        state: request_state.clone(),
+        created_at: now_secs(),
     };
-
-    store.store(request);
-
-    let rp = store.get_rp(&body.client_id);
+    if !store.store(request) {
+        return Ok(HttpResponse::TooManyRequests().json(ApiResponse::<()>::error(
+            err_dto(
+                "TOO_MANY_REQUESTS",
+                &format!("{MAX_PENDING_REQUESTS} presentation requests are pending; retry when some expire"),
+            ),
+            429,
+        )));
+    }
 
     Ok(HttpResponse::Created().json(ApiResponse::success(
         serde_json::json!({
             "request_id": trace,
             "request_uri": format!("/api/v1/oid4vp/request/{trace}"),
             "nonce": nonce,
-            "state": state,
-            "client_metadata": rp.map(|r| serde_json::json!({
-                "client_name": r.name,
-                "purpose": r.purpose,
-                "data_requested": r.data_requested,
-            })),
+            "state": request_state,
+            "client_metadata": {
+                "client_name": fields.client_name,
+                "purpose": fields.purpose,
+            },
         }),
         trace,
     )))
 }
 
-/// Fetch a presentation request by ID (cross-device QR code flow).
 #[get("/oid4vp/request/{id}")]
 pub async fn get_request(
     store: web::Data<VpRequestStore>,
@@ -384,11 +410,7 @@ pub async fn submit_response(
     let ledger = crate::api::handlers::channels::get_channel_store(&state, "default")?;
 
     // Find the original request by state
-    let request = {
-        let requests = store.requests.read().unwrap();
-        requests.values().find(|r| r.state == body.state).cloned()
-    };
-    let request = match request {
+    let request = match store.take_by_state(&body.state) {
         Some(r) => r,
         None => {
             return Ok(HttpResponse::BadRequest().json(ApiResponse::<()>::error(
@@ -446,10 +468,39 @@ pub async fn submit_response(
     Ok(HttpResponse::Ok().json(ApiResponse::success(vr, trace)))
 }
 
+fn is_unrevoked_on_status_list(
+    ledger: &dyn crate::storage::traits::BlockStore,
+    did: &str,
+    credential_key: &str,
+    status: &serde_json::Value,
+) -> bool {
+    use crate::identity::status_lists::{is_own_status_list_uri, read_status};
+    let list = &status["status_list"];
+    let (Some(index), Some(uri)) = (list["idx"].as_u64(), list["uri"].as_str()) else {
+        return false;
+    };
+    let Some(list_id) = uri
+        .rsplit('/')
+        .next()
+        .filter(|_| is_own_status_list_uri(uri, did))
+    else {
+        return false;
+    };
+    ledger
+        .read_issuer_status_list(did, list_id)
+        .is_ok_and(|published| {
+            matches!(
+                read_status(&published.jwt, credential_key, index as usize),
+                Ok(false)
+            )
+        })
+}
+
 fn is_issued_by_anchored_issuer(
     ledger: &dyn crate::storage::traits::BlockStore,
     vp_token: &str,
     iss: &str,
+    status: &serde_json::Value,
 ) -> bool {
     use crate::identity::issuer_keys::{https_url_path, issuer_path, sec1_public_key_hex};
     use crate::identity::signing::SigningAlgorithm;
@@ -466,7 +517,7 @@ fn is_issued_by_anchored_issuer(
         .filter(|identity| identity.status == "active")
         .map(|identity| identity.public_key);
     let issuer_keys = [
-        (credential_key, SigningAlgorithm::EcdsaP256),
+        (credential_key.clone(), SigningAlgorithm::EcdsaP256),
         (did_key, SigningAlgorithm::MlDsa65),
     ];
     let is_signed_by_issuer = issuer_keys.into_iter().any(|(key, algorithm)| {
@@ -479,6 +530,9 @@ fn is_issued_by_anchored_issuer(
         && ledger
             .read_credential(&crate::identity::issuer_credentials::anchor_id(vp_token))
             .is_ok_and(|anchor| anchor.issuer_did == did && anchor.revoked_at.is_none())
+        && (status.is_null()
+            || credential_key
+                .is_some_and(|key| is_unrevoked_on_status_list(ledger, did, &key, status)))
 }
 
 fn holder_public_key_hex(jwk: &serde_json::Value) -> Option<String> {
@@ -517,7 +571,8 @@ fn verify_sd_jwt_presentation(
     let holder_bound = holder_public_key_hex(&payload["cnf"]["jwk"]).is_some_and(|holder_key| {
         crate::identity::sd_jwt::is_presented_by_holder(vp_token, &holder_key)
     });
-    let sig_verified = holder_bound && is_issued_by_anchored_issuer(ledger, vp_token, iss);
+    let sig_verified =
+        holder_bound && is_issued_by_anchored_issuer(ledger, vp_token, iss, &payload["status"]);
 
     // Parse disclosed claims from disclosures
     let mut disclosed = serde_json::Map::new();
@@ -739,6 +794,18 @@ mod tests {
         presenter: &dyn SigningProvider,
         nonce: &str,
     ) -> String {
+        presentation_with_status(issuer, issuer_did, claims, holder, presenter, nonce, None)
+    }
+
+    fn presentation_with_status(
+        issuer: &dyn SigningProvider,
+        issuer_did: &str,
+        claims: Vec<(String, serde_json::Value)>,
+        holder: &dyn SigningProvider,
+        presenter: &dyn SigningProvider,
+        nonce: &str,
+        status: Option<serde_json::Value>,
+    ) -> String {
         use crate::identity::sd_jwt::{issue_sd_jwt_vc, present_sd_jwt_with_kb, VcClaims};
         let disclosed: Vec<usize> = (0..claims.len()).collect();
         let holder_jwk = serde_json::json!({
@@ -758,7 +825,7 @@ mod tests {
                 vct: "IdentityCredential".into(),
                 claims,
                 cnf: Some(serde_json::json!({ "jwk": holder_jwk })),
-                status: None,
+                status,
             },
             issuer,
         )
@@ -782,6 +849,14 @@ mod tests {
     }
 
     fn ledger_with_saturnus_issuer(vector: &serde_json::Value, revoked_at: Option<u64>) -> Ledger {
+        ledger_with_saturnus_list(vector, revoked_at, "status_list_jwt")
+    }
+
+    fn ledger_with_saturnus_list(
+        vector: &serde_json::Value,
+        revoked_at: Option<u64>,
+        status_list: &str,
+    ) -> Ledger {
         let ledger = make_ledger();
         let did = vector["issuer_did"].as_str().unwrap().to_string();
         ledger_store(&ledger)
@@ -803,6 +878,13 @@ mod tests {
                 registered_at: 1,
                 public_key: String::new(),
                 signature: String::new(),
+            })
+            .unwrap();
+        ledger_store(&ledger)
+            .write_issuer_status_list(&crate::storage::traits::IssuerStatusList {
+                did: did.clone(),
+                list_id: vector["status_list_id"].as_str().unwrap().into(),
+                jwt: vector[status_list].as_str().unwrap().into(),
             })
             .unwrap();
         for vp_token in ["es256_vp_token", "ml_dsa_vp_token"] {
@@ -866,6 +948,312 @@ mod tests {
         }
     }
 
+    macro_rules! vp_app {
+        ($store:expr) => {
+            vp_app!($store, make_ledger())
+        };
+        ($store:expr, $ledger:expr) => {
+            test::init_service(
+                App::new().app_data($store).app_data($ledger).service(
+                    web::scope("/api/v1")
+                        .service(create_request)
+                        .service(get_request)
+                        .service(submit_response),
+                ),
+            )
+            .await
+        };
+    }
+
+    #[actix_web::test]
+    async fn saturnus_backend_credentials_are_refused_once_their_status_bit_is_set() {
+        let vector = saturnus_vector();
+        let ledger = ledger_with_saturnus_list(&vector, None, "revoked_status_list_jwt");
+        for vp_token in ["es256_vp_token", "ml_dsa_vp_token"] {
+            let result = verify_sd_jwt_presentation(
+                vector[vp_token].as_str().unwrap(),
+                vector["nonce"].as_str().unwrap(),
+                ledger_store(&ledger).as_ref(),
+            )
+            .unwrap();
+            assert!(
+                !result.valid,
+                "{vp_token} was accepted with its status bit set"
+            );
+        }
+    }
+
+    fn publish_status_list(
+        ledger: &Ledger,
+        issuer: &LedgerIssuer,
+        list_id: &str,
+        revoked: &[usize],
+    ) {
+        use crate::identity::status_lists::{sign_status_list_jwt, StatusListDraft};
+        let jwt = sign_status_list_jwt(
+            &issuer.credential_key,
+            &StatusListDraft {
+                issuer_url: &issuer.iss,
+                list_id,
+                revoked_indices: revoked,
+                issued_at: 1_700_000_000,
+            },
+        )
+        .unwrap();
+        ledger_store(ledger)
+            .write_issuer_status_list(&crate::storage::traits::IssuerStatusList {
+                did: issuer.did.clone(),
+                list_id: list_id.into(),
+                jwt,
+            })
+            .unwrap();
+    }
+
+    fn status_claim(uri: String, index: u64) -> Option<serde_json::Value> {
+        Some(serde_json::json!({ "status_list": { "idx": index, "uri": uri } }))
+    }
+
+    fn verifies_with_status(
+        ledger: &Ledger,
+        issuer: &LedgerIssuer,
+        signer: &dyn SigningProvider,
+        status: Option<serde_json::Value>,
+        is_anchor_revoked: bool,
+    ) -> bool {
+        let holder = crate::identity::signing::SoftwareSigningProvider::generate();
+        let vp_token = presentation_with_status(
+            signer,
+            &issuer.iss,
+            vec![("given_name".into(), serde_json::json!("Ada"))],
+            &holder,
+            &holder,
+            "status-nonce",
+            status,
+        );
+        anchor(ledger, issuer, &vp_token);
+        if is_anchor_revoked {
+            let id = crate::identity::issuer_credentials::anchor_id(&vp_token);
+            let mut anchored = ledger_store(ledger).read_credential(&id).unwrap();
+            anchored.revoked_at = Some(1_700_000_001);
+            ledger_store(ledger).write_credential(&anchored).unwrap();
+        }
+        verify_sd_jwt_presentation(&vp_token, "status-nonce", ledger_store(ledger).as_ref())
+            .unwrap()
+            .valid
+    }
+
+    #[actix_web::test]
+    async fn presentations_are_accepted_only_with_an_active_anchor_and_a_clear_status_bit() {
+        let ledger = make_ledger();
+        let issuer = registered_issuer(&ledger);
+        let other = registered_issuer(&ledger);
+        publish_status_list(&ledger, &issuer, "main", &[5]);
+        publish_status_list(&ledger, &other, "main", &[]);
+        let own_list = format!("{}/status-lists/main", issuer.iss);
+        let cases = [
+            ("no status claim, active anchor", None, false, true),
+            (
+                "clear bit, active anchor",
+                status_claim(own_list.clone(), 4),
+                false,
+                true,
+            ),
+            (
+                "set bit, active anchor",
+                status_claim(own_list.clone(), 5),
+                false,
+                false,
+            ),
+            (
+                "clear bit, revoked anchor",
+                status_claim(own_list.clone(), 4),
+                true,
+                false,
+            ),
+            (
+                "set bit, revoked anchor",
+                status_claim(own_list.clone(), 5),
+                true,
+                false,
+            ),
+            (
+                "another issuer's list",
+                status_claim(format!("{}/status-lists/main", other.iss), 4),
+                false,
+                false,
+            ),
+            (
+                "list never published",
+                status_claim(format!("{}/status-lists/absent", issuer.iss), 4),
+                false,
+                false,
+            ),
+            (
+                "index outside the list",
+                status_claim(own_list.clone(), 16_384),
+                false,
+                false,
+            ),
+            (
+                "status without a status_list",
+                Some(serde_json::json!({ "other": {} })),
+                false,
+                false,
+            ),
+        ];
+        for (case, status, is_anchor_revoked, expected) in cases {
+            for (signer, alg) in [
+                (&issuer.credential_key as &dyn SigningProvider, "ES256"),
+                (&issuer.did_key as &dyn SigningProvider, "ML-DSA-65"),
+            ] {
+                assert_eq!(
+                    verifies_with_status(
+                        &ledger,
+                        &issuer,
+                        signer,
+                        status.clone(),
+                        is_anchor_revoked
+                    ),
+                    expected,
+                    "{alg}: {case}"
+                );
+            }
+        }
+    }
+
+    fn registered_verifier(
+        ledger: &Ledger,
+    ) -> (crate::identity::signing::MlDsaSigningProvider, String) {
+        let verifier = crate::identity::signing::MlDsaSigningProvider::generate();
+        let public_key = hex::encode(verifier.public_key());
+        let did = crate::identity::did::did_from_pubkey_hex(&public_key);
+        ledger_store(ledger)
+            .write_identity(
+                &serde_json::from_value(serde_json::json!({
+                    "did": did,
+                    "public_key": public_key,
+                    "created_at": 1,
+                    "updated_at": 1,
+                    "status": "active",
+                }))
+                .unwrap(),
+            )
+            .unwrap();
+        (verifier, did)
+    }
+
+    fn sign_request(
+        verifier: &dyn SigningProvider,
+        did: &str,
+        issued_at: u64,
+        mut request: serde_json::Value,
+    ) -> serde_json::Value {
+        request["client_id"] = serde_json::json!(did);
+        let message = presentation_request_message(did, issued_at, request.as_object().unwrap());
+        request["public_key"] = serde_json::json!(hex::encode(verifier.public_key()));
+        request["issued_at"] = serde_json::json!(issued_at);
+        request["signature"] =
+            serde_json::json!(hex::encode(verifier.sign(message.as_bytes()).unwrap()));
+        request
+    }
+
+    fn signed_request(ledger: &Ledger, request: serde_json::Value) -> serde_json::Value {
+        let (verifier, did) = registered_verifier(ledger);
+        sign_request(&verifier, &did, now_secs(), request)
+    }
+
+    #[actix_web::test]
+    async fn requests_are_opened_only_by_an_active_registered_identity_over_what_it_signed() {
+        let store = make_store();
+        let ledger = make_ledger();
+        let app = vp_app!(store, ledger.clone());
+        let query = serde_json::json!({
+            "response_uri": "https://v.example.com/cb",
+            "dcql_query": test_dcql(),
+        });
+        let (verifier, did) = registered_verifier(&ledger);
+        let unregistered = crate::identity::signing::MlDsaSigningProvider::generate();
+        let unregistered_did =
+            crate::identity::did::did_from_pubkey_hex(&hex::encode(unregistered.public_key()));
+        let (revoked, revoked_did) = registered_verifier(&ledger);
+        let mut revoked_record = ledger_store(&ledger).read_identity(&revoked_did).unwrap();
+        revoked_record.status = "revoked".into();
+        ledger_store(&ledger)
+            .write_identity(&revoked_record)
+            .unwrap();
+        let signed = sign_request(&verifier, &did, now_secs(), query.clone());
+        let mut widened = signed.clone();
+        widened["dcql_query"]["credentials"][0]["claims"] =
+            serde_json::json!([{ "path": ["$.given_name"] }, { "path": ["$.birth_date"] }]);
+        let mut unsigned = signed.clone();
+        unsigned["signature"] = serde_json::json!("00");
+        let cases = [
+            ("signed by its registered identity", signed, 201),
+            ("query changed after signing", widened, 401),
+            ("signature missing", unsigned, 401),
+            (
+                "identity not registered",
+                sign_request(&unregistered, &unregistered_did, now_secs(), query.clone()),
+                401,
+            ),
+            (
+                "identity revoked",
+                sign_request(&revoked, &revoked_did, now_secs(), query.clone()),
+                401,
+            ),
+            (
+                "issued too long ago",
+                sign_request(&verifier, &did, now_secs() - 3_600, query.clone()),
+                400,
+            ),
+        ];
+        for (case, body, expected) in cases {
+            let req = test::TestRequest::post()
+                .uri("/api/v1/oid4vp/request")
+                .set_json(body)
+                .to_request();
+            assert_eq!(
+                test::call_service(&app, req).await.status(),
+                expected,
+                "{case}"
+            );
+        }
+    }
+
+    #[actix_web::test]
+    async fn a_response_consumes_its_request() {
+        let ledger = make_ledger();
+        let issuer = registered_issuer(&ledger);
+        let store = make_store();
+        let app = vp_app!(store.clone(), ledger.clone());
+        let req = test::TestRequest::post()
+            .uri("/api/v1/oid4vp/request")
+            .set_json(signed_request(
+                &ledger,
+                serde_json::json!({
+                    "response_uri": "https://v.example.com/cb",
+                    "dcql_query": test_dcql(),
+                }),
+            ))
+            .to_request();
+        let body: serde_json::Value = test::call_and_read_body_json(&app, req).await;
+        let state = body["data"]["state"].as_str().unwrap().to_string();
+        let nonce = body["data"]["nonce"].as_str().unwrap().to_string();
+        let vp_token = anchored_presentation(
+            &ledger,
+            &issuer,
+            vec![("given_name".into(), serde_json::json!("Juan"))],
+            &nonce,
+        );
+        for expected in [200, 400] {
+            let req = test::TestRequest::post()
+                .uri("/api/v1/oid4vp/response")
+                .set_json(serde_json::json!({ "vp_token": vp_token, "state": state }))
+                .to_request();
+            assert_eq!(test::call_service(&app, req).await.status(), expected);
+        }
+    }
+
     fn test_dcql() -> DcqlQuery {
         DcqlQuery {
             credentials: vec![CredentialQuery {
@@ -880,51 +1268,24 @@ mod tests {
         }
     }
 
-    fn register_test_rp(store: &web::Data<VpRequestStore>, client_id: &str) {
-        store.register_rp(RelyingParty {
-            client_id: client_id.into(),
-            name: "Test Verifier".into(),
-            redirect_uris: vec!["https://v.example.com/cb".into()],
-            purpose: "testing".into(),
-            data_requested: vec!["given_name".into()],
-            registered_at: 0,
-        });
-    }
-
-    macro_rules! vp_app {
-        ($store:expr) => {
-            vp_app!($store, make_ledger())
-        };
-        ($store:expr, $ledger:expr) => {
-            test::init_service(
-                App::new().app_data($store).app_data($ledger).service(
-                    web::scope("/api/v1")
-                        .service(register_rp)
-                        .service(list_rps)
-                        .service(create_request)
-                        .service(get_request)
-                        .service(submit_response),
-                ),
-            )
-            .await
-        };
-    }
-
     // ── DCQL request creation + fetch ────────────────────────────
 
     #[actix_web::test]
     async fn e2e_create_and_fetch_dcql_request() {
         let store = make_store();
-        register_test_rp(&store, "verifier.example.com");
-        let app = vp_app!(store);
+        let ledger = make_ledger();
+        let app = vp_app!(store, ledger.clone());
 
         let req = test::TestRequest::post()
             .uri("/api/v1/oid4vp/request")
-            .set_json(serde_json::json!({
-                "client_id": "verifier.example.com",
-                "response_uri": "https://verifier.example.com/callback",
-                "dcql_query": test_dcql(),
-            }))
+            .set_json(signed_request(
+                &ledger,
+                serde_json::json!({
+                    "client_id": "verifier.example.com",
+                    "response_uri": "https://verifier.example.com/callback",
+                    "dcql_query": test_dcql(),
+                }),
+            ))
             .to_request();
         let resp = test::call_service(&app, req).await;
         assert_eq!(resp.status(), 201);
@@ -939,7 +1300,10 @@ mod tests {
         let resp = test::call_service(&app, req).await;
         assert_eq!(resp.status(), 200);
         let body: serde_json::Value = test::read_body_json(resp).await;
-        assert_eq!(body["data"]["client_id"], "verifier.example.com");
+        assert!(body["data"]["client_id"]
+            .as_str()
+            .unwrap()
+            .starts_with("did:goya:"));
     }
 
     #[actix_web::test]
@@ -958,15 +1322,18 @@ mod tests {
     #[actix_web::test]
     async fn e2e_rejects_presentation_definition() {
         let store = make_store();
-        register_test_rp(&store, "v.example.com");
-        let app = vp_app!(store);
+        let ledger = make_ledger();
+        let app = vp_app!(store, ledger.clone());
         let req = test::TestRequest::post()
             .uri("/api/v1/oid4vp/request")
-            .set_json(serde_json::json!({
-                "client_id": "v.example.com",
-                "response_uri": "https://v.example.com/cb",
-                "presentation_definition": {"id": "x", "input_descriptors": []}
-            }))
+            .set_json(signed_request(
+                &ledger,
+                serde_json::json!({
+                    "client_id": "v.example.com",
+                    "response_uri": "https://v.example.com/cb",
+                    "presentation_definition": {"id": "x", "input_descriptors": []}
+                }),
+            ))
             .to_request();
         let resp = test::call_service(&app, req).await;
         assert_eq!(resp.status(), 400);
@@ -981,14 +1348,17 @@ mod tests {
     #[actix_web::test]
     async fn e2e_rejects_missing_dcql() {
         let store = make_store();
-        register_test_rp(&store, "v.example.com");
-        let app = vp_app!(store);
+        let ledger = make_ledger();
+        let app = vp_app!(store, ledger.clone());
         let req = test::TestRequest::post()
             .uri("/api/v1/oid4vp/request")
-            .set_json(serde_json::json!({
-                "client_id": "v.example.com",
-                "response_uri": "https://v.example.com/cb"
-            }))
+            .set_json(signed_request(
+                &ledger,
+                serde_json::json!({
+                    "client_id": "v.example.com",
+                    "response_uri": "https://v.example.com/cb"
+                }),
+            ))
             .to_request();
         let resp = test::call_service(&app, req).await;
         assert_eq!(resp.status(), 400);
@@ -1001,17 +1371,19 @@ mod tests {
         let ledger = make_ledger();
         let issuer = registered_issuer(&ledger);
         let store = make_store();
-        register_test_rp(&store, "v.example.com");
         let app = vp_app!(store.clone(), ledger.clone());
 
         // Create DCQL request
         let req = test::TestRequest::post()
             .uri("/api/v1/oid4vp/request")
-            .set_json(serde_json::json!({
-                "client_id": "v.example.com",
-                "response_uri": "https://v.example.com/cb",
-                "dcql_query": test_dcql(),
-            }))
+            .set_json(signed_request(
+                &ledger,
+                serde_json::json!({
+                    "client_id": "v.example.com",
+                    "response_uri": "https://v.example.com/cb",
+                    "dcql_query": test_dcql(),
+                }),
+            ))
             .to_request();
         let resp = test::call_service(&app, req).await;
         let body: serde_json::Value = test::read_body_json(resp).await;
@@ -1045,22 +1417,25 @@ mod tests {
     #[actix_web::test]
     async fn e2e_submit_mdoc_via_dcql() {
         let store = make_store();
-        register_test_rp(&store, "v.example.com");
-        let app = vp_app!(store.clone());
+        let ledger = make_ledger();
+        let app = vp_app!(store.clone(), ledger.clone());
 
         let req = test::TestRequest::post()
             .uri("/api/v1/oid4vp/request")
-            .set_json(serde_json::json!({
-                "client_id": "v.example.com",
-                "response_uri": "https://v.example.com/cb",
-                "dcql_query": {
-                    "credentials": [{
-                        "id": "pid",
-                        "format": "mso_mdoc",
-                        "claims": [{"path": ["$.given_name"]}]
-                    }]
-                }
-            }))
+            .set_json(signed_request(
+                &ledger,
+                serde_json::json!({
+                    "client_id": "v.example.com",
+                    "response_uri": "https://v.example.com/cb",
+                    "dcql_query": {
+                        "credentials": [{
+                            "id": "pid",
+                            "format": "mso_mdoc",
+                            "claims": [{"path": ["$.given_name"]}]
+                        }]
+                    }
+                }),
+            ))
             .to_request();
         let resp = test::call_service(&app, req).await;
         let body: serde_json::Value = test::read_body_json(resp).await;
@@ -1121,16 +1496,18 @@ mod tests {
         let ledger = make_ledger();
         let issuer = registered_issuer(&ledger);
         let store = make_store();
-        register_test_rp(&store, "v.example.com");
         let app = vp_app!(store.clone(), ledger.clone());
 
         let req = test::TestRequest::post()
             .uri("/api/v1/oid4vp/request")
-            .set_json(serde_json::json!({
-                "client_id": "v.example.com",
-                "response_uri": "https://v.example.com/cb",
-                "dcql_query": test_dcql(),
-            }))
+            .set_json(signed_request(
+                &ledger,
+                serde_json::json!({
+                    "client_id": "v.example.com",
+                    "response_uri": "https://v.example.com/cb",
+                    "dcql_query": test_dcql(),
+                }),
+            ))
             .to_request();
         let resp = test::call_service(&app, req).await;
         let body: serde_json::Value = test::read_body_json(resp).await;
@@ -1166,11 +1543,14 @@ mod tests {
         let app = vp_app!(store.clone(), ledger.clone());
         let req = test::TestRequest::post()
             .uri("/api/v1/oid4vp/request")
-            .set_json(serde_json::json!({
-                "client_id": "v.example.com",
-                "response_uri": "https://v.example.com/cb",
-                "dcql_query": test_dcql(),
-            }))
+            .set_json(signed_request(
+                ledger,
+                serde_json::json!({
+                    "client_id": "v.example.com",
+                    "response_uri": "https://v.example.com/cb",
+                    "dcql_query": test_dcql(),
+                }),
+            ))
             .to_request();
         let body: serde_json::Value = test::call_and_read_body_json(&app, req).await;
         let state = body["data"]["state"].as_str().unwrap().to_string();
@@ -1192,7 +1572,6 @@ mod tests {
         use crate::identity::signing::SoftwareSigningProvider;
         let provider = SoftwareSigningProvider::generate();
         let store = make_store();
-        register_test_rp(&store, "v.example.com");
         let (status, body) = submit_to_fresh_request(&store, &make_ledger(), |nonce| {
             bound_sd_jwt_presentation(
                 &provider,
@@ -1211,7 +1590,6 @@ mod tests {
         let ledger = make_ledger();
         let issuer = registered_issuer(&ledger);
         let store = make_store();
-        register_test_rp(&store, "v.example.com");
         let (status, body) = submit_to_fresh_request(&store, &ledger, |_| {
             anchored_presentation(
                 &ledger,
@@ -1230,7 +1608,6 @@ mod tests {
         let ledger = make_ledger();
         let issuer = registered_issuer(&ledger);
         let store = make_store();
-        register_test_rp(&store, "v.example.com");
         let holder = crate::identity::signing::SoftwareSigningProvider::generate();
         let thief = crate::identity::signing::SoftwareSigningProvider::generate();
         let (status, body) = submit_to_fresh_request(&store, &ledger, |nonce| {
@@ -1255,7 +1632,6 @@ mod tests {
         let ledger = make_ledger();
         let issuer = registered_issuer(&ledger);
         let store = make_store();
-        register_test_rp(&store, "v.example.com");
         let stranger = crate::identity::signing::MlDsaSigningProvider::generate();
         for (signer, expected_status) in [(&issuer.did_key, 200), (&stranger, 400)] {
             let (status, body) = submit_to_fresh_request(&store, &ledger, |nonce| {
@@ -1278,7 +1654,6 @@ mod tests {
         let ledger = make_ledger();
         let issuer = registered_issuer(&ledger);
         let store = make_store();
-        register_test_rp(&store, "v.example.com");
         let (status, body) = submit_to_fresh_request(&store, &ledger, |nonce| {
             bound_sd_jwt_presentation(
                 &issuer.credential_key,
@@ -1295,7 +1670,6 @@ mod tests {
     #[actix_web::test]
     async fn rejects_a_malformed_mdoc_without_crashing() {
         let store = make_store();
-        register_test_rp(&store, "v.example.com");
         let (status, body) = submit_to_fresh_request(&store, &make_ledger(), |_| {
             "{\"not\":\"an mdoc\"}".to_string()
         })
@@ -1408,67 +1782,23 @@ mod tests {
     // ── RP registration (CIR 2025/848) ────────────────────────────
 
     #[actix_web::test]
-    async fn e2e_unregistered_rp_rejected() {
-        let store = make_store();
-        let app = vp_app!(store);
-        let req = test::TestRequest::post()
-            .uri("/api/v1/oid4vp/request")
-            .set_json(serde_json::json!({
-                "client_id": "unregistered.example.com",
-                "response_uri": "https://unregistered.example.com/cb",
-                "dcql_query": test_dcql(),
-            }))
-            .to_request();
-        let resp = test::call_service(&app, req).await;
-        assert_eq!(resp.status(), 403);
-        let body: serde_json::Value = test::read_body_json(resp).await;
-        let code = body["error"]["code"].as_str().unwrap_or("");
-        assert_eq!(code, "UNREGISTERED_RP");
-    }
-
-    #[actix_web::test]
-    async fn e2e_register_and_list_rps() {
-        let store = make_store();
-        let app = vp_app!(store);
-
-        let req = test::TestRequest::post()
-            .uri("/api/v1/oid4vp/rp")
-            .set_json(serde_json::json!({
-                "client_id": "test-verifier.example.com",
-                "name": "Test Verifier App",
-                "redirect_uris": ["https://test-verifier.example.com/cb"],
-                "purpose": "age verification",
-                "data_requested": ["age_over_18"]
-            }))
-            .to_request();
-        let resp = test::call_service(&app, req).await;
-        assert_eq!(resp.status(), 201);
-
-        let req = test::TestRequest::get()
-            .uri("/api/v1/oid4vp/rp")
-            .to_request();
-        let resp = test::call_service(&app, req).await;
-        assert_eq!(resp.status(), 200);
-        let body: serde_json::Value = test::read_body_json(resp).await;
-        let rps = body["data"].as_array().unwrap();
-        assert_eq!(rps.len(), 1);
-        assert_eq!(rps[0]["client_id"], "test-verifier.example.com");
-        assert_eq!(rps[0]["purpose"], "age verification");
-    }
-
-    #[actix_web::test]
     async fn e2e_request_includes_client_metadata() {
         let store = make_store();
-        register_test_rp(&store, "v.example.com");
-        let app = vp_app!(store);
+        let ledger = make_ledger();
+        let app = vp_app!(store, ledger.clone());
 
         let req = test::TestRequest::post()
             .uri("/api/v1/oid4vp/request")
-            .set_json(serde_json::json!({
-                "client_id": "v.example.com",
-                "response_uri": "https://v.example.com/cb",
-                "dcql_query": test_dcql(),
-            }))
+            .set_json(signed_request(
+                &ledger,
+                serde_json::json!({
+                    "client_id": "v.example.com",
+                    "response_uri": "https://v.example.com/cb",
+                    "dcql_query": test_dcql(),
+                    "client_name": "Test Verifier",
+                    "purpose": "testing",
+                }),
+            ))
             .to_request();
         let resp = test::call_service(&app, req).await;
         assert_eq!(resp.status(), 201);
@@ -1483,17 +1813,20 @@ mod tests {
     #[actix_web::test]
     async fn e2e_create_request_with_response_mode() {
         let store = make_store();
-        register_test_rp(&store, "v.example.com");
-        let app = vp_app!(store);
+        let ledger = make_ledger();
+        let app = vp_app!(store, ledger.clone());
         let req = test::TestRequest::post()
             .uri("/api/v1/oid4vp/request")
-            .set_json(serde_json::json!({
-                "client_id": "v.example.com",
-                "response_uri": "https://v.example.com/cb",
-                "dcql_query": test_dcql(),
-                "response_mode": "direct_post.jwt",
-                "client_id_scheme": "x509_san_dns"
-            }))
+            .set_json(signed_request(
+                &ledger,
+                serde_json::json!({
+                    "client_id": "v.example.com",
+                    "response_uri": "https://v.example.com/cb",
+                    "dcql_query": test_dcql(),
+                    "response_mode": "direct_post.jwt",
+                    "client_id_scheme": "x509_san_dns"
+                }),
+            ))
             .to_request();
         let resp = test::call_service(&app, req).await;
         assert_eq!(resp.status(), 201);
