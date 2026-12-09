@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 pub struct IssuanceGrant {
     pub issuer_did: String,
     pub configuration_id: String,
+    pub offer_id: String,
 }
 
 pub struct CredentialOfferStore {
@@ -800,6 +801,29 @@ pub(crate) fn configuration_vct(configuration_id: &str) -> Option<String> {
 
 fn credential_configurations() -> serde_json::Value {
     serde_json::json!({
+        "SaturnusIdentity_sd_jwt": {
+            "format": "vc+sd-jwt",
+            "vct": "SaturnusIdentity",
+            "credential_definition": {
+                "@context": ["https://www.w3.org/ns/credentials/v2"],
+                "type": ["VerifiableCredential", "SaturnusIdentity"]
+            },
+            "cryptographic_binding_methods_supported": ["jwk"],
+            "credential_signing_alg_values_supported": ["ES256", "ML-DSA-65"],
+            "proof_types_supported": {
+                "jwt": {
+                    "proof_signing_alg_values_supported": ["ES256", "EdDSA", "RS256"]
+                }
+            },
+            "display": [{
+                "name": "Saturnus Identity",
+                "locale": "en"
+            }],
+            "claims": [
+                { "path": ["full_name"], "mandatory": false, "value_type": "string", "display": [{"name": "Full Name", "locale": "en"}] },
+                { "path": ["identity_level"], "mandatory": false, "value_type": "string", "display": [{"name": "Identity Level", "locale": "en"}] }
+            ]
+        },
         "IdentityCredential_sd_jwt": {
             "format": "vc+sd-jwt",
             "vct": "IdentityCredential",
@@ -1278,6 +1302,7 @@ pub async fn credential_offer_endpoint(
     let grant = IssuanceGrant {
         issuer_did: body.issuer_did.clone(),
         configuration_id: body.credential_configuration_id.clone(),
+        offer_id: session_id.clone(),
     };
     offer_store.store(&session_id, offer.clone(), &pre_auth_code, grant);
 
@@ -1462,6 +1487,30 @@ mod tests {
                 && configuration["credential_signing_alg_values_supported"]
                     == serde_json::json!(["ES256", "ML-DSA-65"])
         }));
+    }
+
+    #[actix_web::test]
+    async fn saturnus_identity_is_offered_beside_the_unchanged_configurations() {
+        assert_eq!(
+            configuration_vct("SaturnusIdentity_sd_jwt").as_deref(),
+            Some("SaturnusIdentity")
+        );
+        assert_eq!(
+            configuration_vct("IdentityCredential_sd_jwt").as_deref(),
+            Some("IdentityCredential")
+        );
+        assert_eq!(
+            configuration_vct("eudi_pid_sd_jwt").as_deref(),
+            Some("urn:eudi:pid:1")
+        );
+        let configurations = credential_configurations();
+        let claims: Vec<&str> = configurations["SaturnusIdentity_sd_jwt"]["claims"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|claim| claim["path"][0].as_str().unwrap())
+            .collect();
+        assert_eq!(claims, ["full_name", "identity_level"]);
     }
 
     #[actix_web::test]
@@ -1918,6 +1967,7 @@ mod tests {
             IssuanceGrant {
                 issuer_did: "did:goya:issuer".to_string(),
                 configuration_id: "IdentityCredential_sd_jwt".to_string(),
+                offer_id: "offer-other".to_string(),
             },
             HolderRequest {
                 holder_jwk: serde_json::json!({}),
@@ -1950,6 +2000,7 @@ mod tests {
             IssuanceGrant {
                 issuer_did: "did:goya:issuer".to_string(),
                 configuration_id: "eudi_pid_sd_jwt".to_string(),
+                offer_id: "offer-holder".to_string(),
             },
             HolderRequest {
                 holder_jwk: serde_json::json!({}),
@@ -2358,10 +2409,6 @@ mod tests {
         let app = offer_app!(offer_store.clone());
         let issuer = SoftwareSigningProvider::generate();
         let offer_request = signed_offer_request(&issuer, "eudi_pid_sd_jwt", now_secs());
-        let expected_grant = IssuanceGrant {
-            issuer_did: offer_request.issuer_did.clone(),
-            configuration_id: "eudi_pid_sd_jwt".to_string(),
-        };
         let req = test::TestRequest::post()
             .uri("/credential_offer")
             .set_json(&offer_request)
@@ -2376,6 +2423,11 @@ mod tests {
         let uri = body["credential_offer_uri"].as_str().unwrap();
         assert!(uri.starts_with("openid-credential-offer://"));
         let session_id = body["session_id"].as_str().unwrap();
+        let expected_grant = IssuanceGrant {
+            issuer_did: offer_request.issuer_did.clone(),
+            configuration_id: "eudi_pid_sd_jwt".to_string(),
+            offer_id: session_id.to_string(),
+        };
         let get_req = test::TestRequest::get()
             .uri(&format!("/credential_offer/{session_id}"))
             .to_request();
@@ -2495,6 +2547,7 @@ mod tests {
             Some(IssuanceGrant {
                 issuer_did: offer_request.issuer_did,
                 configuration_id: "eudi_pid_sd_jwt".to_string(),
+                offer_id: offer["session_id"].as_str().unwrap().to_string(),
             })
         );
     }
