@@ -411,6 +411,18 @@ En esta seccion, las acciones marcadas como "Objetivo futuro" no existen hoy y n
 - **Responsable:** Operador
 - **Plazo:** Sin fecha comprometida
 
+#### R-09: Fork de cadena (Riesgo: 8, Medio)
+
+- **Tratamiento:** Mitigar
+- **Controles:** A.8.25, A.8.29
+- **Situacion actual:** Consenso BFT con certificados de quorum; sello de estado y comparacion de huella al resincronizar. Sin auditoria externa.
+- **Acciones (objetivo futuro):**
+  1. Auditoria externa del protocolo de consenso.
+- **Riesgo residual estimado:** Medio (8)
+- **Estado:** Parcial
+- **Responsable:** Operador
+- **Plazo:** Sin fecha comprometida
+
 #### R-10: Harvest-now-decrypt-later sobre FES (Riesgo: 12, Medio)
 
 - **Tratamiento:** Mitigar
@@ -467,6 +479,18 @@ En esta seccion, las acciones marcadas como "Objetivo futuro" no existen hoy y n
 - **Responsable:** Operador
 - **Plazo:** Continuo
 
+#### R-16: Corrupcion de RocksDB (Riesgo: 8, Medio)
+
+- **Tratamiento:** Mitigar
+- **Controles:** A.8.13
+- **Situacion actual:** La cadena esta replicada en los 4 validadores: un nodo con su base danada se recupera resincronizandose desde los demas, y la red sigue decidiendo bloques con 3 de 4 mientras tanto. La recuperacion por resincronizacion se comprueba en cada despliegue comparando la huella de estado del nodo. El registro de auditoria de ese nodo no se replica ni se respalda, por lo que se perderia.
+- **Acciones (objetivo futuro):**
+  1. Respaldo del registro de auditoria de cada nodo.
+- **Riesgo residual estimado:** Medio (8)
+- **Estado:** Parcial
+- **Responsable:** Operador
+- **Plazo:** Sin fecha comprometida
+
 #### R-17: Error de configuracion critica (Riesgo: 9, Medio)
 
 - **Tratamiento:** Mitigar
@@ -484,12 +508,23 @@ En esta seccion, las acciones marcadas como "Objetivo futuro" no existen hoy y n
 
 - **Tratamiento:** Mitigar
 - **Controles:** A.8.25, A.8.31
-- **Situacion actual:** Gate local antes de publicar: cargo fmt --check, cargo clippy -- -D warnings, cargo test --lib. RUST_BC_ENV distingue produccion de desarrollo. Sin revision por pares ni aprobacion independiente.
+- **Situacion actual:** Gate local antes de publicar: formato, analisis estatico y pruebas automatizadas. Despliegue nodo por nodo con verificacion del binario por hash, comprobando cada nodo antes de pasar al siguiente, y con el binario anterior guardado para revertir. Sin revision por pares ni aprobacion independiente.
 - **Acciones (objetivo futuro):**
-  1. Despliegue canary: nuevo codigo en un nodo antes de propagacion completa.
-  2. Rollback automatizado ante falla de health check post-despliegue.
+  1. Rollback automatizado ante falla de health check post-despliegue.
 - **Riesgo residual estimado:** Medio (9)
 - **Estado:** Parcial
+- **Responsable:** Operador
+- **Plazo:** Sin fecha comprometida
+
+#### R-19: Eliminacion accidental de registros de auditoria (Riesgo: 8, Medio)
+
+- **Tratamiento:** Mitigar
+- **Controles:** A.5.33
+- **Situacion actual:** El registro de auditoria de cada nodo es local, sin replica ni respaldo. La purga automatica solo elimina entradas de mas de 1 ano.
+- **Acciones (objetivo futuro):**
+  1. Respaldo del registro de auditoria de cada nodo.
+- **Riesgo residual estimado:** Medio (8)
+- **Estado:** Pendiente
 - **Responsable:** Operador
 - **Plazo:** Sin fecha comprometida
 
@@ -497,6 +532,7 @@ En esta seccion, las acciones marcadas como "Objetivo futuro" no existen hoy y n
 
 - **Tratamiento:** Mitigar
 - **Controles:** A.8.24
+- **Situacion actual:** Renovacion manual de los certificados entre validadores; sin alerta de expiracion.
 - **Acciones (objetivo futuro):**
   1. Monitorear fecha de expiracion de todos los certificados TLS con alerta a 30 y 7 dias.
   2. Automatizar renovacion de certificados donde sea posible.
@@ -514,6 +550,18 @@ En esta seccion, las acciones marcadas como "Objetivo futuro" no existen hoy y n
 - **Estado:** Retirado
 - **Responsable:** Operador
 - **Plazo:** No aplica
+
+#### R-23: Explotacion de CVE en dependencia (Riesgo: 9, Medio)
+
+- **Tratamiento:** Mitigar
+- **Controles:** A.8.8
+- **Situacion actual:** `cargo audit` en el gate completo, ejecutado manualmente; sin escaneo programado.
+- **Acciones (objetivo futuro):**
+  1. Ejecucion programada de `cargo audit`.
+- **Riesgo residual estimado:** Medio (9)
+- **Estado:** Parcial
+- **Responsable:** Operador
+- **Plazo:** Continuo
 
 #### R-25: Ataque Sybil a DPoS (Riesgo: 8, Medio)
 
