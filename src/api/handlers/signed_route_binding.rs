@@ -293,6 +293,7 @@ fn seed(keys: &Keys) -> Seeded {
     let grant = || IssuanceGrant {
         issuer_did: keys.ml.did(),
         configuration_id: PID_CONFIGURATION.to_string(),
+        offer_id: "offer-binding".to_string(),
     };
     let transaction_id = pending.record(
         &AccessTokenStore::new().issue(grant(), 3600),

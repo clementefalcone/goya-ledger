@@ -182,6 +182,7 @@ pub struct PendingIssuancesQuery {
 #[derive(serde::Serialize)]
 struct PendingIssuanceView {
     transaction_id: String,
+    offer_id: String,
     configuration_id: String,
     vct: Option<String>,
     holder_jwk: serde_json::Value,
@@ -218,6 +219,7 @@ pub async fn list_pending_issuances(
         .into_iter()
         .map(|(transaction_id, issuance)| PendingIssuanceView {
             transaction_id,
+            offer_id: issuance.grant.offer_id,
             vct: configuration_vct(&issuance.grant.configuration_id),
             configuration_id: issuance.grant.configuration_id,
             holder_jwk: issuance.holder_jwk,
@@ -638,6 +640,10 @@ mod tests {
         holder_jwk: serde_json::Value,
     }
 
+    fn offer_of(did: &str) -> String {
+        format!("offer-of-{}", &did[did.len() - 8..])
+    }
+
     fn open_issuance(
         tokens: &AccessTokenStore,
         pending: &PendingIssuanceStore,
@@ -646,6 +652,7 @@ mod tests {
         let grant = IssuanceGrant {
             issuer_did: did.to_string(),
             configuration_id: PID_CONFIGURATION.to_string(),
+            offer_id: offer_of(did),
         };
         let access_token = tokens.issue(grant.clone(), 3600);
         let holder_jwk = holder_jwk();
@@ -742,6 +749,7 @@ mod tests {
         let items = listed["data"].as_array().unwrap();
         assert_eq!(items.len(), 1);
         assert_eq!(items[0]["transaction_id"], own.transaction_id);
+        assert_eq!(items[0]["offer_id"], offer_of(&issuer.did));
         assert_eq!(items[0]["configuration_id"], PID_CONFIGURATION);
         assert_eq!(items[0]["vct"], PID_VCT);
         assert_eq!(items[0]["holder_jwk"], own.holder_jwk);
@@ -800,6 +808,7 @@ mod tests {
                 IssuanceGrant {
                     issuer_did: issuer.did.clone(),
                     configuration_id: PID_CONFIGURATION.to_string(),
+                    offer_id: offer_of(&issuer.did),
                 },
                 HolderRequest {
                     holder_jwk: unrequested.holder_jwk.clone(),
