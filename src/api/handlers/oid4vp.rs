@@ -774,6 +774,98 @@ mod tests {
         .unwrap()
     }
 
+    fn saturnus_vector() -> serde_json::Value {
+        serde_json::from_str(include_str!(
+            "../../../tests/fixtures/saturnus-issuer-equivalence.json"
+        ))
+        .unwrap()
+    }
+
+    fn ledger_with_saturnus_issuer(vector: &serde_json::Value, revoked_at: Option<u64>) -> Ledger {
+        let ledger = make_ledger();
+        let did = vector["issuer_did"].as_str().unwrap().to_string();
+        ledger_store(&ledger)
+            .write_identity(
+                &serde_json::from_value(serde_json::json!({
+                    "did": did,
+                    "public_key": vector["issuer_public_key"],
+                    "created_at": 1,
+                    "updated_at": 1,
+                    "status": "active",
+                }))
+                .unwrap(),
+            )
+            .unwrap();
+        ledger_store(&ledger)
+            .write_issuer_credential_key(&crate::storage::traits::IssuerCredentialKey {
+                did: did.clone(),
+                jwk: serde_json::from_value(vector["credential_jwk"].clone()).unwrap(),
+                registered_at: 1,
+                public_key: String::new(),
+                signature: String::new(),
+            })
+            .unwrap();
+        for vp_token in ["es256_vp_token", "ml_dsa_vp_token"] {
+            let id =
+                crate::identity::issuer_credentials::anchor_id(vector[vp_token].as_str().unwrap());
+            ledger_store(&ledger)
+                .write_credential(&crate::storage::traits::Credential {
+                    id: id.clone(),
+                    issuer_did: did.clone(),
+                    subject_did: id,
+                    cred_type: vector["vct"].as_str().unwrap().into(),
+                    issued_at: vector["issued_at"].as_u64().unwrap(),
+                    expires_at: vector["expires_at"].as_u64().unwrap(),
+                    revoked_at,
+                    claims: serde_json::Value::Null,
+                    signature: String::new(),
+                    status: "active".into(),
+                    claims_commitment: None,
+                    claims_salt: None,
+                })
+                .unwrap();
+        }
+        ledger
+    }
+
+    #[actix_web::test]
+    async fn saturnus_backend_credentials_and_their_twins_pass_the_node_verifier() {
+        let vector = saturnus_vector();
+        let ledger = ledger_with_saturnus_issuer(&vector, None);
+        let nonce = vector["nonce"].as_str().unwrap();
+        for vp_token in ["es256_vp_token", "ml_dsa_vp_token"] {
+            let result = verify_sd_jwt_presentation(
+                vector[vp_token].as_str().unwrap(),
+                nonce,
+                ledger_store(&ledger).as_ref(),
+            )
+            .unwrap();
+            assert!(result.valid, "{vp_token} was not accepted");
+            assert!(result.nonce_verified, "{vp_token} nonce");
+            assert_eq!(result.claims["full_name"], "Ana Prueba");
+            assert_eq!(result.claims["identity_level"], "base");
+            assert_eq!(result.claims["vct"], "SaturnusIdentity");
+        }
+    }
+
+    #[actix_web::test]
+    async fn saturnus_backend_credentials_are_refused_once_their_anchor_is_revoked() {
+        let vector = saturnus_vector();
+        let ledger = ledger_with_saturnus_issuer(&vector, Some(1));
+        for vp_token in ["es256_vp_token", "ml_dsa_vp_token"] {
+            let result = verify_sd_jwt_presentation(
+                vector[vp_token].as_str().unwrap(),
+                vector["nonce"].as_str().unwrap(),
+                ledger_store(&ledger).as_ref(),
+            )
+            .unwrap();
+            assert!(
+                !result.valid,
+                "{vp_token} was accepted with a revoked anchor"
+            );
+        }
+    }
+
     fn test_dcql() -> DcqlQuery {
         DcqlQuery {
             credentials: vec![CredentialQuery {
