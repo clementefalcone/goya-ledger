@@ -486,7 +486,7 @@ En esta seccion, las acciones marcadas como "Objetivo futuro" no existen hoy y n
 - **Situacion actual:** La cadena esta replicada en los 4 validadores: un nodo con su base danada se recupera resincronizandose desde los demas, y la red sigue decidiendo bloques con 3 de 4 mientras tanto. La recuperacion por resincronizacion se comprueba en cada despliegue comparando la huella de estado del nodo. El registro de auditoria de ese nodo no se replica ni se respalda, por lo que se perderia.
 - **Acciones (objetivo futuro):**
   1. Respaldo del registro de auditoria de cada nodo.
-- **Riesgo residual estimado:** Bajo (6)
+- **Riesgo residual estimado:** Medio (8)
 - **Estado:** Parcial
 - **Responsable:** Operador
 - **Plazo:** Sin fecha comprometida

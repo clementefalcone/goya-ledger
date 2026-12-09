@@ -195,7 +195,7 @@ La siguiente tabla resume la relacion entre los riesgos de nivel Medio o superio
 | R-13: Vulnerabilidad en ML-DSA-65 | Medio (10) | 8.28, 8.8 | Vectores ACVP del NIST en las pruebas; los recibos de consenso llevan una firma ML-DSA y otra SLH-DSA; sin auditoria externa ni validacion FIPS | Medio (8) |
 | R-14: Phishing contra operador | Medio (12) | 6.3, 8.5 | Un unico operador con acceso a todos los sistemas; sin programa de concientizacion ni segregacion de funciones | Alto (15) |
 | R-15: Compromiso de dependencia | Medio (8) | 8.25, 5.21 | Versiones fijadas en Cargo.lock; `cargo audit` en el gate completo, ejecutado manualmente | Medio (8) |
-| R-16: Corrupcion de RocksDB | Medio (8) | 8.13 | La cadena esta replicada en los 4 validadores: un nodo con su base danada se recupera resincronizandose desde los demas mientras la red sigue con 3 de 4; la recuperacion se comprueba en cada despliegue. El registro de auditoria de ese nodo no se replica ni se respalda y se perderia | Bajo (6) |
+| R-16: Corrupcion de RocksDB | Medio (8) | 8.13 | La cadena esta replicada en los 4 validadores: un nodo con su base danada se recupera resincronizandose desde los demas mientras la red sigue con 3 de 4; la recuperacion se comprueba en cada despliegue. El registro de auditoria de ese nodo no se replica ni se respalda y se perderia | Medio (8) |
 | R-17: Error de configuracion | Medio (9) | 8.9 | Despliegue por scripts con verificacion del binario por hash; un unico operador sin revision por pares | Medio (9) |
 | R-18: Despliegue de codigo con errores | Medio (9) | 8.25, 8.31 | Gate local antes de publicar (formato, analisis estatico y pruebas); despliegue nodo por nodo con verificacion del binario por hash y binario anterior guardado para revertir; sin revision por pares | Medio (9) |
 | R-19: Eliminacion accidental de registros de auditoria | Medio (8) | 5.33 | El registro de cada nodo es local, sin replica ni respaldo; la purga automatica solo elimina entradas de mas de 1 ano | Medio (8) |
@@ -208,7 +208,7 @@ La siguiente tabla resume la relacion entre los riesgos de nivel Medio o superio
 | R-32: Bug en consenso o firma | Medio (10) | 8.28, 8.25, 8.29 | Pruebas automatizadas, fuzzing, pruebas formales parciales y una red de pruebas adversarial; sin auditoria externa | Medio (10) |
 | R-35: Violacion Ley 19.628 | Medio (8) | 5.34, 8.11 | Los registros nuevos se anclan como compromisos con sal; quedan registros historicos sin sal; sin DPO | Medio (8) |
 
-Con los controles de hoy, ningun riesgo Medio baja a Bajo salvo R-16 y R-25, y R-14 sube a Alto. Los riesgos de nivel Bajo de PS01 (R-01, R-08, R-11, R-24, R-27, R-29, R-31, R-34) y los retirados por no haber instalaciones propias (R-21, R-22, R-33) se registran en PS01 y no requieren tratamiento en este plan. Los controles planificados de la Declaracion de Aplicabilidad (seccion 8) son los que permitirian bajar estos niveles; ninguno se considera en la calificacion hasta que exista.
+Con los controles de hoy, ningun riesgo Medio baja a Bajo salvo R-25, y R-14 sube a Alto. Los riesgos de nivel Bajo de PS01 (R-01, R-08, R-11, R-24, R-27, R-29, R-31, R-34) y los retirados por no haber instalaciones propias (R-21, R-22, R-33) se registran en PS01 y no requieren tratamiento en este plan. Los controles planificados de la Declaracion de Aplicabilidad (seccion 8) son los que permitirian bajar estos niveles; ninguno se considera en la calificacion hasta que exista.
 
 ### 5.2 Objetivos de seguridad del SGSI
 
