@@ -86,7 +86,7 @@ Ley marco de proteccion de datos personales en Chile. Establece:
 - **Articulo 13**: Requisitos de seguridad para PSC acreditados.
 - **Articulo 15**: Procedimientos de verificacion de identidad presencial.
 - **Articulo 38**: Obligacion de notificar incidentes de seguridad a la Subsecretaria de Economia dentro de **24 horas** de detectada la brecha.
-- **Articulo 47**: Conservacion de registros de auditoria por un minimo de **6 anos** desde la expiracion del ultimo certificado emitido (el codigo define una politica de retencion minima de 7 anos; ningun proceso en produccion purga el registro, que se conserva sin limite).
+- **Articulo 47**: Conservacion de registros de auditoria por un minimo de **6 anos** desde la expiracion del ultimo certificado emitido. Esta obligacion aplica a un PSC acreditado: Goya Ledger no lo esta ni emite certificados, y hoy conserva el registro de auditoria durante 1 ano. Si se busca la acreditacion, la retencion debe subir a un minimo de 6 anos antes de emitir certificados.
 
 ### 2.2 Legislacion de la Union Europea
 
@@ -264,7 +264,7 @@ El sistema **no** realiza:
 ### 6.1 Cumplimiento de obligacion legal (Art. 4 Ley 19.628; Art. 6.1.c GDPR)
 
 - La verificacion de identidad es obligatoria para los PSC conforme a la Ley 19.799, Art. 15, y DS 181.
-- La conservacion de registros de auditoria es exigida por DS 181, Art. 47, y ETSI TS 102 042.
+- La conservacion de registros de auditoria por 6 anos (DS 181, Art. 47) y conforme a ETSI TS 102 042 aplica a un PSC acreditado; no aplica hoy (ver seccion 2).
 - El tratamiento de datos en el contexto de la emision de certificados cualificados es requerido por eIDAS, Art. 24.
 
 ### 6.2 Ejecucion de un contrato (Art. 6.1.b GDPR)
@@ -313,7 +313,7 @@ Goya Ledger es un sistema de infraestructura de clave publica (PKI) y firma elec
 
 - **Volumen estimado**: Hasta miles de suscriptores por instancia de nodo.
 - **Frecuencia**: Continuo (API REST en linea, sin SLA de disponibilidad).
-- **Duracion**: El codigo define una retencion minima de 7 anos para la auditoria (`DEFAULT_RETENTION_SECS = 7 * 365 * 24 * 3600` en `src/audit_retention.rs`); ningun proceso en produccion purga el registro, que se conserva sin limite.
+- **Duracion**: Cada nodo conserva su registro de auditoria durante 1 ano (`DEFAULT_RETENTION_SECS = 365 * 24 * 3600` en `src/audit_retention.rs`) y purga una vez al dia las entradas mas antiguas.
 - **Area geografica**: Chile (principal), potencialmente UE (cuando se emitan certificados interoperables via ETSI TL).
 
 #### 7.2.3 Contexto del tratamiento
@@ -361,7 +361,7 @@ Suscriptor --> [Generacion de claves en el cliente] --> KeyPair (Ed25519 / ML-DS
 - **Seudonimizacion**: El uso de DIDs (`did:goya:` + hash de la clave publica) como identificadores primarios en la blockchain permite la operacion del sistema sin exponer la identidad civil del suscriptor.
 - **Datos biometricos**: Solo se almacena el compromiso SHA-256 (64 caracteres hex), no el template biometrico original. Esto constituye la minima informacion necesaria para la verificacion biometrica.
 - **Divulgacion selectiva**: Las credenciales SD-JWT VC y mdoc permiten al suscriptor revelar unicamente los claims necesarios para cada transaccion, en lugar de toda su informacion de identidad.
-- **Datos de auditoria**: Las direcciones IP se registran por obligacion legal pero no se utilizan para perfilado ni seguimiento.
+- **Datos de auditoria**: El registro guarda la direccion de la conexion que llega al nodo. En el despliegue actual las solicitudes llegan a traves de un intermediario, por lo que esa direccion no es la del cliente; una revision del 2026-12-08 no encontro direcciones de clientes en el registro de ningun nodo. Si un nodo recibiera conexiones directas, guardaria la direccion completa del cliente. El registro no se usa para perfilado ni seguimiento.
 
 #### 7.3.3 Medidas de proteccion desde el diseno (Privacy by Design)
 
@@ -419,13 +419,13 @@ El riesgo residual se califica segun los controles que existen hoy. Un riesgo si
 | Riesgo | Control que existe hoy | Riesgo residual |
 |---|---|---|
 | R-01 | El modulo de RA fue retirado del codigo: el nodo no recopila ni almacena nombre legal ni RUT | **No aplica hoy** |
-| R-02 | Seudonimizacion mediante DIDs. El registro de auditoria de cada nodo conserva la IP y la ruta de cada solicitud, que puede incluir el DID, sin limite de tiempo: ningun proceso en produccion purga ese registro; un unico operador tiene acceso | **Medio** |
+| R-02 | Seudonimizacion mediante DIDs. El registro de auditoria de cada nodo conserva durante 1 ano la ruta de cada solicitud, que puede incluir el DID; un unico operador tiene acceso | **Medio** |
 | R-03 | Archivos de claves con permisos restringidos; rotacion de clave del DID disponible. Sin HSM, sin ceremonia de claves y con un unico operador; ML-DSA-65 no reduce el riesgo de robo de una clave | **Alto** |
 | R-04 | Solo se conserva un compromiso SHA-256 del template; el template no ingresa al sistema. El compromiso es determinista (sin sal): quien posea el mismo template puede confirmar la coincidencia | **Bajo** |
 | R-05 | Desde diciembre de 2026 los registros nuevos se anclan como compromisos con sal guardada fuera de cadena; destruir la sal impide vincular el registro. Quedan registros historicos anteriores anclados sin sal | **Medio** |
-| R-06 | El registro de auditoria conserva IPs sin limite de tiempo: la politica de retencion (`AuditRetentionPolicy`) existe en el codigo, pero ningun proceso en produccion purga el registro; un unico operador tiene acceso | **Medio** |
+| R-06 | En el despliegue actual el registro no contiene direcciones de clientes (las solicitudes llegan a traves de un intermediario); cada nodo purga a diario las entradas de mas de 1 ano. El control depende del despliegue: un nodo con conexiones directas guardaria la direccion completa del cliente | **Bajo** |
 | R-07 | TLS 1.3 con autenticacion mutua e intercambio de claves hibrido X25519MLKEM768 entre los validadores, verificado en operacion | **Bajo** |
-| R-08 | Sin nombre ni RUT en cadena (solo DIDs, hashes y compromisos). Tres de los cuatro nodos y sus registros de auditoria, con IPs, estan alojados en un proveedor estadounidense | **Medio** |
+| R-08 | Sin nombre ni RUT en cadena (solo DIDs, hashes y compromisos). Tres de los cuatro nodos y sus registros de auditoria, con DIDs en las rutas, estan alojados en un proveedor estadounidense | **Medio** |
 | R-09 | La cadena se replica en 4 validadores y se recupera por resincronizacion. El registro de auditoria es local a cada nodo: no se replica por consenso ni se respalda | **Bajo** |
 | R-10 | Los recibos de consenso llevan una firma ML-DSA y otra SLH-DSA; los DIDs pueden rotar a ML-DSA-65; el campo `signature_algorithm` identifica el algoritmo de cada estructura firmada. Las firmas Ed25519 historicas permanecen | **Bajo** |
 
@@ -434,7 +434,7 @@ El riesgo residual se califica segun los controles que existen hoy. Un riesgo si
 Con los controles de hoy, el riesgo residual global del tratamiento **no es aceptable** para datos personales reales:
 
 - **R-03 (Compromiso de claves privadas)** y **R-12 (Abuso de privilegios)** quedan en **Alto**: no hay HSM ni segregacion de funciones, y un unico operador tiene acceso privilegiado a todos los nodos.
-- **R-02, R-05, R-06 y R-08** quedan en **Medio**.
+- **R-02, R-05 y R-08** quedan en **Medio**; **R-06** queda en **Bajo**.
 
 Conforme al articulo 36 del GDPR, un riesgo residual alto exige consulta previa a la autoridad de control antes de tratar datos de residentes en la UE. Bajar R-03 y R-12 requiere los controles planificados (HSM, segregacion de funciones, auditoria independiente); ninguno se considera en esta calificacion hasta que exista.
 
@@ -551,17 +551,17 @@ Antes de habilitar nodos en nuevas jurisdicciones, se realizara una Evaluacion d
 
 | Tipo de dato | Periodo de retencion | Base legal | Implementacion tecnica |
 |---|---|---|---|
-| Registros de auditoria | Minimo de **7 anos** desde la creacion de la entrada; hoy sin limite, porque no hay purga en produccion | DS 181 Art. 47; ETSI TS 102 042 | `DEFAULT_RETENTION_SECS = 7 * 365 * 24 * 3600` (`src/audit_retention.rs`) |
+| Registros de auditoria | **1 ano** desde la creacion de la entrada; cada nodo purga a diario lo que supera ese plazo | Politica interna (DS 181 Art. 47 exigiria 6 anos a un PSC acreditado) | `DEFAULT_RETENTION_SECS = 365 * 24 * 3600` (`src/audit_retention.rs`) |
 | Datos de identidad (RA) | No aplica: no opera una RA | -- | -- |
 | Certificados X.509 | No aplica: no se emiten hoy | -- | -- |
 | Credenciales SD-JWT VC | Segun `exp` claim + 1 ano | Politica interna | Credenciales auto-expirables |
 | Documentos mdoc | Segun periodo de validez + 1 ano | ISO 18013-5 | Gestionado por el suscriptor |
 | DIDs en blockchain | **Indefinido** (inmutabilidad de la cadena) | Diseno del sistema | DIDs seudonimos; sin vinculacion a identidad civil tras ejercicio de cancelacion |
-| Direcciones IP en auditoria | Igual que la entrada de auditoria (hoy sin limite) | DS 181 Art. 47 | Sujeto a anonimizacion anticipada si el titular ejerce derecho de cancelacion |
+| Direcciones IP en auditoria | Igual que la entrada de auditoria (1 ano); en el despliegue actual no se registran direcciones de clientes | Politica interna | Sujeto a anonimizacion anticipada si el titular ejerce derecho de cancelacion |
 
 ### 10.2 Procedimiento de eliminacion
 
-El modulo `AuditRetentionPolicy` (`src/audit_retention.rs`) define el periodo minimo de retencion y la elegibilidad para purga; la purga automatica (`auto_purge_enabled`) esta deshabilitada por defecto. Objetivo futuro: definir un proceso operativo de purga que solo elimine entradas que hayan superado el periodo minimo de retencion, no esten vinculadas a certificados vigentes ni sujetas a retencion legal, y que registre cada purga en el log de auditoria.
+El modulo `AuditRetentionPolicy` (`src/audit_retention.rs`) define la retencion de 1 ano y la purga automatica, activa por defecto. Cada nodo ejecuta la purga sobre su propio registro al arrancar y luego una vez al dia, nunca elimina entradas dentro del periodo minimo de retencion y deja una linea en su log de operacion con el numero de entradas eliminadas.
 
 ### 10.3 Eliminacion segura
 
@@ -764,7 +764,7 @@ No opera hoy: el modulo de RA fue retirado del codigo y el nodo no recopila dato
 | **Categorias de interesados** | Todos los usuarios del sistema (suscriptores, administradores, partes confiantes) |
 | **Categorias de datos** | Timestamps, acciones, metodos HTTP, rutas, IPs, org_id, trace_id, duracion |
 | **Destinatarios** | Administradores autorizados; autoridades (bajo requerimiento) |
-| **Plazo de conservacion** | Minimo de 7 anos (`DEFAULT_RETENTION_SECS`); hoy sin limite, porque no hay purga en produccion |
+| **Plazo de conservacion** | 1 ano (`DEFAULT_RETENTION_SECS`), con purga diaria en cada nodo |
 | **Medidas de seguridad** | ACL |
 | **Modulos del sistema** | `src/audit.rs` (`AuditEntry`), `src/audit_retention.rs` (`AuditRetentionPolicy`) |
 
@@ -828,11 +828,11 @@ No opera hoy: el modulo de RA fue retirado del codigo y el nodo no recopila dato
 | ID | Riesgo | Control que existe hoy | Nivel residual |
 |---|---|---|---|
 | R-01 | Acceso no autorizado a datos RA | No existe RA; el nodo no almacena nombre ni RUT | **No aplica hoy** |
-| R-02 | Vinculacion DID-identidad civil | Seudonimizacion; IPs y rutas retenidas sin limite de tiempo | **Medio** |
+| R-02 | Vinculacion DID-identidad civil | Seudonimizacion; rutas con DID retenidas 1 ano | **Medio** |
 | R-03 | Compromiso de claves privadas | Permisos de archivo, rotacion de DID; sin HSM ni ceremonia | **Alto** |
 | R-04 | Re-identificacion biometrica | Compromiso SHA-256 determinista; template fuera del sistema | **Bajo** |
 | R-05 | Inmutabilidad vs. supresion | Compromisos con sal en registros nuevos; historicos sin sal | **Medio** |
-| R-06 | Filtracion de IPs | Sin purga en produccion: retencion sin limite | **Medio** |
+| R-06 | Filtracion de IPs | Sin direcciones de clientes en el despliegue actual; purga a 1 ano | **Bajo** |
 | R-07 | Intercepcion en transito | TLS 1.3 mutuo con intercambio hibrido, verificado en operacion | **Bajo** |
 | R-08 | Acceso autoridades extranjeras | Sin nombre ni RUT en cadena; nodos en proveedor estadounidense | **Medio** |
 | R-09 | Perdida de auditoria | Registro local por nodo, sin replica ni respaldo | **Bajo** |

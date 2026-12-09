@@ -102,7 +102,7 @@ No existe segregacion de funciones: el unico operador concentra la administracio
 | Gestion de identidad | `src/identity/` | DID, claves, HSM PKCS#11 (sin uso en produccion), firma, ZKP |
 | Sellado de tiempo | `src/tsa/` | TSA RFC 3161 con codificacion DER |
 | Control de acceso | `src/acl/`, `src/api/errors.rs` | ACL permisivo/estricto via `ACL_MODE` |
-| Auditoria | `src/audit.rs`, `src/audit_retention.rs` | Registro de solicitudes HTTP; politica de retencion minima de 7 anos definida, sin purga en produccion |
+| Auditoria | `src/audit.rs`, `src/audit_retention.rs` | Registro de solicitudes HTTP; retencion de 1 ano con purga diaria en cada nodo |
 | PKI | `src/pki_ceremony.rs`, `src/pki_lifecycle.rs`, `src/pki_policy.rs` | Registro y validacion de ceremonias (participantes, pasos, umbral), sin reparto de claves; CRL y expiracion; politicas |
 | Almacenamiento | `src/storage/` | RocksDB |
 | Red P2P | `src/network/` | TLS y TLS mutuo configurables, membresia, difusion de bloques |
@@ -371,14 +371,16 @@ Cada `AuditEntry` contiene:
 
 ### 10.2. Retencion de registros
 
-Conforme al DS 181 y la Ley 19.799, los registros de auditoria se conservan por un minimo de 7 anos:
+Cada nodo conserva su registro de auditoria durante 1 ano y purga lo que supera ese plazo:
 
 - Modulo: `src/audit_retention.rs`.
-- Constante: `DEFAULT_RETENTION_SECS = 7 * 365 * 24 * 3600` (220.752.000 segundos).
+- Constante: `DEFAULT_RETENTION_SECS = 365 * 24 * 3600` (31.536.000 segundos).
 - La politica `AuditRetentionPolicy` define:
-  - `min_retention_secs`: Periodo minimo de retencion (por defecto 7 anos). Las entradas dentro de este periodo jamas se purgan.
-  - `max_retention_secs`: Periodo maximo tras el cual las entradas son elegibles para archivado. 0 = retencion indefinida.
-  - `auto_purge_enabled`: Purgado automatico (deshabilitado por defecto).
+  - `min_retention_secs`: Periodo minimo de retencion (por defecto 1 ano). Las entradas dentro de este periodo jamas se purgan.
+  - `max_retention_secs`: Periodo tras el cual las entradas se purgan (por defecto 1 ano). 0 = retencion indefinida.
+  - `auto_purge_enabled`: Purgado automatico (habilitado por defecto).
+- Ejecucion: cada nodo purga su propio registro al arrancar y luego una vez al dia, y deja una linea en su log de operacion con el numero de entradas eliminadas.
+- El DS 181 (Art. 47) exige 6 anos de conservacion a un PSC acreditado. Goya Ledger no lo esta; si se busca la acreditacion, la retencion debe subir antes de emitir certificados.
 - Funciones de filtrado: `is_retained()`, `is_purgeable()`, `filter_retained()`, `count_purgeable()`.
 
 ### 10.3. Analisis forense
@@ -460,7 +462,7 @@ Correspondencia entre los requisitos de la Ley 19.799 y el sistema (Goya Ledger 
 | Art. 14 | Personal cualificado | Un unico operador; seccion 5 del presente plan |
 | Art. 15 | Seguridad fisica | Sin seguridad fisica propia; seccion 6 |
 | Art. 16 | Notificacion de incidentes | Seccion 10.5 |
-| Art. 17 | Registros de operacion | Registro de solicitudes HTTP; politica de retencion minima de 7 anos definida, sin purga en produccion |
+| Art. 17 | Registros de operacion | Registro de solicitudes HTTP; retencion de 1 ano con purga diaria en cada nodo |
 | Art. 18 | Plan de contingencia | Seccion 11; `docs/policy/PLAN-CONTINGENCIA.md` |
 
 #### 12.1.3. FIPS 140-2
