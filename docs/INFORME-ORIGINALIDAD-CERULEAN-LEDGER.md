@@ -134,7 +134,7 @@ pub struct IdentityConfig {
 - DID documents con key management
 - Dual signing (Ed25519 + ML-DSA-65) para migracion post-cuantica
 - HSM provider
-- ZKP basado en SHA-256 commitments con predicados (RangeProof, SetMembership)
+- Verificacion por compromisos SHA-256 con sal y predicados (RangeProof, SetMembership); no es conocimiento cero: el verificador ve el valor
 
 **cerulean-dlt-framework** (`Verticales/v1-identidad-soberana/lib.rs`, 1 archivo, 95 lineas):
 ```rust

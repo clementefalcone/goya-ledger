@@ -14,7 +14,7 @@ Este trabajo aborda la brecha con mediciones de un sistema desplegado utilizando
 
 ## 2. Arquitectura del Sistema
 
-El sistema bajo prueba implementa un protocolo de consenso BFT basado en DAG con HotStuff y seleccion de validadores por Delegated Proof-of-Stake. El modulo criptografico esta aislado en un crate separado con maquina de estados conforme a FIPS 140-3 (4 estados, 3 transiciones, auto-pruebas al inicio).
+El sistema bajo prueba implementa un protocolo de consenso BFT basado en DAG con HotStuff y seleccion de validadores por Delegated Proof-of-Stake. El modulo criptografico esta aislado en un crate separado con maquina de estados disenada segun FIPS 140-3, sin validacion FIPS (4 estados, 3 transiciones, auto-pruebas al inicio).
 
 ### 2.1 Primitivas Criptograficas
 

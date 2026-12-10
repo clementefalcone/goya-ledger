@@ -99,7 +99,7 @@ No existe segregacion de funciones: el unico operador concentra la administracio
 | Nodo blockchain | `src/main.rs`, `src/lib.rs` | Nucleo del sistema; API HTTP Actix-Web |
 | Modulo criptografico | `crates/pqc_crypto_module/` | ML-DSA-65, SLH-DSA, ML-KEM, SHA3, AES-256-GCM; Ed25519 y SHA-256 como primitivas legacy |
 | Motor de firma | `src/signature/` | FES (Ed25519), FEA (ML-DSA-65 + biometria), CAdES, XAdES, PAdES |
-| Gestion de identidad | `src/identity/` | DID, claves, HSM PKCS#11 (sin uso en produccion), firma, ZKP |
+| Gestion de identidad | `src/identity/` | DID, claves, HSM PKCS#11 (sin uso en produccion), firma, compromisos con sal (el modulo `zkp.rs` no es de conocimiento cero) |
 | Sellado de tiempo | `src/tsa/` | TSA RFC 3161 con codificacion DER |
 | Control de acceso | `src/acl/`, `src/api/errors.rs` | ACL permisivo/estricto via `ACL_MODE` |
 | Auditoria | `src/audit.rs`, `src/audit_retention.rs` | Registro de solicitudes HTTP; retencion de 1 ano con purga diaria en cada nodo |
