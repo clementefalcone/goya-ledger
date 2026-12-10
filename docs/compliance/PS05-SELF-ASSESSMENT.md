@@ -298,8 +298,8 @@ La operacion en la nube (Fly.io) reduce la superficie de controles fisicos propi
 | 7.5 | Amenazas fisicas y ambientales | Implementado | OBS | Delegado a Fly.io via SOC 2 | P2 |
 | 7.6 | Trabajo en areas seguras | Planificado | NCM | **Sin procedimiento de ceremonia de claves en area controlada. La ceremonia de claves es un evento critico para un PSC que requiere controles fisicos estrictos.** | P1 |
 | 7.7 | Escritorio limpio / pantalla limpia | Planificado | NCm | Sin politica. Riesgo medio dado el trabajo remoto | P3 |
-| 7.8 | Ubicacion y proteccion de equipos | Parcial | NCm | Equipos de ceremonia offline, almacenamiento formal pendiente | P2 |
-| 7.9 | Seguridad de activos fuera de instalaciones | Parcial | NCm | Fragmentos M-of-N distribuidos; custodia formal pendiente | P1 |
+| 7.8 | Ubicacion y proteccion de equipos | Parcial | NCm | No hay equipos de ceremonia ni almacenamiento formal | P2 |
+| 7.9 | Seguridad de activos fuera de instalaciones | Parcial | NCm | No existen fragmentos M-of-N: no se ha hecho ninguna ceremonia | P1 |
 | 7.10 | Medios de almacenamiento | Parcial | NCm | Zeroizacion en software; destruccion de medios fisicos pendiente | P2 |
 | 7.11 | Servicios de soporte | Implementado | C | Fly.io proporciona redundancia | -- |
 | 7.12 | Seguridad del cableado | Implementado | C | Delegado a Fly.io | -- |
@@ -324,7 +324,7 @@ Categoria con mayor nivel de implementacion, reflejando la fortaleza tecnica del
 | 8.10 | Eliminacion de informacion | Planificado | NCm | Zeroizacion de claves implementada; eliminacion de datos de registro pendiente | P2 |
 | 8.11 | Enmascaramiento de datos | Parcial | NCm | Logs sin PII; enmascaramiento sistematico pendiente | P2 |
 | 8.12 | Prevencion de fuga de datos | Parcial | NCm | ACL y aislamiento; monitoreo de exfiltracion pendiente | P2 |
-| 8.13 | Respaldo de informacion | Implementado | C | Checkpoints RocksDB, replicas BFT, respaldos off-site | -- |
+| 8.13 | Respaldo de informacion | Parcial | NCm | Checkpoints RocksDB y replicas BFT; respaldos cifrados fuera del servidor bajo demanda, aun sin agendar | P1 |
 | 8.14 | Redundancia | Implementado | C | Consenso BFT tolera f fallas | -- |
 | 8.15 | Registro de eventos | Implementado | C | Cadena hash SHA-256 append-only, AuditAction por operacion | -- |
 | 8.16 | Monitoreo de actividades | Parcial | NCm | Health endpoint activo; dashboards y alertas automaticas pendientes | P2 |

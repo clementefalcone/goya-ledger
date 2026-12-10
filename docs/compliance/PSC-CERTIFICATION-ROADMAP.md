@@ -54,7 +54,7 @@ No es un plan de implementación de código. Es un documento de referencia para 
 | 2.1 | Comprar HSM FIPS 140-2 Level 3 | USD 12-20K | Thales Luna Network HSM 7 o Entrust nShield Connect. Debe soportar EdDSA (CKM_EDDSA). Verificar con vendor antes de comprar. |
 | 2.2 | Contratar colocation Tier III en Chile | USD 1-2K/mes | Gtd, Entel DC, IFX Networks. Mínimo: rack 1/4, redundancia N+1, UPS. |
 | 2.3 | Configurar sala de ceremonias | Incluido en colo | Cuarto con CCTV, control de acceso, registro de visitantes. DS 181 lo exige para key ceremony. |
-| 2.4 | Conectar HSM via PKCS#11 | Código ya listo | `cargo build --features hsm`. Instalar SoftHSM2 primero para validar, luego conectar hardware real. |
+| 2.4 | Conectar HSM via PKCS#11 | El proveedor existe en el código, pero no está conectado al nodo | `cargo build --features hsm`. Instalar SoftHSM2 primero para validar, luego conectar hardware real. |
 | 2.5 | Ejecutar key ceremony formal | — | Usar `KeyCeremony` de `src/pki_ceremony.rs`. Requiere: 3 custodians, 2 witnesses, 1 notary. Documentar con video + acta notarial. |
 | 2.6 | Generar CA root + intermediate en HSM | — | `CaHierarchy::generate()` pero con `HsmSigningProvider` en vez de software. Root key offline, intermediate operacional. |
 

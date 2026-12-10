@@ -1,5 +1,7 @@
 # PO03 -- Modelo Operacional de la Autoridad Certificadora (AC)
 
+> **Estado de este documento:** describe el modelo objetivo para la acreditacion como PSC, no la operacion actual. Hoy no opera ninguna CA: no se ha generado clave de CA raiz ni intermedia y no se ha hecho ninguna ceremonia. No hay HSM en uso. TSA y OCSP firman con la clave ML-DSA-65 del nodo, guardada como archivo con acceso restringido al servicio. Los respaldos cifrados se hacen bajo demanda, aun sin agendar, y no hay pruebas de restauracion agendadas. El estado real de cifrado y claves esta en la EIPD (seccion 11.1.1).
+
 **ID Documento:** GOYA-PO03-001
 **Version:** 1.0
 **Fecha:** 2026-09-01
@@ -141,8 +143,8 @@ Funciones no externalizadas: generacion de claves, emision/revocacion de certifi
 |--------|-----------|
 | CA raiz | HSM FIPS 140-2 L3, offline air-gapped, M-of-N 3-de-5 |
 | CA intermedia | HSM FIPS 140-2 L3, PKCS#11 (`src/identity/hsm.rs`) |
-| TSA / OCSP | HSM FIPS 140-2 L3, OCSP rotacion 90 dias |
-| TLS nodos | Volumen persistente cifrado Fly.io |
+| TSA / OCSP | Hoy: clave ML-DSA-65 del nodo, archivo con acceso restringido al servicio, sin HSM. Objetivo: HSM FIPS 140-2 L3, OCSP rotacion 90 dias |
+| TLS nodos | Clave ECDSA P-256 por nodo, archivo con acceso restringido al servicio; la clave de la CA de la malla se guarda fuera de los servidores, sin cifrado adicional |
 | Suscriptores | Dispositivo del suscriptor, generacion local |
 
 ### 7.2 Ceremonia M-of-N
@@ -182,8 +184,8 @@ Protocolo definido en `src/pki_ceremony.rs`:
 
 | Elemento | Frecuencia | Cifrado | Retencion |
 |----------|-----------|---------|-----------|
-| RocksDB + log auditoria | Diario | age, destinatario hibrido ML-KEM-768 + X25519 | 10 anos |
-| Configuracion CA | Cada cambio | AES-256-GCM | Vigencia certificado CA |
+| RocksDB + log auditoria | Bajo demanda, aun sin agendar | age, destinatario hibrido ML-KEM-768 + X25519 | 10 anos |
+| Configuracion CA | No aplica hoy: no opera ninguna CA | -- | -- |
 | Fragmentos M-of-N | Generacion | Individual por custodio | Vigencia CA raiz |
 
 Inventario de activos (HSM, nodos, fragmentos, certificados CA, licencias) revisado trimestralmente.
@@ -208,7 +210,7 @@ CA consulta RA antes de emitir; si estado es Pending o Rejected, rechaza con err
 |---------|----------------|
 | TLS 1.3 | Todas las comunicaciones, cipher suites AES-256-GCM y CHACHA20 |
 | mTLS | Nodos BFT (P2P puerto 8081) |
-| HSM PKCS#11 | Claves CA, TSA, OCSP (`src/identity/hsm.rs`) |
+| HSM PKCS#11 | No en uso: el proveedor (`src/identity/hsm.rs`) existe pero no esta conectado al nodo; TSA y OCSP firman con la clave ML-DSA-65 del nodo |
 | Cifrado en reposo | No: la base del nodo no esta cifrada en reposo y los discos de los validadores no tienen cifrado a nivel de sistema operativo |
 | Integridad | Consenso BFT, log encadenado por hash SHA-256 (`src/audit.rs`) |
 | Zeroizacion | Material criptografico en memoria al finalizar uso |

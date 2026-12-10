@@ -1,5 +1,7 @@
 # Business Continuity and Disaster Recovery Plan
 
+> **Status of this document:** it describes the target model for accreditation as a trust service provider, not current operation. No CA operates today: no root or intermediate CA key has been generated and no key ceremony has been held. No HSM is in use. TSA and OCSP sign with the node's ML-DSA-65 key, stored as a file restricted to the service account. Encrypted backups are taken on demand, not yet scheduled, and no restore tests are scheduled. The actual state of encryption and keys is in `docs/compliance/ENCRYPTION-AT-REST.md`.
+
 **Document ID:** GOYA-BCDR-001
 **Version:** 1.0
 **Status:** Draft
@@ -40,7 +42,7 @@ Ensure continuity of Goya Ledger's trust services (CA, TSA, OCSP, RA) during and
 - `src/checkpoint.rs` — periodic state snapshots
 - `src/storage/snapshot.rs` — RocksDB snapshot export/import
 - `src/ordering/raft_storage.rs` — Raft log persistence
-- Checkpoint frequency: every 1000 blocks or 1 hour (whichever first)
+- Checkpoint frequency: every 2000 blocks (default)
 
 ### 3.3 Geographic Distribution
 
@@ -108,8 +110,8 @@ Ensure continuity of Goya Ledger's trust services (CA, TSA, OCSP, RA) during and
 
 | Data | Method | Frequency | Retention | Location |
 |------|--------|-----------|-----------|----------|
-| RocksDB state | Checkpoint snapshot | Hourly | 30 days | Primary + secondary |
-| Audit logs | Export + hash verification | Daily | 7 years | Off-site encrypted |
+| RocksDB state | Checkpoint snapshot | Every 2000 blocks (default) | 30 days | Each node |
+| Audit logs | No export: the log is local to each node | -- | 7 years | Each node |
 | CA key shares | Key ceremony custodian | On generation | Permanent | Separate secure facilities |
 | Configuration | Git repository | On change | Permanent | Remote repository |
 | TSA serial state | Atomic counter persist | Per token | 7 years | With audit logs |

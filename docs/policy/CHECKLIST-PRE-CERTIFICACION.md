@@ -20,7 +20,7 @@ Estado de preparación para certificación como Prestador de Servicios de Certif
 | 10 | PKI: CA hierarchy + cert chain validation | LISTO | `src/pki.rs`, `pki_chain.rs` |
 | 11 | CRL RFC 5280 (DER + PEM + endpoints) | LISTO | `src/msp/crl_rfc5280.rs`, `/api/v1/crl` |
 | 12 | Registration Authority (identity proofing) | LISTO | `src/identity/ra.rs` |
-| 13 | PKCS#11 HSM integration | LISTO (code) | `src/identity/hsm.rs` (feature-gated) |
+| 13 | PKCS#11 HSM integration | LISTO (código; no conectado al nodo) | `src/identity/hsm.rs` (feature-gated) |
 | 14 | QCStatements EN 319 412-5 | LISTO | `src/pki.rs:qc_statements_extension()` |
 | 15 | SD-JWT VC + Key Binding JWT (RFC 9901) | LISTO | `src/identity/sd_jwt.rs` |
 | 16 | mdoc ISO 18013-5 | LISTO | `src/identity/mdoc.rs` |
