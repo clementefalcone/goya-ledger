@@ -362,6 +362,13 @@ mod tests {
                     json!({"issuer_did": ml.did, "issuer_public_key": ml.public_key, "credential_configuration_id": "IdentityCredential_sd_jwt", "issued_at": now, "signature": GARBAGE}),
                 ),
                 row(
+                    "create_request",
+                    Method::POST,
+                    "/api/v1/oid4vp/request".into(),
+                    ML_DSA,
+                    json!({"client_id": ml.did, "response_uri": "https://verifier.example/cb", "dcql_query": {"credentials": [{"id": "pid", "format": "vc+sd-jwt", "claims": [{"path": ["$.given_name"]}]}]}, "public_key": ml.public_key, "issued_at": now, "signature": GARBAGE}),
+                ),
+                row(
                     "vault_store",
                     Method::POST,
                     "/api/v1/vault/store".into(),
@@ -418,6 +425,9 @@ mod tests {
                 ))
                 .app_data(web::Data::new(
                     crate::api::handlers::oid4vci::PendingIssuanceStore::new(),
+                ))
+                .app_data(web::Data::new(
+                    crate::api::handlers::oid4vp::VpRequestStore::new(),
                 ))
                 .configure(crate::api::routes::ApiRoutes::configure),
         )

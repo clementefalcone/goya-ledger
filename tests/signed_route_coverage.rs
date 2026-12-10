@@ -7,7 +7,7 @@ const ROUTE_MACROS: [&str; 4] = ["#[post(\"", "#[put(\"", "#[delete(\"", "#[patc
 const QUARANTINE_TABLE: &str = "src/api/handlers/algorithm_quarantine.rs";
 const BINDING_TABLE: &str = "src/api/handlers/signed_route_binding/rows.rs";
 
-const SWITCHED_OFF_HANDLERS: [&str; 55] = [
+const SWITCHED_OFF_HANDLERS: [&str; 53] = [
     "notarize_pdf",
     "verify_document",
     "verify_raw_document",
@@ -17,8 +17,6 @@ const SWITCHED_OFF_HANDLERS: [&str; 55] = [
     "set_acl",
     "evm_deploy",
     "evm_call",
-    "register_rp",
-    "create_request",
     "submit_contact",
     "list_contacts",
     "supply",
@@ -244,7 +242,7 @@ const BINDING_EXEMPT_HANDLERS: [(&str, &str); 1] = [(
     "only the offline mainnet SLH-DSA-SHAKE-128f authority key signs an order the route accepts, so no test holds the owner key; crypto::quarantine proves another authority key is refused",
 )];
 
-const UNSWEPT_SIGNED_HANDLERS: [(&str, &str); 9] = [
+const UNSWEPT_SIGNED_HANDLERS: [(&str, &str); 10] = [
     (
         "generate_pin",
         "returns a fresh PIN only to the key holder; the single-use challenge is removed before the signature is checked",
@@ -280,6 +278,10 @@ const UNSWEPT_SIGNED_HANDLERS: [(&str, &str); 9] = [
     (
         "credential_offer_endpoint",
         "open finding: offers live in memory with no read route, so a replay inside the 300 s window cannot be observed",
+    ),
+    (
+        "create_request",
+        "a replay inside the 300 s window only opens another request for the same verifier and query; requests live in memory for 600 s, answer one response and are capped",
     ),
 ];
 

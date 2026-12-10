@@ -326,6 +326,9 @@ async fn every_signed_route_accepts_its_owner_and_refuses_a_foreign_or_missing_s
                     .app_data(web::Data::new(NonceStore::new()))
                     .app_data(web::Data::new(CredentialOfferStore::new()))
                     .app_data(web::Data::new(AccessTokenStore::new()))
+                    .app_data(web::Data::new(
+                        crate::api::handlers::oid4vp::VpRequestStore::new(),
+                    ))
                     .configure(crate::api::routes::ApiRoutes::configure),
             )
             .await;
