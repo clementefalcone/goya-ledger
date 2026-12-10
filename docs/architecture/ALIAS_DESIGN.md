@@ -6,7 +6,7 @@ Users need a human-friendly identifier (alias/pseudonym) to invite others and in
 
 ## Principles
 
-1. **Zero-knowledge alias**: on-chain storage never contains plaintext alias. Only cryptographic commitments.
+1. **Private alias**: on-chain storage never contains the plaintext alias, only cryptographic commitments. This is a commitment scheme, not a zero-knowledge proof.
 2. **NIST compliance**: all crypto operations use NIST-approved algorithms (SHA-3, AES-256-GCM, ML-DSA-65, Argon2id).
 3. **Event-driven communication**: inter-service requests flow through an authenticated event bus — no direct REST calls between services for alias resolution.
 4. **Client-side resolution**: alias hashing/encryption happens on the client. The server never sees the plaintext alias.

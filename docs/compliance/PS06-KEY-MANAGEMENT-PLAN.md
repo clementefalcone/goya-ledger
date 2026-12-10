@@ -104,10 +104,10 @@ PS04 seccion 9 establece el inventario y las politicas generales del ciclo de vi
 | K-03 | TSA | ML-DSA-65 (FIPS 204, NIST Nivel 3) | 1952 bytes | 3309 bytes | Firma de sellos de tiempo RFC 3161 | Critica (HSM objetivo) | 3 anos | AC-03 |
 | K-04 | OCSP | ML-DSA-65 (FIPS 204, NIST Nivel 3) | 1952 bytes | 3309 bytes | Firma de respuestas OCSP RFC 6960 | Critica (HSM objetivo) | 90 dias | AC-04 |
 | K-05 | TLS nodos | ECDSA P-256 (FIPS 186-5) | 65 bytes (sin comprimir) | 64 bytes | Autenticacion y cifrado TLS 1.3 entre nodos | Alta (volumen persistente Fly.io) | 1 ano | AI-03 |
-| K-06 | OID4VCI emisor | ECDSA P-256 / ES256 | 65 bytes (sin comprimir) | 64 bytes | Firma de tokens OAuth 2.0, emision de credenciales verificables | Alta (memoria volatil) | 1 ano | N/A |
+| K-06 | OID4VCI emisor | ECDSA P-256 / ES256 | 65 bytes (sin comprimir) | 64 bytes | Firma de tokens OAuth 2.0, emision de credenciales verificables | Alta (la del emisor Saturnus: archivo sellado con AES-256-GCM) | 1 ano | N/A |
 | K-07 | Suscriptor FES | Ed25519 (FIPS 186-5) | 32 bytes | 64 bytes | Firma Electronica Simple | Media (dispositivo suscriptor) | 2 anos | AC-05 |
 | K-08 | Suscriptor FEA | ML-DSA-65 (FIPS 204, NIST Nivel 3) | 1952 bytes | 3309 bytes | Firma Electronica Avanzada | Alta (dispositivo suscriptor) | 3 anos | AC-05 |
-| K-09 | Consenso BFT | Ed25519 (FIPS 186-5) | 32 bytes | 64 bytes | Firma de votos y propuestas en protocolo HotStuff BFT | Alta (memoria volatil nodo) | 1 ano | AI-01 |
+| K-09 | Consenso BFT | ML-DSA-65 (FIPS 204) | 1952 bytes | 3309 bytes | Firma de bloques, votos y propuestas en protocolo HotStuff BFT | Alta (archivo en disco del nodo, acceso restringido) | 1 ano | AI-01 |
 
 ### 4.2 Parametros de seguridad
 
@@ -188,7 +188,7 @@ Requisitos:
 - La enum `SigningAlgorithm` define los algoritmos validos: `Ed25519`, `MlDsa65`, `SlhDsa128s`, `Rsa`, `EcdsaP256`.
 - CSPRNG del sistema operativo como fuente de entropia.
 - Verificacion: firma y verificacion de prueba, registro en log de auditoria estructurado (JSON).
-- Estado actual: generacion en memoria volatil con zeroize-on-drop.
+- Estado actual: no generada (no se ha hecho ninguna ceremonia).
 - Estado objetivo: generacion dentro de HSM FIPS 140-3 Nivel 3 (2027-Q1).
 - Participantes: Administrador PKI y Oficial de Seguridad (control dual).
 
@@ -235,13 +235,13 @@ La seleccion de algoritmos incorpora el requisito ANSSI de modo hibrido obligato
 | Llave | Almacenamiento actual | Proteccion | Zeroizacion |
 |-------|----------------------|------------|-------------|
 | K-01 (CA raiz) | No generada: no se ha hecho ninguna ceremonia | -- | -- |
-| K-02 (CA intermedia) | Memoria volatil del proceso servidor | Aislamiento de proceso, ACL deny-by-default, TLS 1.3 | `zeroize` trait al terminar el proceso |
-| K-03 (TSA) | Memoria volatil del proceso servidor | Idem K-02 | `zeroize` trait al terminar el proceso |
-| K-04 (OCSP) | Memoria volatil del proceso servidor | Idem K-02 | `zeroize` trait al terminar el proceso |
+| K-02 (CA intermedia) | No existe | -- | -- |
+| K-03 (TSA) | Clave ML-DSA-65 del nodo: archivo en disco con acceso restringido al servicio, sin cifrado adicional | Aislamiento de proceso | `zeroize` trait al terminar el proceso |
+| K-04 (OCSP) | La misma clave ML-DSA-65 del nodo que K-03 | Aislamiento de proceso | `zeroize` trait al terminar el proceso |
 | K-05 (TLS nodos) | Archivo en cada nodo con acceso restringido al servicio, sin cifrado adicional; la clave de la CA de la malla se guarda fuera de los servidores, sin cifrado adicional | Sin cifrado de disco | Destruccion del disco al desmantelar nodo |
-| K-06 (OID4VCI) | Memoria volatil del proceso servidor | Idem K-02 | `zeroize` trait al terminar el proceso |
+| K-06 (OID4VCI) | Del emisor Saturnus: archivo sellado con AES-256-GCM; el nodo no firma credenciales | Aislamiento de proceso | `zeroize` trait al terminar el proceso |
 | K-07, K-08 (suscriptores) | Dispositivo del suscriptor | Responsabilidad del suscriptor. La clave de identidad es ML-DSA-65 y se deriva en el dispositivo de una semilla de 32 bytes que no se transmite, salvo que el usuario exporte su codigo de recuperacion. La app movil y la billetera web guardan la semilla en el almacenamiento seguro de la plataforma (Keychain en iOS, almacenamiento cifrado con una clave de Android Keystore en Android, almacenamiento del navegador cifrado con una clave WebCrypto en la web). La app de escritorio guarda sus claves Ed25519 cifradas con Argon2id + AES-256-GCM bajo la contrasena del usuario; mainnet ya no acepta escrituras nuevas con Ed25519 | N/A (fuera del control del PSC) |
-| K-09 (consenso BFT) | Memoria volatil del nodo BFT | Aislamiento de proceso | `zeroize` trait al reiniciar nodo |
+| K-09 (consenso BFT) | Archivo en disco del nodo con acceso restringido, sin cifrado adicional; copia cifrada con age fuera del servidor | Aislamiento de proceso | `zeroize` trait al reiniciar nodo |
 
 #### 6.2.2 Estado objetivo: HSM
 
@@ -447,7 +447,7 @@ Antes de destruir cualquier llave, se debe verificar:
 
 ### 7.1 Estado actual
 
-Al momento de redaccion de este documento, el PSC opera con almacenamiento de llaves basado en software. Las llaves privadas operativas (K-02, K-03, K-04, K-06) residen en la memoria volatil del proceso servidor con zeroizacion al terminar, implementada mediante el trait `zeroize` del crate `zeroize` de Rust.
+Al momento de redaccion de este documento, el PSC opera con almacenamiento de llaves basado en software. K-02 no existe. K-03 y K-04 son la clave ML-DSA-65 del nodo, que se guarda como archivo en disco con acceso restringido al servicio, sin cifrado adicional, y se carga en memoria al arrancar. K-06 es la clave P-256 del emisor Saturnus, sellada con AES-256-GCM.
 
 Esta configuracion es transitoria. El plan de migracion a HSM se detalla a continuacion.
 
@@ -745,7 +745,7 @@ Ningun participante puede desempenar mas de un rol, excepto que un custodio pued
 | ID Riesgo PS01 | Descripcion del riesgo | Activo afectado | Control PS06 | Nivel residual alcanzado |
 |----------------|----------------------|----------------|-------------|------------------------|
 | R-01 | Robo de clave privada CA raiz (AE-03) | AC-01 | M-of-N Shamir (3-of-5), almacenamiento offline distribuido, ceremonia con control dual (seccion 10), zeroizacion inmediata tras uso (seccion 10, fase 8) | Bajo |
-| R-02 | Robo de clave privada CA intermedia (AE-03) | AC-02 | Memoria volatil con zeroize-on-drop (actual), HSM no exportable (objetivo 2027-Q1), ACL deny-by-default, control dual para generacion (seccion 6.1.2) | Medio (sera Bajo con HSM) |
+| R-02 | Robo de clave privada CA intermedia (AE-03) | AC-02 | Hoy no existe la clave CA intermedia; HSM no exportable (objetivo 2027-Q1), ACL deny-by-default, control dual para generacion (seccion 6.1.2) | Medio (sera Bajo con HSM) |
 | R-05 | Emision no autorizada por administrador (AI-01) | AC-02, AD-03 | Control dual para generacion de llaves (seccion 6.5.2), log de auditoria de todas las operaciones de firma (seccion 6.5.3), separacion de roles | Medio |
 | QC-01 | Vulnerabilidad de Ed25519 a computacion cuantica | AC-05 | ML-DSA-65 disponible para FEA (K-08), migracion de FES a PQC planificada. SLH-DSA-128s como respaldo independiente de lattice (seccion 4.2) | Medio |
 | QC-03 | Fallo durante transicion criptografica | AC-02, AC-03 | Soporte simultaneo de multiples algoritmos via enum `SigningAlgorithm` en `src/identity/signing.rs`, periodos de transicion con llaves activas en paralelo | Medio |

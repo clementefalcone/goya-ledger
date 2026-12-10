@@ -11,7 +11,7 @@
 | Module name | `pqc_crypto_module` |
 | Version | 0.1.0 |
 | Type | Software cryptographic module |
-| Security level | FIPS 140-3 Level 1 (software only) |
+| Security level | Targets FIPS 140-3 Level 1 (software only); not validated |
 | Language | Rust (2021 edition) |
 | Platform | Linux x86_64/aarch64, macOS aarch64 |
 

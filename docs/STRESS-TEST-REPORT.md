@@ -46,7 +46,7 @@ Operaciones concurrentes en múltiples threads contra los subsistemas core.
 | Governance lifecycle (propose→vote→tally) | 128 | completo | 0 overflow |
 | Oracle HMAC reports | 1 | 50,000 | 0 |
 | Sandbox Wasm validation | 64 | 64,000 | 64,000 pass |
-| ZKP prove+verify | 64 | 320,000 | 0 |
+| Commitment prove+verify (`zkp` module, not zero-knowledge) | 64 | 320,000 | 0 |
 | Compliance checks | 64 | 134,400 | todos pass |
 | Forensic engine | 64 | 1,600,000 audit events | 0 |
 | Equivocation detector | 64 | 320,000 proposals | proofs detectados |

@@ -290,7 +290,7 @@ Cada dominio de seguridad se rige por directrices derivadas de esta politica gen
 - Las firmas electronicas simples (FES) utilizan Ed25519 (FIPS 186-5), clasificado como "transitional" por BSI TR-02102-1.
 - El despliegue PQC emplea modo hibrido obligatorio (firma clasica + firma post-cuantica simultaneas) conforme a la recomendacion ANSSI "Avis relatif a la migration vers la cryptographie post-quantique" (2024, seccion 2): la seguridad no debe depender exclusivamente de un algoritmo post-cuantico ni exclusivamente de uno clasico. El modo hibrido combina supuestos matematicos independientes (ECC + lattice).
 - Cuando exista la CA raiz, sus claves privadas se almacenaran offline, fragmentadas mediante esquema M-of-N, y solo se activaran durante ceremonias de clave documentadas. Hoy no existe clave de CA raiz.
-- Las claves privadas de la CA intermedia, TSA y OCSP se protegen mediante HSM certificado FIPS 140-3 Nivel 2 o superior (en proceso de implementacion; interim: almacenamiento en memoria volatil del servidor con zeroizacion al terminar).
+- Las claves privadas de la CA intermedia, TSA y OCSP se protegen mediante HSM certificado FIPS 140-3 Nivel 2 o superior (objetivo; hoy no hay HSM, no existe clave de CA intermedia, y TSA y OCSP firman con la clave ML-DSA-65 del nodo, guardada como archivo con acceso restringido al servicio y cargada en memoria al arrancar).
 - La generacion, almacenamiento, uso, rotacion, respaldo, recuperacion y destruccion de claves siguen el ciclo de vida definido en NIST SP 800-57 Parte 1.
 - Las comunicaciones entre nodos BFT emplean TLS 1.3 con mutual TLS obligatorio.
 - Los sellos de tiempo TSA emplean el algoritmo de firma configurado en la CA.

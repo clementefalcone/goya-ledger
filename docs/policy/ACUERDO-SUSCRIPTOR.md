@@ -79,7 +79,7 @@ Para los efectos del presente acuerdo, se entendera por:
 
 **FES (Firma Electronica Simple):** Firma electronica simple conforme al articulo 2, letra f) de la Ley 19.799, que utiliza el algoritmo Ed25519 (FIPS 186-5), proporcionando autenticacion e integridad.
 
-**HSM (Hardware Security Module):** Modulo de seguridad de hardware utilizado para la proteccion de claves criptograficas de la CA, conforme a FIPS 140-2/3.
+**HSM (Hardware Security Module):** Modulo de seguridad de hardware previsto para la proteccion de claves criptograficas de la CA, conforme a FIPS 140-2/3. Hoy no hay HSM en uso.
 
 **OCSP (Online Certificate Status Protocol):** Protocolo de consulta de estado de certificados en tiempo real, conforme a RFC 6960. Disponible en `GET /api/v1/ocsp/query` (formato JSON) y `GET /api/v1/ocsp/query/der` (formato DER).
 

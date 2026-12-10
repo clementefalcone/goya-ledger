@@ -1001,7 +1001,7 @@ Key usage is enforced through X.509 extensions:
 
 #### 6.2.1 Cryptographic Module Standards and Controls
 
-The cryptographic module (`crates/pqc_crypto_module/`) is designed toward FIPS 140-3 Level 1 compliance. It provides:
+The cryptographic module (`crates/pqc_crypto_module/`) is designed toward FIPS 140-3 Level 1 but has not been validated (no CMVP certificate). It provides:
 
 - Approved mode enforcement via `approved_mode` module.
 - Algorithm implementation: ML-DSA-65 (FIPS 204), SHA-256/SHA3-256 (FIPS 202).

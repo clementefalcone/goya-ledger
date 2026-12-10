@@ -407,7 +407,7 @@ Categoria con mayor nivel de implementacion, reflejando la fortaleza tecnica del
 |----------|----------|---------|
 | Ciclo de vida completo | C | Generacion, almacenamiento, respaldo, rotacion, destruccion cubiertos |
 | Ceremonia de claves | NCM | **Procedimiento documentado pero no se ha ejecutado ninguna ceremonia de claves. Sin evidencia de generacion de CA raiz. Sin custodios designados formalmente para fragmentos M-of-N. Sin actas de custodia firmadas.** |
-| HSM | NCM | **Almacenamiento de claves operativas (K-02, K-03, K-04) en memoria volatil. El objetivo es HSM FIPS 140-3 Nivel 2+ pero esta planificado para 2027-Q1. Un PSC que emite certificados FEA deberia operar con HSM certificado.** |
+| HSM | NCM | **No existe K-02 (CA intermedia); K-03 y K-04 (TSA y OCSP) usan la clave ML-DSA-65 del nodo, guardada como archivo con acceso restringido al servicio y cargada en memoria al arrancar. El objetivo es HSM FIPS 140-3 Nivel 2+ pero esta planificado para 2027-Q1. Un PSC que emite certificados FEA deberia operar con HSM certificado.** |
 | Zeroizacion | C | pqc_crypto_module implementa zeroize trait, verificado por test unitario |
 | Compromiso de clave | C | Procedimiento alineado con PS03 seccion 6.3 |
 | Aprobacion | NCM | **Estado "Borrador", aprobacion "Pendiente -- Gerencia General"** |
@@ -450,7 +450,7 @@ Categoria con mayor nivel de implementacion, reflejando la fortaleza tecnica del
 |---------|-----------|---------------------|----------|
 | Generacion de CA raiz | Ceremonia con testigos, equipo air-gapped | No ejecutada | NCM |
 | Almacenamiento K-01 | Fragmentos M-of-N offline distribuidos | No ejecutado (no hay CA raiz generada) | NCM |
-| Almacenamiento K-02, K-03, K-04 | HSM FIPS 140-3 Nivel 2+ (objetivo) | Memoria volatil del servidor | NCM |
+| Almacenamiento K-02, K-03, K-04 | HSM FIPS 140-3 Nivel 2+ (objetivo) | K-02 no existe; K-03 y K-04: archivo en disco con acceso restringido, sin cifrado adicional | NCM |
 | Rotacion de claves | Periodos definidos por tipo de clave | Sin evidencia de rotacion (claves operativas no generadas formalmente) | NCM |
 | Zeroizacion | pqc_crypto_module con zeroize trait | Implementado en codigo | C |
 | Algoritmos | ML-DSA-65 (FIPS 204) para FEA, Ed25519 para FES | Implementado en codigo | C |
@@ -482,7 +482,7 @@ Categoria con mayor nivel de implementacion, reflejando la fortaleza tecnica del
 | H-06 | NCM | 6.2 | Sin clausulas de seguridad en contratos laborales | Elaborar anexos de seguridad, firmar con todo el personal | P1 | 2 semanas |
 | H-07 | NCM | 6.6 | Sin NDAs firmados para personal con acceso a datos criticos del PSC | Elaborar NDA, firmar con todo el personal y contratistas | P1 | 2 semanas |
 | H-08 | NCM | PS06 | Ceremonia de claves no ejecutada. Sin CA raiz generada formalmente | Preparar y ejecutar ceremonia de claves con testigos calificados | P1 | 4-8 semanas |
-| H-09 | NCM | PS06 | HSM no adquirido ni implementado. Claves operativas en memoria volatil | Adquirir HSM FIPS 140-3 Nivel 2+, migrar claves operativas | P1 | 8-16 semanas |
+| H-09 | NCM | PS06 | HSM no adquirido ni implementado. Claves operativas en archivo en disco con acceso restringido, sin cifrado adicional | Adquirir HSM FIPS 140-3 Nivel 2+, migrar claves operativas | P1 | 8-16 semanas |
 | H-10 | NCM | PS03 | Sin simulacro de continuidad ni prueba de recuperacion ejecutada | Ejecutar simulacro tabletop y prueba tecnica de recuperacion | P1 | 2-4 semanas |
 | H-11 | NCM | 5.19 | Sin evaluacion de seguridad de proveedores (Fly.io) | Obtener y revisar SOC 2 de Fly.io, documentar evaluacion | P1 | 2 semanas |
 | H-12 | NCM | 5.20 | Sin clausulas de seguridad en acuerdos con proveedores cloud | Negociar addendum de seguridad con Fly.io | P1 | 4 semanas |
