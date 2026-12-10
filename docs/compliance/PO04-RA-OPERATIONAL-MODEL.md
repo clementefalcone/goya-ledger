@@ -236,17 +236,17 @@ Los datos personales recopilados durante la verificacion de identidad se clasifi
 
 | Dato | Clasificacion | Cifrado en Reposo | Cifrado en Transito | Retencion |
 |------|---------------|--------------------|-----------------------|-----------|
-| Nombre legal | Confidencial | AES-256-GCM | TLS 1.3 | Vigencia certificado + 10 anios |
-| RUT / National ID | Confidencial | AES-256-GCM | TLS 1.3 | Vigencia certificado + 10 anios |
-| Correo electronico | Interno | AES-256-GCM | TLS 1.3 | Vigencia certificado + 1 anio |
-| Direccion fisica | Confidencial | AES-256-GCM | TLS 1.3 | Vigencia certificado + 10 anios |
-| Copia documento identidad | Restringido | AES-256-GCM | TLS 1.3 | 90 dias post-verificacion |
+| Nombre legal | Confidencial | Sin cifrado en reposo | TLS 1.3 | Vigencia certificado + 10 anios |
+| RUT / National ID | Confidencial | Sin cifrado en reposo | TLS 1.3 | Vigencia certificado + 10 anios |
+| Correo electronico | Interno | Sin cifrado en reposo | TLS 1.3 | Vigencia certificado + 1 anio |
+| Direccion fisica | Confidencial | Sin cifrado en reposo | TLS 1.3 | Vigencia certificado + 10 anios |
+| Copia documento identidad | Restringido | Sin cifrado en reposo | TLS 1.3 | 90 dias post-verificacion |
 
 ### 7.2 Datos biometricos
 
 La evidencia biometrica (minutiae de huella dactilar conforme a ISO 19794-2) recibe tratamiento especial:
 
-- Cifrado en reposo con clave derivada de HSM, independiente de la clave de datos generales.
+- Cifrado en reposo con AES-256-GCM y una clave dedicada a biometria, envuelta por un KMS cuando esta configurado. No hay HSM.
 - Acceso restringido exclusivamente a operadores AR con rol autorizado.
 - Eliminacion automatica a los 30 dias posteriores a la emision del certificado.
 - Prohibicion de uso para fines distintos a la verificacion de identidad del suscriptor.
@@ -291,8 +291,8 @@ La interfaz AR-AC implementa:
 |----------|---------------|-----------|
 | TLS 1.3 | Certificados AC raiz | Cifrado de comunicaciones AR-AC y AR-suscriptor |
 | mTLS | Certificados mutuos AR-AC | Autenticacion bidireccional entre componentes |
-| Cifrado PII | AES-256-GCM via `pqc_crypto_module` | Proteccion de datos personales en reposo |
-| Cifrado biometrico | Clave derivada de HSM | Proteccion de evidencia biometrica |
+| Cifrado PII | No implementado: los datos personales no se cifran en reposo. El modulo criptografico ofrece ML-KEM-768 + AES-256-GCM, pero ningun componente lo usa | Proteccion de datos personales en reposo |
+| Cifrado biometrico | AES-256-GCM, clave envuelta por un KMS cuando esta configurado; sin HSM | Proteccion de evidencia biometrica |
 | Firma de registros | Ed25519 / ML-DSA-65 | Integridad de registros de verificacion |
 | Hash-chain auditoria | SHA-256 encadenado | Deteccion de alteraciones en log de auditoria |
 
@@ -341,7 +341,7 @@ Cada `AuditEntry` incluye: marca temporal, accion, metodo HTTP, ruta, organizaci
 
 El respaldo de registros de identidad se realiza conforme a GOYA-PS05-001:
 - Respaldo incremental diario de RocksDB.
-- Respaldo completo semanal con cifrado AES-256-GCM.
+- Los respaldos que salen del servidor se cifran con age, con un destinatario hibrido ML-KEM-768 + X25519.
 - Almacenamiento de respaldos en ubicacion geograficamente separada.
 - Pruebas de restauracion trimestrales.
 
@@ -349,11 +349,11 @@ El respaldo de registros de identidad se realiza conforme a GOYA-PS05-001:
 
 | Base de Datos | Motor | Contenido | Cifrado |
 |---------------|-------|-----------|---------|
-| Identity Store | RocksDB | Registros de identidad, claves publicas, metadatos | AES-256-GCM |
-| Proofing Records | RocksDB | Resultados de verificacion, estados, timestamps | AES-256-GCM |
-| DID Mappings | RocksDB | Documentos DID, estado, credenciales asociadas | AES-256-GCM |
+| Identity Store | RocksDB | Registros de identidad, claves publicas, metadatos | Sin cifrado en reposo |
+| Proofing Records | RocksDB | Resultados de verificacion, estados, timestamps | Sin cifrado en reposo |
+| DID Mappings | RocksDB | Documentos DID, estado, credenciales asociadas | Sin cifrado en reposo |
 | Audit Log | RocksDB | Log encadenado de auditoria | Integridad SHA-256 |
-| Biometric Store | RocksDB | Evidencia biometrica ISO 19794-2 | Clave HSM dedicada |
+| Biometric Store | RocksDB | Evidencia biometrica ISO 19794-2 | Sin cifrado en reposo |
 
 Cuando `STORAGE_BACKEND=rocksdb`, todos los almacenes persisten en disco con las claves RocksDB formateadas como `{height:012}:{id}` (cero-padded 12 digitos). En modo desarrollo, `MemoryStore` proporciona almacenamiento volatil para pruebas.
 
@@ -415,7 +415,7 @@ Segun el metodo seleccionado:
 - **UaePass**: verificacion mediante la plataforma UAE Pass con resultado automatizado.
 
 **Paso 4 -- Captura biometrica (LoA High)**
-Para certificados que requieren nivel de aseguramiento High (InPerson), se captura la huella dactilar del suscriptor conforme a ISO 19794-2. La evidencia biometrica se cifra y almacena con clave derivada de HSM.
+Para certificados que requieren nivel de aseguramiento High (InPerson), se captura la huella dactilar del suscriptor conforme a ISO 19794-2. La evidencia biometrica se cifra en reposo con AES-256-GCM y una clave dedicada, envuelta por un KMS cuando esta configurado; no hay HSM.
 
 **Paso 5 -- Creacion del DID**
 Tras la verificacion exitosa, el sistema crea el DID del suscriptor mediante `POST /api/v1/identity`. El DID se genera canonicamente como `did:goya:{pubkey_hex[..16]}` usando `did_from_pubkey_hex()`. Se crea el `DidDocument` asociado con estado `Active`.

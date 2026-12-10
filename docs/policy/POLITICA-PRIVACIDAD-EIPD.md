@@ -578,7 +578,17 @@ El modulo `AuditRetentionPolicy` (`src/audit_retention.rs`) define la retencion 
 
 #### 11.1.1 Cifrado en reposo (at-rest)
 
-- Los alias y la boveda de billeteras llegan cifrados desde el cliente; el nodo no los descifra.
+Estado al 10-12-2026:
+
+- **No cifrado en reposo:**
+  - La base de datos del nodo (RocksDB): el nodo no la cifra y ninguno de los discos de los validadores tiene cifrado a nivel de sistema operativo. No se ha verificado si el proveedor de alojamiento cifra los discos.
+  - La base de datos del backend de la billetera (PostgreSQL).
+  - Las claves de firma de los validadores y del emisor: se guardan sin cifrado adicional, con acceso restringido al servicio que las usa.
+- **Cifrado en reposo:**
+  - La boveda de identidad y los alias: el cliente los cifra (AES-256-GCM) antes de enviarlos y el nodo no los descifra.
+  - En el backend de la billetera, la clave de credenciales del emisor (sellada con AES-256-GCM) y las plantillas biometricas (AES-256-GCM, con la clave envuelta por un KMS cuando esta configurado).
+  - Los respaldos que salen del servidor: se cifran con age, con un destinatario hibrido ML-KEM-768 + X25519.
+- En la cadena no hay datos personales: solo seudonimos y compromisos (hashes).
 
 #### 11.1.2 Cifrado en transito
 

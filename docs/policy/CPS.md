@@ -1444,7 +1444,7 @@ Personal data collected during identity proofing is processed in accordance with
 
 #### 9.4.4 Responsibility to Protect Private Information
 
-The CA and RA protect private information through access controls, encryption at rest (see `docs/compliance/ENCRYPTION-AT-REST.md`), and the audit trail.
+The CA and RA protect private information through access controls and the audit trail. The node database is not encrypted at rest (see `docs/compliance/ENCRYPTION-AT-REST.md` for the current state); no personal data is written on-chain.
 
 #### 9.4.5 Notice and Consent for Use of Personal Information
 

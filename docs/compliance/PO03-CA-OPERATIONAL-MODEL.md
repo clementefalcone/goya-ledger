@@ -182,7 +182,7 @@ Protocolo definido en `src/pki_ceremony.rs`:
 
 | Elemento | Frecuencia | Cifrado | Retencion |
 |----------|-----------|---------|-----------|
-| RocksDB + log auditoria | Diario | AES-256-GCM | 10 anos |
+| RocksDB + log auditoria | Diario | age, destinatario hibrido ML-KEM-768 + X25519 | 10 anos |
 | Configuracion CA | Cada cambio | AES-256-GCM | Vigencia certificado CA |
 | Fragmentos M-of-N | Generacion | Individual por custodio | Vigencia CA raiz |
 
@@ -209,7 +209,7 @@ CA consulta RA antes de emitir; si estado es Pending o Rejected, rechaza con err
 | TLS 1.3 | Todas las comunicaciones, cipher suites AES-256-GCM y CHACHA20 |
 | mTLS | Nodos BFT (P2P puerto 8081) |
 | HSM PKCS#11 | Claves CA, TSA, OCSP (`src/identity/hsm.rs`) |
-| Cifrado en reposo | Volumenes Fly.io |
+| Cifrado en reposo | No: la base del nodo no esta cifrada en reposo y los discos de los validadores no tienen cifrado a nivel de sistema operativo |
 | Integridad | Consenso BFT, log encadenado por hash SHA-256 (`src/audit.rs`) |
 | Zeroizacion | Material criptografico en memoria al finalizar uso |
 

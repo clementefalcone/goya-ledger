@@ -172,7 +172,7 @@ footer { border-top: 1px solid var(--border); padding: 2rem; text-align: center;
 <h3>6.2 Private key protection</h3>
 <ul>
   <li>Private keys generated using OS CSPRNG (<code>OsRng</code>)</li>
-  <li>Keys encrypted at rest with Argon2id + AES-256-GCM</li>
+  <li>Validator and issuer signing keys are stored as files restricted to the service account, without additional encryption at rest; the node database is not encrypted at rest either</li>
   <li>Key zeroization on provider drop (implemented in <code>SigningProvider</code>)</li>
   <li>HSM abstraction available (<code>HsmConfig</code>) for production deployments</li>
 </ul>

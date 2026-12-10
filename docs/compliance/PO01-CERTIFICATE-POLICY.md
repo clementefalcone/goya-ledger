@@ -647,7 +647,7 @@ En el contexto de la emision de certificados FEA, se recopilan los siguientes da
 - **Finalidad:** Los datos se utilizan exclusivamente para la emision, gestion y revocacion de certificados.
 - **Proporcionalidad:** Solo se recopilan los datos estrictamente necesarios.
 - **Exactitud:** El suscriptor tiene derecho a solicitar la correccion de datos inexactos.
-- **Seguridad:** Los datos se almacenan con controles de acceso y cifrado en reposo.
+- **Seguridad:** Los datos se almacenan con controles de acceso. La base del nodo y la del backend de la billetera no estan cifradas en reposo; en la cadena no hay datos personales.
 - **Temporalidad:** Los datos se retienen por el periodo legalmente exigido (7 anos) y se destruyen al vencimiento.
 
 ### 12.4 Derechos del titular

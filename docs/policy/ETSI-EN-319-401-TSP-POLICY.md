@@ -272,8 +272,8 @@ The CPS describes operational procedures for:
 #### 5.3.2 Asset handling
 
 - All assets classified as Critical require dual-person access.
-- Private key material is never stored in plaintext outside an HSM or a process with `ZeroizeOnDrop` semantics.
-- Backup media is encrypted at the filesystem level (LUKS on Linux, FileVault on macOS; see `docs/compliance/ENCRYPTION-AT-REST.md`).
+- Validator and issuer signing keys are stored as files restricted to the service account, without additional encryption at rest. An HSM provider exists in the code but is not in use.
+- Backups that leave the server are encrypted with age to a hybrid ML-KEM-768 + X25519 recipient. Node disks are not encrypted at the filesystem level (see `docs/compliance/ENCRYPTION-AT-REST.md`).
 - Asset decommissioning follows NIST SP 800-88 guidelines for media sanitization.
 
 ### 5.4 Access control
@@ -717,7 +717,7 @@ Goya Ledger as a TSP shall:
 | OCSP responses | 7 years | DER | Signed by delegated responder |
 | Time-stamp tokens | 7 years | DER, RFC 3161 | Signed by TSA |
 | Key ceremony records | Permanent | Video + notarized minutes + digital record | Physical + digital custody |
-| RA identity proofing records | 7 years after certificate expiry | Encrypted at rest | Access restricted to RA Officer + Auditor |
+| RA identity proofing records | 7 years after certificate expiry | Not encrypted at rest | Access restricted to RA Officer + Auditor |
 | Incident reports | 7 years | Structured document | Version-controlled |
 | Risk assessments | 7 years | Structured document | Version-controlled |
 | Conformity assessment reports | 7 years | Assessor's report | Signed by CAB |
@@ -741,7 +741,7 @@ The TSP processes the following categories of personal data:
 
 | Data category | Legal basis | Retention | Protection |
 |--------------|------------|-----------|------------|
-| Subscriber identity (name, email) | Contract performance (GDPR Art. 6(1)(b)) | 7 years post-certificate expiry | Encrypted at rest (ML-KEM-768 + AES-256-GCM) |
+| Subscriber identity (name, email) | Contract performance (GDPR Art. 6(1)(b)) | 7 years post-certificate expiry | Not encrypted at rest; access-controlled and never written on-chain |
 | National ID / RUT | Legal obligation (Ley 19.799 Art. 15) | 7 years | Access-controlled, not replicated across nodes |
 | Biometric commitments (SHA-256 hashes) | Explicit consent (GDPR Art. 9(2)(a)) | Duration of certificate validity | Only hash commitments stored; raw biometric data never enters the system |
 | Public keys and certificates | Legitimate interest (GDPR Art. 6(1)(f)) | 7 years post-expiry (archival) | Public by design |

@@ -32,9 +32,9 @@ Estado de preparación para certificación como Prestador de Servicios de Certif
 | 22 | CAVP NIST test vectors | LISTO | `crates/pqc_crypto_module/` |
 | 23 | Crypto boundary enforcement | LISTO | `tests/crypto_boundary.rs` |
 | 24 | OCSP stapling en TLS | LISTO | `src/tls.rs:OcspStaple` |
-| 25 | Cifrado at-rest (AES-256-GCM) | LISTO | `src/storage/` |
+| 25 | Cifrado at-rest de la base del nodo | PENDIENTE | La base del nodo no esta cifrada en reposo |
 
-**Resultado: 25/25 items técnicos listos.**
+**Resultado: 24/25 items técnicos listos.**
 
 ---
 
