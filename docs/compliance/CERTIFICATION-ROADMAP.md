@@ -99,7 +99,7 @@ There are approximately 1,242 `.unwrap()` calls across the source. Most are in t
 
 ### 2.7 Encryption at rest documentation
 
-RocksDB stores blocks, transactions, keys, and Raft state on disk. There is no documentation on whether data is encrypted at rest or how to enable it (e.g., RocksDB encryption, filesystem encryption, LUKS).
+RocksDB stores blocks, transactions, keys, and Raft state on disk. `ENCRYPTION-AT-REST.md` documents the options and the mainnet state: the node database is not encrypted at rest and no validator encrypts its disk.
 
 **Action:** Document the encryption-at-rest story: whether RocksDB encryption is used, recommended filesystem-level encryption, and key management for disk encryption keys.
 

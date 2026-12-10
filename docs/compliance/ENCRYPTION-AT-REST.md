@@ -23,6 +23,18 @@ RocksDB does not encrypt data at rest by default. Block contents, transaction da
 
 This is acceptable for development and controlled environments. For production deployments with sensitive data, encryption at rest must be enabled at the filesystem or volume level.
 
+### Mainnet as of 2026-12-10
+
+- **Not encrypted at rest:**
+  - The node database (RocksDB). The node does not encrypt it, and no validator encrypts its disk at the operating-system level. Provider-level disk encryption on the current hosts has not been verified.
+  - The wallet backend database (PostgreSQL).
+  - Validator and issuer signing keys. They are files restricted to the service account, with no additional encryption.
+- **Encrypted at rest:**
+  - The identity vault and aliases, which the client encrypts (AES-256-GCM) before sending; the node never decrypts them.
+  - In the wallet backend, the issuer credential key (sealed with AES-256-GCM) and the biometric templates (AES-256-GCM, with the key wrapped by a KMS when one is configured).
+  - Backups that leave the server, encrypted with age to a hybrid ML-KEM-768 + X25519 recipient.
+- No personal data is written on-chain: only pseudonyms and commitments (hashes).
+
 ## Recommended approach: filesystem-level encryption
 
 The simplest and most portable approach is to encrypt the volume where `STORAGE_PATH` resides.

@@ -163,7 +163,7 @@ the mesh off, remove the `TLS_*` lines from each `env` and restart.
 
 ## Not yet covered
 
-- Validator keys are files on disk (600, dedicated user, encrypted volume on AWS). Moving them to AWS KMS, which signs ML-DSA, needs a new signing provider.
+- Validator keys are files on disk (600, dedicated user), without encryption at rest: no validator encrypts its disk at the operating-system level, and provider-level disk encryption on the current hosts has not been verified. Moving them to AWS KMS, which signs ML-DSA, needs a new signing provider.
 - The TLS channel is encrypted and server-authenticated but not certificate-mutual; decoupling P2P TLS from the API would allow full mutual-cert TLS on the mesh without locking the API.
 - All four validators are operated by Goya; the section above is the path to the first independent one.
 - Algorithm quarantine covers user operations, not consensus votes (see above). It applies to the `default` channel, the only one on mainnet; creating another channel needs an operator TLS identity.
