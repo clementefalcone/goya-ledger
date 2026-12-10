@@ -1,5 +1,7 @@
 # PO04 -- Modelo Operacional de la Autoridad de Registro (AR)
 
+> **Estado de este documento:** describe el modelo objetivo para la acreditacion como PSC, no la operacion actual. Hoy no opera ninguna CA: no se ha generado clave de CA raiz ni intermedia y no se ha hecho ninguna ceremonia. No hay HSM en uso. TSA y OCSP firman con la clave ML-DSA-65 del nodo, guardada como archivo con acceso restringido al servicio. Los respaldos cifrados se hacen bajo demanda, aun sin agendar, y no hay pruebas de restauracion agendadas. El estado real de cifrado y claves esta en la EIPD (seccion 11.1.1).
+
 **ID Documento:** GOYA-PO04-001
 **Version:** 1.0
 **Fecha:** 2026-09-01
@@ -120,7 +122,7 @@ La AR comparte la infraestructura logica de la AC, desplegada en Fly.io (region 
 | Nodos BFT | Fly.io IAD | 4 nodos con consenso HotStuff BFT |
 | Almacenamiento | RocksDB | Registros de identidad y proofing |
 | API AR | Fly.io IAD | Endpoints REST bajo `/api/v1/identity/` |
-| HSM Virtual | Fly.io IAD | Modulo criptografico para llaves AR |
+| HSM | No desplegado | Modulo criptografico para llaves AR (objetivo) |
 
 ### 4.2 Oficinas AR para verificacion presencial
 
@@ -340,10 +342,10 @@ El sistema de auditoria de la AR utiliza `src/audit.rs` con los siguientes event
 Cada `AuditEntry` incluye: marca temporal, accion, metodo HTTP, ruta, organizacion, IP de origen, codigo de estado, trace ID, duracion y metadatos adicionales. Los entries se encadenan mediante SHA-256 (`previous_hash` -> `entry_hash`) para deteccion de alteraciones.
 
 El respaldo de registros de identidad se realiza conforme a GOYA-PS05-001:
-- Respaldo incremental diario de RocksDB.
+- Respaldos de RocksDB bajo demanda, aun sin agendar.
 - Los respaldos que salen del servidor se cifran con age, con un destinatario hibrido ML-KEM-768 + X25519.
-- Almacenamiento de respaldos en ubicacion geograficamente separada.
-- Pruebas de restauracion trimestrales.
+- Almacenamiento de respaldos fuera del servidor, en almacenamiento de objetos.
+- Sin pruebas de restauracion agendadas.
 
 ### 8.6 Bases de datos
 

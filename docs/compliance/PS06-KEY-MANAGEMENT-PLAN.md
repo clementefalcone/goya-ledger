@@ -234,20 +234,20 @@ La seleccion de algoritmos incorpora el requisito ANSSI de modo hibrido obligato
 
 | Llave | Almacenamiento actual | Proteccion | Zeroizacion |
 |-------|----------------------|------------|-------------|
-| K-01 (CA raiz) | Fragmentos M-of-N en medios offline (USB cifrado o papel laminado) | Distribuido entre custodios, ubicaciones fisicas separadas | No aplica (fragmentos, no llave completa) |
+| K-01 (CA raiz) | No generada: no se ha hecho ninguna ceremonia | -- | -- |
 | K-02 (CA intermedia) | Memoria volatil del proceso servidor | Aislamiento de proceso, ACL deny-by-default, TLS 1.3 | `zeroize` trait al terminar el proceso |
 | K-03 (TSA) | Memoria volatil del proceso servidor | Idem K-02 | `zeroize` trait al terminar el proceso |
 | K-04 (OCSP) | Memoria volatil del proceso servidor | Idem K-02 | `zeroize` trait al terminar el proceso |
-| K-05 (TLS nodos) | Volumen persistente cifrado Fly.io | Cifrado del volumen por la plataforma | Destruccion del volumen al desmantelar nodo |
+| K-05 (TLS nodos) | Archivo en cada nodo con acceso restringido al servicio, sin cifrado adicional; la clave de la CA de la malla se guarda fuera de los servidores, sin cifrado adicional | Sin cifrado de disco | Destruccion del disco al desmantelar nodo |
 | K-06 (OID4VCI) | Memoria volatil del proceso servidor | Idem K-02 | `zeroize` trait al terminar el proceso |
-| K-07, K-08 (suscriptores) | Dispositivo del suscriptor | Responsabilidad del suscriptor. App Tauri usa keychain del SO | N/A (fuera del control del PSC) |
+| K-07, K-08 (suscriptores) | Dispositivo del suscriptor | Responsabilidad del suscriptor. La clave de identidad es ML-DSA-65 y se deriva en el dispositivo de una semilla de 32 bytes que no se transmite, salvo que el usuario exporte su codigo de recuperacion. La app movil y la billetera web guardan la semilla en el almacenamiento seguro de la plataforma (Keychain en iOS, almacenamiento cifrado con una clave de Android Keystore en Android, almacenamiento del navegador cifrado con una clave WebCrypto en la web). La app de escritorio guarda sus claves Ed25519 cifradas con Argon2id + AES-256-GCM bajo la contrasena del usuario; mainnet ya no acepta escrituras nuevas con Ed25519 | N/A (fuera del control del PSC) |
 | K-09 (consenso BFT) | Memoria volatil del nodo BFT | Aislamiento de proceso | `zeroize` trait al reiniciar nodo |
 
 #### 6.2.2 Estado objetivo: HSM
 
 | Llave | Almacenamiento objetivo | Nivel FIPS 140-3 | Plazo |
 |-------|------------------------|-------------------|-------|
-| K-01 (CA raiz) | Sin cambio (M-of-N offline ya es el objetivo) | N/A | Implementado |
+| K-01 (CA raiz) | M-of-N offline | Ceremonia de generacion | Pendiente: no generada |
 | K-02 (CA intermedia) | HSM de red, clave no exportable | Nivel 3 | 2027-Q1 |
 | K-03 (TSA) | HSM de red, clave no exportable | Nivel 3 | 2027-Q1 |
 | K-04 (OCSP) | HSM de red, clave no exportable | Nivel 3 | 2027-Q1 |
@@ -341,11 +341,11 @@ Esta politica es deliberada: el PSC no debe tener la capacidad de firmar en nomb
 | K-07, K-08 (suscriptor publica) | Incluida en CSR (suscriptor -> PSC), luego en certificado X.509 emitido (PSC -> suscriptor) | TLS 1.3 (API del PSC) |
 | K-09 (BFT publica) | Registro en conjunto de validadores, intercambio via protocolo P2P con mTLS | mTLS entre nodos |
 
-**Llaves privadas nunca se transmiten por red.** K-01 se distribuye fisicamente como fragmentos M-of-N. K-02 a K-09 se generan en el sistema donde se usan.
+**Llaves privadas nunca se transmiten por red.** K-01, cuando se genere, se distribuira fisicamente como fragmentos M-of-N. K-02 a K-09 se generan en el sistema donde se usan.
 
 #### 6.4.2 Politica de custodia (key escrow)
 
-- **Llaves del PSC (K-01 a K-06, K-09):** No se depositan en custodia de terceros. La unica forma de respaldo es M-of-N (K-01) o regeneracion (K-02 a K-06, K-09).
+- **Llaves del PSC (K-01 a K-06, K-09):** No se depositan en custodia de terceros. La unica forma de respaldo prevista es M-of-N (K-01, aun no generada) o regeneracion (K-02 a K-06, K-09).
 - **Llaves de suscriptores (K-07, K-08):** No se depositan en custodia. El PSC no tiene acceso a llaves privadas de suscriptores.
 
 #### 6.4.3 Distribucion de claves publicas
@@ -506,14 +506,14 @@ Las llaves de suscriptores se generan exclusivamente en el dispositivo del suscr
 
 | Herramienta | Algoritmo | Uso |
 |-------------|-----------|-----|
-| App Tauri desktop | ML-DSA-65 (FEA), Ed25519 (FES) | Generacion de par de llaves y CSR. Almacenamiento en keychain del SO |
+| App Tauri desktop | Ed25519 | Generacion de par de llaves. La llave se guarda cifrada con Argon2id + AES-256-GCM bajo la contrasena del usuario, en un archivo local |
 | Biblioteca cliente (`pqc_crypto_module`) | ML-DSA-65, Ed25519 | Integracion para desarrolladores |
 
 **Proceso de generacion por el suscriptor:**
 
 1. El suscriptor abre la aplicacion Tauri o utiliza la biblioteca cliente.
 2. La aplicacion genera un par de llaves usando `pqc_crypto_module` con entropia del SO.
-3. La llave privada se almacena en el keychain del sistema operativo (macOS Keychain, libsecret en Linux).
+3. La llave privada se guarda cifrada con Argon2id + AES-256-GCM bajo la contrasena del usuario, en un archivo local; no se usa el keychain del sistema operativo.
 4. La aplicacion genera un CSR (Certificate Signing Request) que contiene la clave publica y esta firmado con la clave privada.
 5. El CSR se envia al PSC via API REST (HTTPS).
 6. El PSC verifica la firma del CSR para confirmar posesion de la llave privada.
@@ -548,7 +548,7 @@ El PSC no soporta recuperacion de llaves privadas de suscriptores. Esta decision
 
 | Aspecto | Implementacion actual | Objetivo |
 |---------|----------------------|----------|
-| Almacenamiento de llave privada | macOS Keychain (kSecAttrAccessibleWhenUnlocked) | Idem + soporte para Secure Enclave (Apple T2/M1+) |
+| Almacenamiento de llave privada | Archivo local con la llave cifrada (Argon2id + AES-256-GCM bajo la contrasena del usuario) | Idem + soporte para Secure Enclave (Apple T2/M1+) |
 | Proteccion de acceso | Autenticacion del usuario al SO (biometria o contrasena) | Idem + PIN dedicado de la aplicacion |
 | Generacion de llaves | `pqc_crypto_module` con entropia del SO | Idem (ya cumple requisitos) |
 | Cifrado de datos locales | Datos de identidad DID como JSON en `GOYA_DATA_DIR` (~/.goya/) | Cifrado AES-256-GCM derivado de llave maestra del usuario |

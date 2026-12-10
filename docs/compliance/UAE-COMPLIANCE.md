@@ -33,7 +33,7 @@ Replaced Federal Law No. 1/2006. Effective February 2022.
 |---|---|---|
 | **(a)** Uniquely linked to the signatory | DID (`did:goya:{pubkey}`) + biometric commitment(s) hashed into signing payload | `compute_biometrics_hash()` bound to payload |
 | **(b)** Capable of identifying the signatory | Biometric evidence types: fingerprint, facial recognition, Emirates ID, iris, voice, government ID. **Caveat:** identification relies on self-issued DIDs — full Art. 19(b) compliance requires UAE Pass or Emirates ID verification via RA | `BiometricType` enum, `ProofingMethod::UaePass` |
-| **(c)** Created using data under sole control of the signatory | ML-DSA-65 private key generated client-side, encrypted with Argon2id + AES-256-GCM | Client-side key management |
+| **(c)** Created using data under sole control of the signatory | The identity key is ML-DSA-65, derived on the device from a 32-byte seed that is never transmitted unless the user exports the recovery code. The mobile app and the web wallet keep the seed in the platform's secure storage (Keychain on iOS, storage encrypted with an Android Keystore key on Android, browser storage encrypted with a WebCrypto key on the web). The desktop app keeps its Ed25519 keys encrypted with Argon2id + AES-256-GCM under the user's password; mainnet no longer accepts new Ed25519 writes | Client-side key management |
 | **(d)** Linked to data so that any change is detectable | PQC signature covers signer DID + content hash + biometric hash | Signing payload: `"notarize_fea:{s}:{h}:{bio_hash}"` |
 
 ### Art. 20 — Qualified Electronic Signature
@@ -47,7 +47,7 @@ Replaced Federal Law No. 1/2006. Effective February 2022.
 
 | Requirement | GOYA readiness |
 |---|---|
-| Confidentiality of signature creation data | HSM keeps private key in hardware; `SimulatedHsmProvider` enforces session-gated access |
+| Confidentiality of signature creation data | No HSM is in use: keys are software keys (see above). `SimulatedHsmProvider` models session-gated access for tests |
 | Protection against use by third parties | PIN/session authentication on `HsmSigningProvider` |
 | Signature created once per operation | Atomic signing operation in `SigningProvider::sign()` |
 | Data to be signed not altered before signing | Signing payload constructed from immutable inputs, signed in single operation |
@@ -80,7 +80,7 @@ Implements DL 46/2021 with technical requirements.
 |---|---|---|
 | Electronic signature creation | `SigningProvider` trait (Ed25519, ML-DSA-65, RSA) | Done |
 | Qualified certificate issuance | `CaHierarchy` (root + intermediate CA), `pki.rs` | Done |
-| QSCD management | `HsmSigningProvider` (PKCS#11, `cryptoki`) | Done |
+| QSCD management | `HsmSigningProvider` (PKCS#11, `cryptoki`) exists in code but is not wired into the node | Planned |
 | Electronic preservation | `NotarizationEntry` on-chain with block height anchoring | Done |
 | Validation services | OCSP responder (RFC 6960), CRL distribution (RFC 5280) | Done |
 | Electronic seals | `SignatureLevel::Seal` for legal entity signatures | Done |

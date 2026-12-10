@@ -34,9 +34,9 @@ Every validator posts a `Goya/Healthy` metric each minute while its API answers.
 The bucket `goya-mainnet-backups-<account>` (us-east-1, versioned, private) holds:
 
 - `keys/<id>-signing_key_mldsa65.bin.age`: each validator key, uploaded once.
-- `ledger/v1-<time>.tar.gz.age`: the ledger, daily at 03:20 UTC from v1, kept 30 days. v1 stops for a few seconds; quorum holds with the other three.
+- `ledger/<id>-<time>.tar.gz.age`: the ledger, taken on demand with `goya-backup` (not yet scheduled on the validators). The validator stops for a few seconds; quorum holds with the other three.
 
-Everything is encrypted with [age](https://age-encryption.org) to a recipient whose private key lives only with the operator (`~/.goya-backup/age.key`). Keep a copy of that key offline: without it the backups cannot be read.
+Everything is encrypted with [age](https://age-encryption.org) to a hybrid ML-KEM-768 + X25519 recipient whose private key lives only with the operator. Keep a copy of that key offline: without it the backups cannot be read.
 
 Restore a ledger onto a stopped validator:
 
@@ -74,7 +74,7 @@ Operator side:
    the host. It creates the `goya` user, the hardened systemd unit, the data
    directory, generates `signing_key_mldsa65.bin`, leaves the node stopped, and
    prints the public key, public IP and architecture to send to Goya. The
-   private key never leaves the host.
+   private key leaves the host only encrypted, in the backup above.
 2. Send those three values to Goya. Do not start the node yet.
 
 Goya side:

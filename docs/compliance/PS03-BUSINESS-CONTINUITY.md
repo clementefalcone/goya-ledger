@@ -1,5 +1,7 @@
 # PS03 -- Plan de Continuidad del Negocio y Recuperacion de Desastres
 
+> **Estado de este documento:** describe el modelo objetivo para la acreditacion como PSC, no la operacion actual. Hoy no opera ninguna CA: no se ha generado clave de CA raiz ni intermedia y no se ha hecho ninguna ceremonia. No hay HSM en uso. TSA y OCSP firman con la clave ML-DSA-65 del nodo, guardada como archivo con acceso restringido al servicio. Los respaldos cifrados se hacen bajo demanda, aun sin agendar, y no hay pruebas de restauracion agendadas. El estado real de cifrado y claves esta en la EIPD (seccion 11.1.1).
+
 **ID Documento:** GOYA-PS03-001
 **Version:** 1.0
 **Fecha:** 2026-09-01
@@ -218,14 +220,14 @@ El sitio secundario se activara en una region Fly.io alternativa (ORD o SJC) com
 
 | Dato | Metodo | Frecuencia | Retencion | Ubicacion | Control ISO 27002 |
 |------|--------|------------|-----------|-----------|-------------------|
-| Estado RocksDB | Checkpoint snapshot (`src/checkpoint.rs`, `src/storage/snapshot.rs`) | Cada 1000 bloques o 1 hora (lo que ocurra primero) | 30 dias | Primario + secundario | A.8.13 |
-| Registros de auditoria | Exportacion con verificacion de hash + cifrado | Diario | 7 anos | Almacenamiento off-site cifrado | A.8.13, A.5.33 |
+| Estado RocksDB | Checkpoint snapshot (`src/checkpoint.rs`, `src/storage/snapshot.rs`) | Cada 2000 bloques (valor por defecto) | 30 dias | Cada nodo | A.8.13 |
+| Registros de auditoria | Sin exportacion: el registro es local de cada nodo | -- | 7 anos | Cada nodo | A.8.13, A.5.33 |
 | Fragmentos de clave CA | Ceremonia de custodia M-of-N | Al generar | Permanente | Instalaciones seguras separadas | A.8.24 |
 | Configuracion | Repositorio Git | Al cambiar | Permanente | Repositorio remoto | A.8.13 |
 | Estado serial TSA | Persistencia atomica por token | Por token emitido | 7 anos | Con registros de auditoria | A.8.13 |
 | Estado de consenso BFT | WAL de Raft + persistencia de log | Continuo | 30 dias | Cada nodo BFT | A.8.13 |
 
-Los respaldos se verifican mediante restauracion automatizada mensual en entorno de prueba (seccion 9).
+Hoy no hay restauracion automatizada ni pruebas de restauracion agendadas; los respaldos cifrados fuera del servidor se hacen bajo demanda (la seccion 9 describe el objetivo).
 
 ### 5.3 Respaldo y recuperacion de claves
 

@@ -1,5 +1,7 @@
 # AD01 -- Manual de Operaciones de la Autoridad Certificadora (AC)
 
+> **Estado de este documento:** describe el modelo objetivo para la acreditacion como PSC, no la operacion actual. Hoy no opera ninguna CA: no se ha generado clave de CA raiz ni intermedia y no se ha hecho ninguna ceremonia. No hay HSM en uso. TSA y OCSP firman con la clave ML-DSA-65 del nodo, guardada como archivo con acceso restringido al servicio. Los respaldos cifrados se hacen bajo demanda, aun sin agendar, y no hay pruebas de restauracion agendadas. El estado real de cifrado y claves esta en la EIPD (seccion 11.1.1).
+
 **ID Documento:** GOYA-AD01-001
 **Version:** 1.0
 **Fecha:** 2026-09-01
@@ -363,7 +365,7 @@ El Oficial de Seguridad y el Auditor Interno revisan los logs de auditoria seman
 | Clave privada CA raiz (HSM) | Backup cifrado de HSM a HSM | Tras cada ceremonia de clave | Permanente | Boveda secundaria en ubicacion geografica distinta |
 | Clave privada CA intermedia (HSM) | Backup cifrado de HSM a HSM | Semanal | 5 anos | Boveda secundaria |
 | Fragmentos Shamir | Respaldo en tarjeta inteligente secundaria por custodio | Tras cada ceremonia | Permanente | Custodia personal del Custodio (ubicacion declarada) |
-| Base de datos RocksDB | Snapshot completo + WAL incremental | Diario (completo) + continuo (WAL) | 5 anos | Almacenamiento cifrado off-site |
+| Base de datos RocksDB | Snapshot completo cifrado con age (ML-KEM-768 + X25519) | Bajo demanda, aun sin agendar | 5 anos | Almacenamiento de objetos fuera del servidor |
 | Configuracion de la CA | Export de configuracion firmado | Ante cada cambio | 5 anos | Repositorio de configuracion versionado |
 | Logs de auditoria | Replica en nodo BFT secundario | Continuo (consenso) | 7 anos | 4 nodos BFT distribuidos |
 

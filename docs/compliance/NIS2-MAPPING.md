@@ -41,7 +41,7 @@ Audit date: 2026-08-31 · Codebase: v0.13.3
 | Requirement | Goya control | Evidence | Gap |
 |---|---|---|---|
 | Business continuity plan | PLAN-CONTINGENCIA.md with RTO/RPO | docs/policy/PLAN-CONTINGENCIA.md | None |
-| Backup and recovery | RocksDB snapshot + restore procedures | PLAN-CONTINGENCIA.md §6 | None |
+| Backup and recovery | RocksDB snapshot + restore procedures; encrypted off-server backups on demand | PLAN-CONTINGENCIA.md §6 | Backups not yet scheduled; no restore tests scheduled |
 | Disaster recovery | DR procedures with geographic failover | PLAN-CONTINGENCIA.md §8 | Needs tested runbook |
 | Key ceremony recovery | Documented procedure | docs/policy/PROCEDIMIENTO-CEREMONIA-CLAVES.md | None |
 
@@ -130,7 +130,7 @@ Audit date: 2026-08-31 · Codebase: v0.13.3
 
 | Requirement | Goya control | Evidence | Gap |
 |---|---|---|---|
-| TLS 1.3 for all communications | rustls with PQC hybrid (X25519+ML-KEM-768) | src/network/tls.rs | None |
+| TLS 1.3 for all communications | rustls with PQC hybrid (X25519+ML-KEM-768) on the node API and between validators | src/network/tls.rs | The node API still accepts TLS 1.2; the public wallet and issuer hosts negotiate classical X25519 |
 | mTLS for P2P | Certificate-based peer authentication | P2P network module | None |
 | MFA for admin operations | Not implemented | — | Needs MFA for admin API |
 

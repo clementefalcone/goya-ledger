@@ -1,5 +1,7 @@
 # PS02 -- Politica de Seguridad de la Informacion
 
+> **Estado de este documento:** describe el modelo objetivo para la acreditacion como PSC, no la operacion actual. Hoy no opera ninguna CA: no se ha generado clave de CA raiz ni intermedia y no se ha hecho ninguna ceremonia. No hay HSM en uso. TSA y OCSP firman con la clave ML-DSA-65 del nodo, guardada como archivo con acceso restringido al servicio. Los respaldos cifrados se hacen bajo demanda, aun sin agendar, y no hay pruebas de restauracion agendadas. El estado real de cifrado y claves esta en la EIPD (seccion 11.1.1).
+
 **ID Documento:** GOYA-PS02-001
 **Version:** 1.0
 **Fecha:** 2026-09-01
@@ -287,7 +289,7 @@ Cada dominio de seguridad se rige por directrices derivadas de esta politica gen
 - Los certificados FEA se firman exclusivamente con ML-DSA-65 (FIPS 204, nivel de seguridad NIST 3), clasificado como "recommended" por BSI TR-02102-1 (2024).
 - Las firmas electronicas simples (FES) utilizan Ed25519 (FIPS 186-5), clasificado como "transitional" por BSI TR-02102-1.
 - El despliegue PQC emplea modo hibrido obligatorio (firma clasica + firma post-cuantica simultaneas) conforme a la recomendacion ANSSI "Avis relatif a la migration vers la cryptographie post-quantique" (2024, seccion 2): la seguridad no debe depender exclusivamente de un algoritmo post-cuantico ni exclusivamente de uno clasico. El modo hibrido combina supuestos matematicos independientes (ECC + lattice).
-- Las claves privadas de la CA raiz se almacenan offline, fragmentadas mediante esquema M-of-N, y solo se activan durante ceremonias de clave documentadas.
+- Cuando exista la CA raiz, sus claves privadas se almacenaran offline, fragmentadas mediante esquema M-of-N, y solo se activaran durante ceremonias de clave documentadas. Hoy no existe clave de CA raiz.
 - Las claves privadas de la CA intermedia, TSA y OCSP se protegen mediante HSM certificado FIPS 140-3 Nivel 2 o superior (en proceso de implementacion; interim: almacenamiento en memoria volatil del servidor con zeroizacion al terminar).
 - La generacion, almacenamiento, uso, rotacion, respaldo, recuperacion y destruccion de claves siguen el ciclo de vida definido en NIST SP 800-57 Parte 1.
 - Las comunicaciones entre nodos BFT emplean TLS 1.3 con mutual TLS obligatorio.
@@ -316,7 +318,7 @@ Cada dominio de seguridad se rige por directrices derivadas de esta politica gen
 - Los cambios en sistemas de produccion siguen un proceso de gestion de cambios documentado con revision de codigo, pruebas automatizadas y aprobacion explicitia antes del despliegue.
 - El pipeline de integracion continua ejecuta: `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test --lib`, y `cargo test --test crypto_boundary` en cada cambio.
 - Los ambientes de desarrollo, prueba y produccion estan separados. El ambiente de produccion no se utiliza para pruebas.
-- Los respaldos de RocksDB se ejecutan conforme al procedimiento documentado con verificacion de integridad y almacenamiento off-site.
+- Los respaldos de RocksDB se ejecutan bajo demanda, aun sin agendar, cifrados con age (ML-KEM-768 + X25519) y guardados fuera del servidor.
 - Los relojes de todos los nodos del PSC se sincronizan con fuentes NTP independientes con verificacion de desviacion (tolerancia maxima: 1 segundo respecto a UTC).
 - Los registros de eventos del PSC se almacenan en cadena hash SHA-256 append-only para garantizar integridad verificable.
 - Las vulnerabilidades en dependencias se detectan mediante `cargo-audit` y se remedian conforme a los plazos definidos: criticas en 72 horas, altas en 7 dias, medias en 30 dias.

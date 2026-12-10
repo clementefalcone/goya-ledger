@@ -14,6 +14,8 @@
 
 > **Disclaimer:** This document is a self-assessment mapping Goya Ledger's technical and organizational controls to ETSI EN 319 401 requirements. It is not a certification, conformity assessment, or audit result. No conformity assessment body (CAB) has validated these claims. Organizations seeking qualified trust service status must engage an accredited CAB under Regulation (EU) No 910/2014, Article 20.
 
+> **Status of this document:** it describes the target model for accreditation as a trust service provider, not current operation. No CA operates today: no root or intermediate CA key has been generated and no key ceremony has been held. No HSM is in use. TSA and OCSP sign with the node's ML-DSA-65 key, stored as a file restricted to the service account. Encrypted backups are taken on demand, not yet scheduled, and no restore tests are scheduled. The actual state of encryption and keys is in `docs/compliance/ENCRYPTION-AT-REST.md`.
+
 ---
 
 ## 1. Scope
@@ -323,8 +325,8 @@ All cryptographic operations are confined to the FIPS 140-3 module boundary (`sr
 | **SHA-256** | FIPS 180-4 | Hashing (blocks, Merkle roots, audit chain, biometric commitments) | `sha2` 0.10 | 256-bit digest |
 | **SHA3-256** | FIPS 202 | Hashing (alternative, protocol diversity) | `sha3` crate | 256-bit digest |
 | **HMAC-SHA256** | FIPS 198-1 / RFC 2104 | Message authentication (oracle reports) | `hmac` 0.12 | 256-bit key |
-| **AES-256-GCM** | FIPS 197 / SP 800-38D | Key encryption (client-side key protection) | Via Argon2id KDF + AES-256-GCM | 256-bit |
-| **Argon2id** | RFC 9106 | Key derivation (subscriber key encryption) | Client-side | Configurable cost parameters |
+| **AES-256-GCM** | FIPS 197 / SP 800-38D | Key encryption in the desktop app (Ed25519 keys) | Via Argon2id KDF + AES-256-GCM | 256-bit |
+| **Argon2id** | RFC 9106 | Key derivation (desktop app key encryption) | Client-side | Configurable cost parameters |
 
 #### 5.5.2 Algorithm deprecation and migration
 
@@ -357,8 +359,8 @@ All cryptographic operations are confined to the FIPS 140-3 module boundary (`sr
 **Key storage:**
 - CA root key: Offline, stored in HSM (FIPS 140-3 Level 3) in Tier 1 facility. Never connected to any network.
 - CA intermediate key: Operational HSM in Tier 2 facility. Accessible via PKCS#11 (`HsmSigningProvider`).
-- TSA/OCSP keys: HSM-backed in production. Software provider permitted for development/staging only.
-- Subscriber keys: Generated client-side, never transmitted. Encrypted with Argon2id + AES-256-GCM at rest on client device.
+- TSA/OCSP keys: today TSA and OCSP sign with the node's ML-DSA-65 key, a software key stored as a file restricted to the service account. HSM-backed keys remain the target.
+- Subscriber keys: The identity key is ML-DSA-65, derived on the device from a 32-byte seed that is never transmitted unless the user exports the recovery code. The mobile app and the web wallet keep the seed in the platform's secure storage (Keychain on iOS, storage encrypted with an Android Keystore key on Android, browser storage encrypted with a WebCrypto key on the web). The desktop app keeps its Ed25519 keys encrypted with Argon2id + AES-256-GCM under the user's password; mainnet no longer accepts new Ed25519 writes.
 
 **Key zeroization:**
 - `SoftwareSigningProvider`: `ed25519_dalek::SigningKey` implements `ZeroizeOnDrop` -- automatic on drop.
@@ -438,7 +440,7 @@ Physical security controls are defined in full in GOYA-SF01-001. Summary:
 
 - **Blockchain state:** Replicated across consensus nodes (BFT, tolerates f < n/3).
 - **Audit logs:** Append-only with SHA-256 hash chain; RocksDB WAL + periodic checkpoints.
-- **Checkpoints:** Every 1000 blocks or 1 hour (whichever occurs first) via `src/checkpoint.rs`.
+- **Checkpoints:** every 2000 blocks (default) via `src/checkpoint.rs`.
 - **RocksDB snapshots:** Export/import via `src/storage/snapshot.rs`.
 - **Raft log:** Persistent via `src/ordering/raft_storage.rs`.
 - **CA keys:** M-of-N custodian shares stored in geographically distributed Tier 1 vaults.
@@ -534,7 +536,7 @@ Business continuity is defined in full in GOYA-PS03-001. Summary:
 
 - **Consensus replication:** BFT consensus (HotStuff) tolerates f < n/3 Byzantine faults. Single node failure recovers in < 1 minute via automatic Raft failover.
 - **Geographic distribution:** Primary (Santiago), secondary (standby: OCSP, CRL mirror, read-only API), offline vault (root CA key shares, backup media).
-- **Checkpoint/snapshot:** Periodic state snapshots every 1000 blocks or 1 hour. RocksDB snapshot export/import. Raft log persistence.
+- **Checkpoint/snapshot:** Periodic state snapshots every 2000 blocks (default). RocksDB snapshot export/import. Raft log persistence.
 
 #### 5.10.3 Disaster scenarios
 

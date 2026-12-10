@@ -1,5 +1,7 @@
 # Physical Security Requirements
 
+> **Status of this document:** it describes the target model for accreditation as a trust service provider, not current operation. No CA operates today: no root or intermediate CA key has been generated and no key ceremony has been held. No HSM is in use. TSA and OCSP sign with the node's ML-DSA-65 key, stored as a file restricted to the service account. Encrypted backups are taken on demand, not yet scheduled, and no restore tests are scheduled. The actual state of encryption and keys is in `docs/compliance/ENCRYPTION-AT-REST.md`.
+
 **Document ID:** GOYA-PHYS-001
 **Version:** 1.0
 **Status:** Draft

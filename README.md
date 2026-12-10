@@ -7,7 +7,7 @@ Blockchain platform with post-quantum cryptography. Identity, notarization, and 
 ## What can you do?
 
 ### Identity
-Create a `did:goya:` decentralized identity with Ed25519 signing. Private key encrypted locally (Argon2id + AES-256-GCM) — never leaves your machine.
+Create a `did:goya:` decentralized identity with Ed25519 signing in the desktop app. Its private key is encrypted locally (Argon2id + AES-256-GCM under your password) and never leaves your machine. Mainnet accepts only ML-DSA-65 for new writes, so these identities cannot write to mainnet.
 
 ### Notarize
 Drag and drop any file. SHA-256 hash computed locally, signed with your identity, registered on-chain. The document is never uploaded.
