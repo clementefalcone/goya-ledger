@@ -429,7 +429,7 @@ El riesgo residual se califica segun los controles que existen hoy. Un riesgo si
 | R-08 | Sin nombre ni RUT en cadena (solo DIDs, hashes y compromisos). Tres de los cuatro nodos y sus registros de auditoria, con DIDs en las rutas, estan alojados en un proveedor estadounidense | **Medio** |
 | R-09 | La cadena se replica en 4 validadores y se recupera por resincronizacion. El registro de auditoria es local a cada nodo: no se replica por consenso ni se respalda | **Bajo** |
 | R-10 | Los recibos de consenso llevan una firma ML-DSA y otra SLH-DSA; los DIDs pueden rotar a ML-DSA-65; el campo `signature_algorithm` identifica el algoritmo de cada estructura firmada. Las firmas Ed25519 historicas permanecen | **Bajo** |
-| R-13 | Hallazgos previos resueltos en diciembre de 2026 para las credenciales nuevas: vencen al ano de su emision; quedan ligadas a una clave del titular, que prueba su posesion al recibirlas y firma con ella al presentarlas; el titular puede revocarlas, lo que marca su indice en una lista de estado publica anclada en cadena y revoca su ancla; la gemela ML-DSA-65 comparte el indice y se revoca con ella. Controles pendientes: retiro de la clave con que se firmaron las credenciales del esquema anterior y revocacion por el emisor | **Medio** |
+| R-13 | Hallazgos previos resueltos en diciembre de 2026 para las credenciales nuevas: vencen al ano de su emision; quedan ligadas a una clave del titular, que prueba su posesion al recibirlas y firma con ella al presentarlas; el titular puede revocarlas, lo que marca su indice en una lista de estado publica anclada en cadena y revoca su ancla; la gemela ML-DSA-65 comparte el indice y se revoca con ella. El 2026-12-10 se retiro del servicio la clave con que se firmaron las credenciales del esquema anterior: su metadata de emisor ya no se publica y esas credenciales ya no se pueden verificar. Control pendiente: revocacion por el emisor | **Medio** |
 
 ### 7.6 Resultado de la evaluacion
 
@@ -842,7 +842,7 @@ No opera hoy: el modulo de RA fue retirado del codigo y el nodo no recopila dato
 | R-10 | Computacion cuantica | Recibos ML-DSA + SLH-DSA; rotacion a ML-DSA-65 | **Bajo** |
 | R-11 | Error humano RA | No existe RA | **No aplica hoy** |
 | R-12 | Abuso de privilegios | Un unico operador sin segregacion ni auditoria independiente | **Alto** |
-| R-13 | Credenciales al portador o sin vigencia | Credenciales nuevas con vencimiento, vinculo al titular y revocacion por el titular; pendientes el retiro de la clave anterior y la revocacion por el emisor | **Medio** |
+| R-13 | Credenciales al portador o sin vigencia | Credenciales nuevas con vencimiento, vinculo al titular y revocacion por el titular; clave del esquema anterior retirada; pendiente la revocacion por el emisor | **Medio** |
 
 ### B.4 Mapa de calor
 
