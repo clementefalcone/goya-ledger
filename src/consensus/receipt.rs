@@ -25,6 +25,7 @@ pub struct BlockReceipt {
     pub attestations: Vec<BlockAttestation>,
 }
 
+#[derive(Clone)]
 pub struct TrustAnchors {
     pub validators: ValidatorRegistry,
     pub attester_keys: HashMap<String, String>,
@@ -135,27 +136,9 @@ pub fn verify_receipt(receipt: &BlockReceipt, anchors: &TrustAnchors) -> Result<
         ));
     }
 
-    let certified_hash = verify_commit_qc(
-        block,
-        &QuorumValidator::new(
-            anchors.validators.validator_ids(),
-            RegistryVerifier::new(Arc::new(anchors.validators.clone())),
-        ),
-    )?;
-
-    let attesters = SlhDsaAttesters(&anchors.attester_keys);
-    let attested: HashSet<&str> = receipt
-        .attestations
-        .iter()
-        .filter(|a| a.height == block.height)
-        .filter(|a| attesters.verify(&a.validator_id, &certified_hash, &a.signature))
-        .map(|a| a.validator_id.as_str())
-        .collect();
-    let threshold = QuorumValidator::new(
-        anchors.attester_keys.keys().cloned().collect(),
-        SlhDsaAttesters(&anchors.attester_keys),
-    )
-    .quorum_threshold();
+    let certified_hash = verify_commit_qc(block, &anchors.commit_quorum())?;
+    let attested = anchors.valid_seals(block.height, &certified_hash, &receipt.attestations);
+    let threshold = anchors.seal_threshold();
     if attested.len() < threshold {
         return Err(format!(
             "block {} has {} valid SLH-DSA attestations, {threshold} required",
@@ -164,6 +147,40 @@ pub fn verify_receipt(receipt: &BlockReceipt, anchors: &TrustAnchors) -> Result<
         ));
     }
     Ok(())
+}
+
+impl TrustAnchors {
+    pub fn commit_quorum(&self) -> QuorumValidator<RegistryVerifier> {
+        QuorumValidator::new(
+            self.validators.validator_ids(),
+            RegistryVerifier::new(Arc::new(self.validators.clone())),
+        )
+    }
+
+    pub fn seal_threshold(&self) -> usize {
+        QuorumValidator::new(
+            self.attester_keys.keys().cloned().collect(),
+            SlhDsaAttesters(&self.attester_keys),
+        )
+        .quorum_threshold()
+    }
+
+    pub fn valid_seals(
+        &self,
+        height: u64,
+        certified_hash: &[u8; 32],
+        attestations: &[BlockAttestation],
+    ) -> Vec<BlockAttestation> {
+        let attesters = SlhDsaAttesters(&self.attester_keys);
+        let mut sealers = HashSet::new();
+        attestations
+            .iter()
+            .filter(|a| a.height == height)
+            .filter(|a| attesters.verify(&a.validator_id, certified_hash, &a.signature))
+            .filter(|a| sealers.insert(a.validator_id.clone()))
+            .cloned()
+            .collect()
+    }
 }
 
 #[cfg(test)]
