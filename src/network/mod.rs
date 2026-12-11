@@ -1418,10 +1418,19 @@ impl Node {
                     if let Some(s) = &store {
                         let trusted_signers =
                             crate::ordering::trusted_block_signers(signing_provider.as_deref());
-                        if let Err(e) = commit_incoming_block(s.as_ref(), &block, &trusted_signers)
-                        {
-                            log::warn!("ordered block rejected: {e}");
-                            return Ok(None);
+                        match commit_incoming_block(s.as_ref(), &block, &trusted_signers) {
+                            Ok(true) => {
+                                if let Some(bft) = bft_tx {
+                                    try_enqueue_bft(
+                                        bft,
+                                        crate::consensus::controller::BftEvent::BlocksAdmitted(
+                                            Vec::new(),
+                                        ),
+                                    );
+                                }
+                            }
+                            Ok(false) => {}
+                            Err(e) => log::warn!("ordered block rejected: {e}"),
                         }
                     }
                 }
@@ -2377,16 +2386,15 @@ impl Node {
                 }
                 let synced_heights: HashSet<u64> =
                     blocks[..written].iter().map(|block| block.height).collect();
-                if let Some(tx) = &self.bft_tx {
-                    attestations
+                if let (Some(tx), true) = (&self.bft_tx, written > 0) {
+                    let received = attestations
                         .into_iter()
                         .filter(|attestation| synced_heights.contains(&attestation.height))
-                        .for_each(|attestation| {
-                            try_enqueue_bft(
-                                tx,
-                                crate::consensus::controller::BftEvent::Attestation(attestation),
-                            )
-                        });
+                        .collect();
+                    try_enqueue_bft(
+                        tx,
+                        crate::consensus::controller::BftEvent::BlocksAdmitted(received),
+                    );
                 }
                 if written > 0 {
                     println!("✅ State sync from {address}: {written} blocks written");
@@ -2894,15 +2902,16 @@ fn commit_incoming_block(
     store: &dyn crate::storage::traits::BlockStore,
     block: &crate::storage::traits::Block,
     trusted_signers: &[String],
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let is_known = store
         .block_exists(block.height)
         .map_err(|e| format!("failed to check local block {}: {e}", block.height))?;
     if is_known {
-        return Ok(());
+        return Ok(false);
     }
     crate::ordering::validate_incoming_block(block, store, trusted_signers)?;
-    crate::mining::persist_block(store, block)
+    crate::mining::persist_block(store, block)?;
+    Ok(true)
 }
 
 #[cfg(test)]
@@ -3906,6 +3915,7 @@ mod tests {
                 .collect(),
             store: store.clone(),
             awaiting_blocks: Default::default(),
+            sealing: Default::default(),
         };
 
         let written = node
@@ -3915,9 +3925,11 @@ mod tests {
         server.abort();
         let mut dropped = Vec::new();
         while let Ok(event) = bft_rx.try_recv() {
-            if let crate::consensus::controller::BftEvent::Attestation(attestation) = event {
-                if attestor.accept(&attestation).is_err() {
-                    dropped.push(attestation.validator_id);
+            if let crate::consensus::controller::BftEvent::BlocksAdmitted(received) = event {
+                for attestation in received {
+                    if attestor.accept(&attestation).is_err() {
+                        dropped.push(attestation.validator_id);
+                    }
                 }
             }
         }

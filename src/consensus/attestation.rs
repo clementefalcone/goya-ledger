@@ -19,10 +19,15 @@ pub struct BlockAttestor {
     pub attester_keys: HashMap<String, String>,
     pub store: Arc<dyn BlockStore>,
     pub awaiting_blocks: Mutex<BTreeSet<BlockAttestation>>,
+    pub sealing: Mutex<()>,
 }
 
 impl BlockAttestor {
     pub fn attest(&self, block: &Block) -> Result<BlockAttestation, String> {
+        let _sealing = self.sealing.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(own) = self.own_attestation(block.height)? {
+            return Ok(own);
+        }
         let signature = self
             .signer
             .sign(&block_hash_with(block.hash_algorithm, block))
@@ -37,6 +42,73 @@ impl BlockAttestor {
             .map_err(|e| format!("storing own attestation of block {}: {e}", block.height))?;
         self.accept_awaiting_blocks();
         Ok(attestation)
+    }
+
+    pub fn seal_missing(
+        &self,
+        received: &[BlockAttestation],
+        certify: impl Fn(&Block) -> Result<(), String>,
+    ) -> Vec<BlockAttestation> {
+        for attestation in received {
+            if let Err(reason) = self.accept(attestation) {
+                log::warn!("BFT: attestation dropped: {reason}");
+            }
+        }
+        let latest = match self.store.get_latest_height() {
+            Ok(latest) => latest,
+            Err(e) => {
+                log::warn!("BFT: sealing sweep skipped, latest height unreadable: {e}");
+                return Vec::new();
+            }
+        };
+        let Some(first_sealed) = (0..=latest).find(|&height| {
+            self.store
+                .block_attestations(height)
+                .is_ok_and(|attestations| !attestations.is_empty())
+        }) else {
+            return Vec::new();
+        };
+        (first_sealed..=latest)
+            .filter_map(|height| {
+                self.attest_unsealed(height, &certify)
+                    .unwrap_or_else(|reason| {
+                        log::error!("BFT: {reason}");
+                        None
+                    })
+            })
+            .collect()
+    }
+
+    fn attest_unsealed(
+        &self,
+        height: u64,
+        certify: &impl Fn(&Block) -> Result<(), String>,
+    ) -> Result<Option<BlockAttestation>, String> {
+        if self.own_attestation(height)?.is_some() {
+            return Ok(None);
+        }
+        let block = match self.store.read_block(height) {
+            Ok(block) => block,
+            Err(StorageError::KeyNotFound(_)) => return Ok(None),
+            Err(e) => {
+                return Err(format!(
+                    "sealing sweep: reading block {height} failed ({e})"
+                ))
+            }
+        };
+        certify(&block).map_err(|reason| format!("block {height} left unsealed: {reason}"))?;
+        self.attest(&block).map(Some)
+    }
+
+    fn own_attestation(&self, height: u64) -> Result<Option<BlockAttestation>, String> {
+        self.store
+            .block_attestations(height)
+            .map(|attestations| {
+                attestations
+                    .into_iter()
+                    .find(|a| a.validator_id == self.validator_id)
+            })
+            .map_err(|e| format!("reading attestations of block {height}: {e}"))
     }
 
     pub fn accept(&self, attestation: &BlockAttestation) -> Result<(), String> {
@@ -198,6 +270,7 @@ mod tests {
             attester_keys: HashMap::new(),
             store,
             awaiting_blocks: Default::default(),
+            sealing: Default::default(),
         }
     }
 
@@ -297,6 +370,110 @@ mod tests {
         local_store.write_block(&block).unwrap();
         local.attest(&block).unwrap();
         assert!(local_store.block_attestations(9).unwrap().contains(&kept));
+    }
+
+    fn heights(attestations: &[BlockAttestation]) -> Vec<u64> {
+        attestations.iter().map(|a| a.height).collect()
+    }
+
+    fn certify_all_but(refused: u64) -> impl Fn(&Block) -> Result<(), String> {
+        move |block| {
+            if block.height == refused {
+                Err("commit QC does not verify".into())
+            } else {
+                Ok(())
+            }
+        }
+    }
+
+    #[test]
+    fn sweep_seals_only_certified_heights_missing_its_own_seal() {
+        let store = store_with_blocks(&[1, 2, 3, 4, 5, 6]);
+        let local = attestor("v0", store.clone());
+        store
+            .write_block_attestation(&BlockAttestation {
+                height: 2,
+                validator_id: "v1".into(),
+                signature: vec![1],
+            })
+            .unwrap();
+        for height in [3, 5] {
+            local.attest(&store.read_block(height).unwrap()).unwrap();
+        }
+
+        let sealed = local.seal_missing(&[], certify_all_but(6));
+
+        assert_eq!(heights(&sealed), vec![2, 4]);
+        assert!(store.block_attestations(1).unwrap().is_empty());
+        assert!(store.block_attestations(6).unwrap().is_empty());
+        let block = store.read_block(4).unwrap();
+        assert!(local
+            .signer
+            .verify(
+                &block_hash_with(block.hash_algorithm, &block),
+                &sealed[1].signature
+            )
+            .unwrap());
+        assert!(local.seal_missing(&[], certify_all_but(6)).is_empty());
+    }
+
+    #[test]
+    fn sweep_keeps_received_own_seals_instead_of_signing_again() {
+        let original = attestor("v0", store_with_blocks(&[1, 2]));
+        let own_seals: Vec<BlockAttestation> = [1, 2]
+            .iter()
+            .map(|&h| {
+                original
+                    .attest(&original.store.read_block(h).unwrap())
+                    .unwrap()
+            })
+            .collect();
+        let resynced_store = store_with_blocks(&[1, 2]);
+        let mut resynced = attestor("v0", resynced_store.clone());
+        resynced.signer = SlhDsaSigningProvider::from_bytes(
+            original.signer.private_key_bytes(),
+            original.signer.public_key_bytes(),
+        )
+        .unwrap();
+        resynced.attester_keys =
+            HashMap::from([("v0".to_string(), hex::encode(original.signer.public_key()))]);
+
+        let sealed = resynced.seal_missing(&own_seals, certify_all_but(0));
+
+        assert!(sealed.is_empty());
+        assert_eq!(
+            resynced_store.block_attestations(1).unwrap(),
+            vec![own_seals[0].clone()]
+        );
+        assert_eq!(
+            resynced_store.block_attestations(2).unwrap(),
+            vec![own_seals[1].clone()]
+        );
+    }
+
+    #[cfg(feature = "rocksdb-storage")]
+    #[test]
+    fn sealing_leaves_the_chain_state_digest_unchanged() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let store = Arc::new(crate::storage::adapters::RocksDbBlockStore::new(dir.path()).unwrap());
+        let source = store_with_blocks(&[1, 2]);
+        for height in [1, 2] {
+            store
+                .write_block(&source.read_block(height).unwrap())
+                .unwrap();
+        }
+        let local = attestor("v0", source);
+        let local = BlockAttestor {
+            store: store.clone(),
+            ..local
+        };
+        local.attest(&store.read_block(1).unwrap()).unwrap();
+        let before = store.chain_state_digest().unwrap();
+
+        let sealed = local.seal_missing(&[], certify_all_but(0));
+
+        assert_eq!(heights(&sealed), vec![2]);
+        assert_eq!(store.chain_state_digest().unwrap(), before);
     }
 
     #[test]

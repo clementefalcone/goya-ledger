@@ -89,6 +89,27 @@ fn merkle_path(
     path
 }
 
+pub fn verify_commit_qc<V: SignatureVerifier>(
+    block: &Block,
+    quorum: &QuorumValidator<V>,
+) -> Result<[u8; 32], String> {
+    let qc = block
+        .commit_qc
+        .as_ref()
+        .ok_or_else(|| format!("block {} carries no commit QC", block.height))?;
+    let certified_hash = block_hash_with(block.hash_algorithm, block);
+    if qc.phase != BftPhase::Commit || qc.block_hash != certified_hash {
+        return Err(format!(
+            "commit QC does not certify block {} in the Commit phase",
+            block.height
+        ));
+    }
+    quorum
+        .validate_qc(qc)
+        .map_err(|e| format!("ML-DSA commit QC of block {}: {e:?}", block.height))?;
+    Ok(certified_hash)
+}
+
 pub fn verify_receipt(receipt: &BlockReceipt, anchors: &TrustAnchors) -> Result<(), String> {
     if anchors.validators.is_empty() || anchors.attester_keys.is_empty() {
         return Err("trust anchors must name both ML-DSA validators and SLH-DSA attesters".into());
@@ -114,23 +135,13 @@ pub fn verify_receipt(receipt: &BlockReceipt, anchors: &TrustAnchors) -> Result<
         ));
     }
 
-    let qc = block
-        .commit_qc
-        .as_ref()
-        .ok_or_else(|| format!("block {} carries no commit QC", block.height))?;
-    let certified_hash = block_hash_with(algorithm, block);
-    if qc.phase != BftPhase::Commit || qc.block_hash != certified_hash {
-        return Err(format!(
-            "commit QC does not certify block {} in the Commit phase",
-            block.height
-        ));
-    }
-    QuorumValidator::new(
-        anchors.validators.validator_ids(),
-        RegistryVerifier::new(Arc::new(anchors.validators.clone())),
-    )
-    .validate_qc(qc)
-    .map_err(|e| format!("ML-DSA commit QC of block {}: {e:?}", block.height))?;
+    let certified_hash = verify_commit_qc(
+        block,
+        &QuorumValidator::new(
+            anchors.validators.validator_ids(),
+            RegistryVerifier::new(Arc::new(anchors.validators.clone())),
+        ),
+    )?;
 
     let attesters = SlhDsaAttesters(&anchors.attester_keys);
     let attested: HashSet<&str> = receipt

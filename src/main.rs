@@ -1039,6 +1039,7 @@ async fn async_main_inner() -> std::io::Result<()> {
                     .unwrap_or_else(|e| panic!("BFT_ATTESTATION_KEYS invalid: {e}")),
                 store: bft_store.clone(),
                 awaiting_blocks: Default::default(),
+                sealing: Default::default(),
             })
         });
         tokio::spawn(async move {
