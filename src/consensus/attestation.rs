@@ -54,21 +54,7 @@ impl BlockAttestor {
                 log::warn!("BFT: attestation dropped: {reason}");
             }
         }
-        let latest = match self.store.get_latest_height() {
-            Ok(latest) => latest,
-            Err(e) => {
-                log::warn!("BFT: sealing sweep skipped, latest height unreadable: {e}");
-                return Vec::new();
-            }
-        };
-        let Some(first_sealed) = (0..=latest).find(|&height| {
-            self.store
-                .block_attestations(height)
-                .is_ok_and(|attestations| !attestations.is_empty())
-        }) else {
-            return Vec::new();
-        };
-        (first_sealed..=latest)
+        self.sealed_heights()
             .filter_map(|height| {
                 self.attest_unsealed(height, &certify)
                     .unwrap_or_else(|reason| {
@@ -77,6 +63,40 @@ impl BlockAttestor {
                     })
             })
             .collect()
+    }
+
+    pub fn own_seals_to_resend(&self) -> Vec<BlockAttestation> {
+        self.sealed_heights()
+            .filter_map(|height| match self.store.block_attestations(height) {
+                Ok(attestations) if attestations.len() < self.attester_keys.len() => attestations
+                    .into_iter()
+                    .find(|a| a.validator_id == self.validator_id),
+                Ok(_) => None,
+                Err(e) => {
+                    log::error!("BFT: reading attestations of block {height}: {e}");
+                    None
+                }
+            })
+            .collect()
+    }
+
+    fn sealed_heights(&self) -> impl Iterator<Item = u64> {
+        let latest = self
+            .store
+            .get_latest_height()
+            .map_err(|e| log::warn!("BFT: sealing sweep skipped, latest height unreadable: {e}"))
+            .ok();
+        let first_sealed = latest.and_then(|latest| {
+            (0..=latest).find(|&height| {
+                self.store
+                    .block_attestations(height)
+                    .is_ok_and(|attestations| !attestations.is_empty())
+            })
+        });
+        first_sealed
+            .zip(latest)
+            .into_iter()
+            .flat_map(|(first, latest)| first..=latest)
     }
 
     fn attest_unsealed(
@@ -415,6 +435,26 @@ mod tests {
             )
             .unwrap());
         assert!(local.seal_missing(&[], certify_all_but(6)).is_empty());
+    }
+
+    #[test]
+    fn only_own_seals_of_heights_missing_an_attester_are_resent() {
+        let store = store_with_blocks(&[1, 2, 3]);
+        let mut local = attestor("v0", store.clone());
+        local.attester_keys = HashMap::from([
+            ("v0".to_string(), hex::encode(local.signer.public_key())),
+            ("v1".to_string(), "ab".repeat(PUBLIC_KEY_BYTES)),
+        ]);
+        let complete = local.attest(&store.read_block(1).unwrap()).unwrap();
+        store
+            .write_block_attestation(&BlockAttestation {
+                validator_id: "v1".into(),
+                ..complete
+            })
+            .unwrap();
+        let incomplete = local.attest(&store.read_block(2).unwrap()).unwrap();
+
+        assert_eq!(local.own_seals_to_resend(), vec![incomplete]);
     }
 
     #[test]
