@@ -7,7 +7,7 @@ use std::sync::Arc;
 use tokio::sync::mpsc;
 
 use crate::consensus::attestation::BlockAttestor;
-use crate::consensus::bft::quorum::SignatureVerifier;
+use crate::consensus::bft::quorum::{QuorumValidator, SignatureVerifier};
 use crate::consensus::bft::round::{RoundAction, RoundEvent};
 use crate::consensus::bft::round_manager::{ManagerAction, RoundManager, RoundManagerConfig};
 use crate::consensus::bft::safety::ChainAncestryChecker;
@@ -16,6 +16,7 @@ use crate::consensus::bft::types::{
     TimeoutVote, VoteMessage,
 };
 use crate::consensus::bft::validator_registry::RegistryVerifier;
+use crate::consensus::receipt::verify_commit_qc;
 use crate::identity::signing::SigningProvider;
 use crate::mining::MiningService;
 use crate::network::Node;
@@ -42,6 +43,7 @@ pub enum BftEvent {
     Timeout(TimeoutMessage),
     Transaction(Transaction),
     Attestation(BlockAttestation),
+    BlocksAdmitted(Vec<BlockAttestation>),
 }
 
 const EARLY_PROPOSAL_WINDOW: u64 = 2;
@@ -87,6 +89,10 @@ pub async fn run_bft_loop(
 ) {
     let config = RoundManagerConfig::default();
     let proposal_verifier = verifier.clone();
+    let commit_quorum = Arc::new(QuorumValidator::new(validators.clone(), verifier.clone()));
+    if let Some(attestor) = attestor.clone() {
+        seal_at_startup(attestor, node.clone(), commit_quorum.clone());
+    }
     let mut book = ProposalBook::new(store.clone());
     let mut manager = RoundManager::with_ancestry(
         node_id.clone(),
@@ -321,6 +327,11 @@ pub async fn run_bft_loop(
                             log::warn!("BFT: attestation dropped: {reason}");
                         }
                     });
+                }
+            }
+            BftEvent::BlocksAdmitted(received) => {
+                if let Some(attestor) = attestor.clone() {
+                    seal_missing(attestor, node.clone(), commit_quorum.clone(), received);
                 }
             }
             BftEvent::Transaction(tx) => {
@@ -722,6 +733,98 @@ fn attest_committed(attestor: Arc<BlockAttestor>, node: Arc<Node>, block: Block)
             Err(e) => log::error!("BFT: attestation task for block {height} panicked: {e}"),
         }
     });
+}
+
+fn seal_missing(
+    attestor: Arc<BlockAttestor>,
+    node: Arc<Node>,
+    commit_quorum: Arc<QuorumValidator<RegistryVerifier>>,
+    received: Vec<BlockAttestation>,
+) {
+    let other_attesters = attestor.attester_keys.len().saturating_sub(1);
+    tokio::spawn(async move {
+        let sealing = tokio::task::spawn_blocking(move || {
+            attestor.seal_missing(&received, |block| {
+                verify_commit_qc(block, &commit_quorum).map(|_| ())
+            })
+        });
+        match sealing.await {
+            Ok(sealed) if sealed.is_empty() => {}
+            Ok(sealed) => {
+                wait_for_peers(&node, other_attesters).await;
+                broadcast_seals(&node, &sealed, &[]).await
+            }
+            Err(e) => log::error!("BFT: sealing sweep panicked: {e}"),
+        }
+    });
+}
+
+const STARTUP_PEER_WAIT_SECS: u64 = 60;
+
+fn seal_at_startup(
+    attestor: Arc<BlockAttestor>,
+    node: Arc<Node>,
+    commit_quorum: Arc<QuorumValidator<RegistryVerifier>>,
+) {
+    tokio::spawn(async move {
+        wait_for_peers(&node, attestor.attester_keys.len().saturating_sub(1)).await;
+        let sealing = tokio::task::spawn_blocking(move || {
+            let sealed = attestor.seal_missing(&[], |block| {
+                verify_commit_qc(block, &commit_quorum).map(|_| ())
+            });
+            (sealed, attestor.own_seals_to_resend())
+        });
+        match sealing.await {
+            Ok((sealed, resent)) => broadcast_seals(&node, &sealed, &resent).await,
+            Err(e) => log::error!("BFT: startup sealing panicked: {e}"),
+        }
+    });
+}
+
+fn known_peers(node: &Node) -> usize {
+    let own_address = node.p2p_address();
+    node.peers
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .filter(|peer| **peer != own_address)
+        .count()
+}
+
+async fn wait_for_peers(node: &Node, expected: usize) {
+    for _ in 0..STARTUP_PEER_WAIT_SECS {
+        if known_peers(node) >= expected {
+            return;
+        }
+        tokio::time::sleep(tokio::time::Duration::from_secs(1)).await;
+    }
+    log::warn!(
+        "BFT: startup seals go out knowing {} of {expected} peers",
+        known_peers(node)
+    );
+}
+
+async fn broadcast_seals(node: &Node, sealed: &[BlockAttestation], resent: &[BlockAttestation]) {
+    for attestation in sealed {
+        log::info!(
+            "BFT: sealed block {} missing its own seal",
+            attestation.height
+        );
+    }
+    if !resent.is_empty() {
+        log::info!(
+            "BFT: resending own seals of {} heights not yet sealed by every attester",
+            resent.len()
+        );
+    }
+    let outgoing: std::collections::BTreeSet<&BlockAttestation> =
+        sealed.iter().chain(resent).collect();
+    for attestation in outgoing {
+        node.broadcast_message(&crate::network::Message::BlockAttestation(
+            attestation.clone(),
+        ))
+        .await;
+    }
 }
 
 async fn commit_block(
