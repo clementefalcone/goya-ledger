@@ -1,3 +1,4 @@
+pub mod admission;
 pub mod gossip;
 
 // Type alias for the gossip block sender to reduce type complexity.
@@ -247,6 +248,7 @@ pub struct Node {
     pub gossip_block_tx: GossipBlockTx,
     /// BFT event channel — routes incoming BFT messages to the consensus controller.
     pub bft_tx: Option<tokio::sync::mpsc::Sender<crate::consensus::controller::BftEvent>>,
+    pub admission_gate: Option<Arc<admission::AdmissionGate>>,
     /// Gossip membership table for alive-based liveness tracking.
     pub membership: gossip::MembershipTable,
     /// Organization ID of this node (used in alive messages and endorsements).
@@ -492,6 +494,7 @@ impl Node {
             store: None,
             gossip_block_tx: None,
             bft_tx: None,
+            admission_gate: None,
             membership: gossip::MembershipTable::new(gossip::ALIVE_TIMEOUT_MS),
             org_id: std::env::var("ORG_ID").unwrap_or_else(|_| "default".to_string()),
             alive_sequence: Arc::new(Mutex::new(0)),
@@ -701,6 +704,7 @@ impl Node {
                     let collection_registry_clone = collection_registry.clone();
                     let net_security_clone = net_security.clone();
                     let bft_tx_clone = self.bft_tx.clone();
+                    let admission_gate_clone = self.admission_gate.clone();
 
                     tokio::spawn(async move {
                         let boxed: Box<dyn AsyncStream> = if let Some(acceptor) = tls_acceptor_clone
@@ -741,6 +745,7 @@ impl Node {
                             collection_registry_clone,
                             net_security_clone,
                             bft_tx_clone,
+                            admission_gate_clone,
                         )
                         .await
                         {
@@ -785,6 +790,7 @@ impl Node {
         collection_registry: Option<Arc<dyn crate::private_data::CollectionRegistry>>,
         net_security: Arc<Mutex<NetworkSecurityManager>>,
         bft_tx: Option<tokio::sync::mpsc::Sender<crate::consensus::controller::BftEvent>>,
+        admission_gate: Option<Arc<admission::AdmissionGate>>,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let peer_addr_str = format!("{}:{}", peer_addr.ip(), peer_addr.port());
         let peer_ip = peer_addr.ip().to_string();
@@ -869,6 +875,7 @@ impl Node {
                             private_data_store.clone(),
                             collection_registry.clone(),
                             bft_tx.as_ref(),
+                            admission_gate.as_deref(),
                         )
                         .await;
                     }
@@ -980,6 +987,7 @@ impl Node {
                     private_data_store.clone(),
                     collection_registry.clone(),
                     bft_tx.as_ref(),
+                    admission_gate.as_deref(),
                 )
                 .await?;
 
@@ -1047,6 +1055,7 @@ impl Node {
         private_data_store: Option<Arc<dyn crate::private_data::PrivateDataStore>>,
         collection_registry: Option<Arc<dyn crate::private_data::CollectionRegistry>>,
         bft_tx: Option<&tokio::sync::mpsc::Sender<crate::consensus::controller::BftEvent>>,
+        admission_gate: Option<&admission::AdmissionGate>,
     ) -> Result<Option<Message>, Box<dyn std::error::Error>> {
         match message {
             Message::Ping => Ok(Some(Message::Pong)),
@@ -1418,18 +1427,21 @@ impl Node {
                     if let Some(s) = &store {
                         let trusted_signers =
                             crate::ordering::trusted_block_signers(signing_provider.as_deref());
-                        match commit_incoming_block(s.as_ref(), &block, &trusted_signers) {
-                            Ok(true) => {
-                                if let Some(bft) = bft_tx {
-                                    try_enqueue_bft(
-                                        bft,
-                                        crate::consensus::controller::BftEvent::BlocksAdmitted(
-                                            Vec::new(),
-                                        ),
-                                    );
-                                }
+                        let admission = match admission_gate {
+                            Some(gate) => gate.admit_gossiped(&block, std::time::Instant::now()),
+                            None => {
+                                admission::admit_block(s.as_ref(), &block, &trusted_signers, None)
                             }
-                            Ok(false) => {}
+                        };
+                        match admission {
+                            Ok(admission::Admission::Admitted) => {
+                                notify_blocks_admitted(bft_tx, Vec::new())
+                            }
+                            Ok(admission::Admission::AwaitingSeals) => log::info!(
+                                "ordered block {} held until 3 seals arrive",
+                                block.height
+                            ),
+                            Ok(admission::Admission::Known) => {}
                             Err(e) => log::warn!("ordered block rejected: {e}"),
                         }
                     }
@@ -1778,6 +1790,13 @@ impl Node {
                         "Block attestation from {source_peer:?} dropped: not an admitted validator"
                     );
                     return Ok(None);
+                }
+                if let Some(gate) = admission_gate {
+                    match gate.offer_seal(attestation, std::time::Instant::now()) {
+                        Ok(true) => notify_blocks_admitted(bft_tx, Vec::new()),
+                        Ok(false) => {}
+                        Err(e) => log::warn!("held block {} rejected: {e}", attestation.height),
+                    }
                 }
                 if let Some(tx) = bft_tx {
                     try_enqueue_bft(
@@ -2378,11 +2397,24 @@ impl Node {
                 let trusted_signers =
                     crate::ordering::trusted_block_signers(self.signing_provider.as_deref());
                 for block in &blocks {
-                    if let Err(e) = commit_incoming_block(s.as_ref(), block, &trusted_signers) {
-                        log::warn!("state sync from {address} stopped: {e}");
-                        break;
+                    let admission = match &self.admission_gate {
+                        Some(gate) => gate.admit_synced(block, &attestations),
+                        None => admission::admit_block(s.as_ref(), block, &trusted_signers, None),
+                    };
+                    match admission {
+                        Ok(admission::Admission::AwaitingSeals) => {
+                            log::warn!(
+                                "state sync from {address} stopped: block {} lacks a quorum of valid seals",
+                                block.height
+                            );
+                            break;
+                        }
+                        Ok(_) => written += 1,
+                        Err(e) => {
+                            log::warn!("state sync from {address} stopped: {e}");
+                            break;
+                        }
                     }
-                    written += 1;
                 }
                 let synced_heights: HashSet<u64> =
                     blocks[..written].iter().map(|block| block.height).collect();
@@ -2898,20 +2930,16 @@ fn validate_bft_proposal(
     crate::ordering::validate_incoming_block(block, store, trusted_signers)
 }
 
-fn commit_incoming_block(
-    store: &dyn crate::storage::traits::BlockStore,
-    block: &crate::storage::traits::Block,
-    trusted_signers: &[String],
-) -> Result<bool, String> {
-    let is_known = store
-        .block_exists(block.height)
-        .map_err(|e| format!("failed to check local block {}: {e}", block.height))?;
-    if is_known {
-        return Ok(false);
+fn notify_blocks_admitted(
+    bft_tx: Option<&tokio::sync::mpsc::Sender<crate::consensus::controller::BftEvent>>,
+    received: Vec<crate::storage::traits::BlockAttestation>,
+) {
+    if let Some(tx) = bft_tx {
+        try_enqueue_bft(
+            tx,
+            crate::consensus::controller::BftEvent::BlocksAdmitted(received),
+        );
     }
-    crate::ordering::validate_incoming_block(block, store, trusted_signers)?;
-    crate::mining::persist_block(store, block)?;
-    Ok(true)
 }
 
 #[cfg(test)]
@@ -3043,6 +3071,7 @@ mod tests {
             None,      // private_data_store
             None,      // collection_registry
             None,      // bft_tx
+            None,
         )
         .await
         .unwrap();
@@ -3083,6 +3112,7 @@ mod tests {
             None,
             None,
             Some(&bft_tx),
+            None,
         )
         .await
         .unwrap();
@@ -3121,6 +3151,7 @@ mod tests {
             None,
             Some(signing_provider),
             "default",
+            None,
             None,
             None,
             None,

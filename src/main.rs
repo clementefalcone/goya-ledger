@@ -699,6 +699,15 @@ async fn async_main_inner() -> std::io::Result<()> {
     // Wire the gateway store into the server node for pull-based state sync
     // (StateRequest handler reads blocks from this store).
     node_for_server.store = Some(gateway_store.clone());
+    let bft_anchors = bft_enabled.as_ref().map(|_| bft_trust_anchors_from_env());
+    if let Some(anchors) = &bft_anchors {
+        node_for_server.admission_gate =
+            Some(Arc::new(crate::network::admission::AdmissionGate::new(
+                anchors.clone(),
+                gateway_store.clone(),
+                crate::ordering::trusted_block_signers(Some(signing_provider.as_ref())),
+            )));
+    }
     // Wire Raft node into the P2P server for RaftMessage handling.
     #[cfg(feature = "raft-ordering")]
     if let Some(ref raft) = shared_raft_node {
@@ -732,6 +741,9 @@ async fn async_main_inner() -> std::io::Result<()> {
         crate::tokenomics::economics::EconomicsState::default(),
     ));
 
+    let mining_service = Arc::new(
+        mining::MiningService::new(gateway_store.clone()).with_signer(signing_provider.clone()),
+    );
     let app_state = AppState {
         node: Some(node_arc.clone()),
         balance_cache: balance_cache.clone(),
@@ -836,9 +848,7 @@ async fn async_main_inner() -> std::io::Result<()> {
         legal_oracle: Arc::new(std::sync::Mutex::new(
             legal_oracle::legal::LegalOracle::new(300),
         )),
-        mining_service: Some(Arc::new(
-            mining::MiningService::new(gateway_store.clone()).with_signer(signing_provider.clone()),
-        )),
+        mining_service: bft_enabled.is_none().then(|| mining_service.clone()),
         signing_provider: Some(signing_provider.clone()),
         tx_pool: Arc::new(std::sync::Mutex::new(
             transaction::mempool::TransactionPool::new(),
@@ -979,7 +989,7 @@ async fn async_main_inner() -> std::io::Result<()> {
     }
 
     // ── BFT consensus + auto-mine loop ─────────────────────────────────
-    if let Some(ref validator_csv) = bft_enabled {
+    if let (Some(validator_csv), Some(anchors)) = (&bft_enabled, bft_anchors) {
         let validators: Vec<String> = validator_csv
             .split(',')
             .map(|s| s.trim().to_string())
@@ -987,24 +997,13 @@ async fn async_main_inner() -> std::io::Result<()> {
             .collect();
         let node_id = std::env::var("BFT_NODE_ID").unwrap_or_else(|_| format!("node-{p2p_port}"));
 
-        // Parse validator public keys for real ML-DSA-65 signature verification.
-        let bft_verifier = match std::env::var("BFT_VALIDATOR_KEYS") {
-            Ok(keys_csv) => {
-                let registry =
-                    crate::consensus::bft::validator_registry::ValidatorRegistry::from_env_str(
-                        &keys_csv,
-                    )
-                    .unwrap_or_else(|e| panic!("BFT_VALIDATOR_KEYS invalid: {e}"));
-                log::info!("BFT: loaded {} validator public keys", registry.len());
-                crate::consensus::bft::validator_registry::RegistryVerifier::new(
-                    std::sync::Arc::new(registry),
-                )
-            }
-            Err(_) => {
-                panic!("BFT_VALIDATOR_KEYS must be set when BFT_VALIDATORS is configured. \
-                        Format: id1:<hex_pk>,id2:<hex_pk>,... (ML-DSA-65 public keys, 1952 bytes each)");
-            }
-        };
+        log::info!(
+            "BFT: loaded {} validator public keys",
+            anchors.validators.len()
+        );
+        let bft_verifier = crate::consensus::bft::validator_registry::RegistryVerifier::new(
+            std::sync::Arc::new(anchors.validators.clone()),
+        );
 
         log::info!(
             "BFT consensus enabled: {} validators, node_id={node_id}",
@@ -1013,10 +1012,7 @@ async fn async_main_inner() -> std::io::Result<()> {
         let bft_node = node_arc.clone();
         let bft_store = gateway_store.clone();
         let bft_signer = signing_provider.clone();
-        let bft_mining = app_state
-            .mining_service
-            .clone()
-            .expect("MiningService required for BFT");
+        let bft_mining = mining_service.clone();
         let bft_pool = app_state.tx_pool.clone();
         let bft_wake = app_state.block_wake.clone();
         let attestation_key_path = std::path::Path::new(
@@ -1031,17 +1027,16 @@ async fn async_main_inner() -> std::io::Result<()> {
             node_id,
             hex::encode(attestation_signer.public_key_bytes())
         );
-        let bft_attestor = std::env::var("BFT_ATTESTATION_KEYS").ok().map(|entries| {
-            std::sync::Arc::new(crate::consensus::attestation::BlockAttestor {
+        let bft_attestor = Some(std::sync::Arc::new(
+            crate::consensus::attestation::BlockAttestor {
                 validator_id: node_id.clone(),
                 signer: attestation_signer,
-                attester_keys: crate::consensus::attestation::attester_keys_from_env_str(&entries)
-                    .unwrap_or_else(|e| panic!("BFT_ATTESTATION_KEYS invalid: {e}")),
+                attester_keys: anchors.attester_keys.clone(),
                 store: bft_store.clone(),
                 awaiting_blocks: Default::default(),
                 sealing: Default::default(),
-            })
-        });
+            },
+        ));
         tokio::spawn(async move {
             crate::consensus::controller::run_bft_loop(
                 node_id,
@@ -1434,4 +1429,21 @@ async fn async_main_inner() -> std::io::Result<()> {
     }
 
     Ok(())
+}
+
+fn bft_trust_anchors_from_env() -> crate::consensus::receipt::TrustAnchors {
+    let validator_keys = std::env::var("BFT_VALIDATOR_KEYS").unwrap_or_else(|_| {
+        panic!("BFT_VALIDATOR_KEYS must be set when BFT_VALIDATORS is configured. Format: id1:<hex_pk>,id2:<hex_pk>,... (ML-DSA-65 public keys, 1952 bytes each)")
+    });
+    let attester_keys = std::env::var("BFT_ATTESTATION_KEYS").unwrap_or_else(|_| {
+        panic!("BFT_ATTESTATION_KEYS must be set when BFT_VALIDATORS is configured: block admission checks SLH-DSA seals. Format: id1:<hex_pk>,id2:<hex_pk>,...")
+    });
+    crate::consensus::receipt::TrustAnchors {
+        validators: crate::consensus::bft::validator_registry::ValidatorRegistry::from_env_str(
+            &validator_keys,
+        )
+        .unwrap_or_else(|e| panic!("BFT_VALIDATOR_KEYS invalid: {e}")),
+        attester_keys: crate::consensus::attestation::attester_keys_from_env_str(&attester_keys)
+            .unwrap_or_else(|e| panic!("BFT_ATTESTATION_KEYS invalid: {e}")),
+    }
 }

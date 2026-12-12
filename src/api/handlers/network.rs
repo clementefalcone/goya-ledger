@@ -122,8 +122,9 @@ pub async fn mine_block(
     let mining_service = state
         .mining_service
         .as_ref()
-        .ok_or(ApiError::InternalError {
-            reason: "MiningService not available".to_string(),
+        .ok_or_else(|| ApiError::Conflict {
+            reason: "local block production is off: this node orders blocks through BFT consensus"
+                .to_string(),
         })?;
 
     // Drain pending transactions from pool
@@ -180,4 +181,34 @@ pub async fn mine_block(
         },
         trace,
     )))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use actix_web::{test, App};
+
+    #[actix_web::test]
+    async fn a_bft_node_refuses_to_mine_outside_consensus() {
+        std::env::set_var("ACL_MODE", "permissive");
+        let mut state = AppState::test_default();
+        state.mining_service = None;
+        let app = test::init_service(
+            App::new()
+                .app_data(web::Data::new(state))
+                .service(mine_block),
+        )
+        .await;
+
+        let response = test::call_service(
+            &app,
+            test::TestRequest::post()
+                .uri("/mine")
+                .set_json(serde_json::json!({}))
+                .to_request(),
+        )
+        .await;
+
+        assert_eq!(response.status(), actix_web::http::StatusCode::CONFLICT);
+    }
 }

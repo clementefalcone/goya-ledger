@@ -60,10 +60,13 @@ pub fn validate_signature_consistency(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
+
+    static ENV_LOCK: Mutex<()> = Mutex::new(());
 
     #[test]
     fn pqc_not_required_allows_ed25519() {
-        // Default: env var not set → allows everything.
+        let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         assert!(enforce_pqc(SigningAlgorithm::Ed25519, "test").is_ok());
         assert!(enforce_pqc(SigningAlgorithm::MlDsa65, "test").is_ok());
     }
@@ -76,6 +79,7 @@ mod tests {
 
     #[test]
     fn enforce_pqc_rejects_classical_when_required() {
+        let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         std::env::set_var("REQUIRE_PQC_SIGNATURES", "true");
         let result = enforce_pqc(SigningAlgorithm::Ed25519, "block signature");
         std::env::remove_var("REQUIRE_PQC_SIGNATURES");
@@ -85,6 +89,7 @@ mod tests {
 
     #[test]
     fn enforce_pqc_allows_mldsa_when_required() {
+        let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         std::env::set_var("REQUIRE_PQC_SIGNATURES", "true");
         let result = enforce_pqc(SigningAlgorithm::MlDsa65, "block signature");
         std::env::remove_var("REQUIRE_PQC_SIGNATURES");
@@ -93,6 +98,7 @@ mod tests {
 
     #[test]
     fn pqc_required_parses_truthy_values() {
+        let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         for val in &["true", "1", "yes"] {
             std::env::set_var("REQUIRE_PQC_SIGNATURES", val);
             assert!(pqc_required(), "expected true for '{val}'");
